@@ -1,0 +1,15 @@
+Wind Waker HD (native PC port), portable release.
+
+Start "Wind Waker HD". The first start prepares the game once from your own disc dump (releases never
+contain game code, so it is built here); later starts launch the game directly.
+
+Everything the setup and the game create stays in this folder (in "data"): the built game, the game
+files extracted from a disc image (an extracted game folder is used where it is), saves, settings,
+save states, shader caches, logs and the downloaded compiler. Nothing goes to your user folders
+unless you ask for a shortcut. To remove everything, delete this folder.
+
+Hold Shift while starting Wind Waker HD (macOS, Windows), or start it with --setup, to repair,
+update, change the game or import saves. The same setup in a terminal: tools/Setup in Terminal.command
+(macOS), tools/Setup in a console window.bat (Windows), tools/setup-in-terminal.sh (Linux).
+
+This file marks the folder as portable; without it, setup uses the per-user folders of earlier releases.

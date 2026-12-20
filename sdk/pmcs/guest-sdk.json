@@ -1,0 +1,13 @@
+{
+  "format_version": 3,
+  "python": [
+    "..\\tools\\python\\python.exe"
+  ],
+  "compiler": [
+    "../data/toolchain/llvm-mingw-20260922-ucrt-x86_64/bin/x86_64-w64-mingw32-clang.exe"
+  ],
+  "data_dir": ".",
+  "builder": "..\\tools\\guestmod\\build_guest_mod.py",
+  "include": "..\\sdk\\include",
+  "setup": "..\\tools\\installer\\setup.py"
+}
