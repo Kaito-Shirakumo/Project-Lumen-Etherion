@@ -4,6 +4,8 @@
 #include "overlay/hostui.h"
 #include "pmcs_controls.h"
 #include <atomic>
+#include <algorithm>
+#include <cmath>
 
 namespace pmcs {
 static std::atomic<int> selected{-1};
@@ -23,6 +25,80 @@ void set_menu_key(int key) {
 }
 }
 
+// TraceMain is the guest's interactive scissors state. Expire the
+// input when the guest stops ticking it, including on scene changes.
+static std::atomic<uint64_t> traceUntil{}, menuUntil{};
+static std::atomic<uint32_t> scissors{};
+static uint32_t pack(float x,float y) {
+    return 0x80000000u | (uint32_t(y)<<12) | uint32_t(x);
+}
+extern "C" void pmcs_trace_tick(unsigned self) {
+    // TraceMain state 2 waits for contact, 3 traces the polygon.
+    // 02312D3C and 023131EC store the current point in DRC pixels.
+    const auto state=ld32(self+12);
+    if (state!=2 && state!=3) {
+        traceUntil.store(0);
+        scissors.store(0);
+        return;
+    }
+    const float x=ldf32(self+0xc2c), y=ldf32(self+0xc30);
+    if (x>=0 && x<=1280 && y>=0 && y<=720)
+        scissors.store(pack(std::min(x,1279.f),std::min(y,719.f)));
+    const auto frame=render::frame_count();
+    if (traceUntil.exchange(frame+3)<frame) TRACE("[pmcs] scissors active at %.1f %.1f",x,y);
+}
+
+static std::atomic<uint64_t> menuSession{};
+static std::atomic<uint32_t> pointer{};
+bool pmcs::cursor(float& x,float& y,bool& down) {
+    const auto p=pointer.load();
+    x=float(p&4095); y=float((p>>12)&4095); down=(p&0x40000000u)!=0;
+    return p!=0;
+}
+
+enum class Page { Main, Help, Settings };
+static void navigate(float& x,float& y,int dx,int dy,Page page) {
+    constexpr int tabs[]={58,308,658,1010,1232};
+    constexpr int cards[]={155,330,495,660,820,980,1140};
+    constexpr int footer[]={150,640,1040};
+    auto step=[&](auto& points) {
+        int i=0, end=int(std::size(points))-1;
+        for(int j=1;j<=end;++j)
+            if(std::abs(x-points[j])<std::abs(x-points[i])) i=j;
+        x=float(points[std::clamp(i+dx,0,end)]);
+    };
+    if (page==Page::Settings) {
+        constexpr int screens[]={380,900};
+        constexpr int controls[]={250,640,1030};
+        if (dy) y=y<330 ? (dy>0 ? 460 : 200) : y>550 ? (dy<0 ? 460 : 620) : (dy<0 ? 200 : 620);
+        if (y<330) step(screens);
+        else if (y<550) step(controls);
+        else x=640;
+        return;
+    }
+    if (dy) y=y<100 ? (dy>0 ? 380 : 46) : y>605 ? (dy<0 ? 380 : 675) : (dy<0 ? 46 : 675);
+    if(y<100) step(tabs);
+    else if(y>605) step(footer);
+    else step(cards);
+}
+
+extern "C" int pmcs_menu_request() {
+    const auto until = menuUntil.exchange(0);
+    if (!until || render::frame_count() > until) return 0;
+    menuSession.store(render::frame_count()+90);
+    TRACE("[pmcs] field menu requested");
+    return 1;
+}
+
+static void touch(uint32_t status,float x,float y) {
+    for (uint32_t off : {0x52u,0x5au,0x62u}) {
+        st16(status+off,uint16_t(92.f+std::ceil(3883.f*x/1280.f)));
+        st16(status+off+2,uint16_t(3841.f-std::ceil(3694.f*y/720.f)));
+        st16(status+off+4,1);
+        st16(status+off+6,0);
+    }
+}
+
 extern "C" void __real_imp_vpad_VPADRead(Cpu*);
 extern "C" void __wrap_imp_vpad_VPADRead(Cpu* c) {
     const uint32_t status=arg(c,1);
@@ -30,33 +106,98 @@ extern "C" void __wrap_imp_vpad_VPADRead(Cpu* c) {
     if (!status || c->r[3]!=1) return;
     constexpr uint32_t buttons[]={input::kPlus,input::kStickL,input::kStickR,input::kMinus,0};
     const auto button=buttons[pmcs::menu_key()];
-    if (!button) return;
-    // A held button produces one sequence. Keep a release interval long
-    // enough for a 30 Hz input poll between taps on the 60 Hz scan clock.
-    static uint64_t start=0;
-    static bool active=false, second=false;
-    const uint64_t frame=render::frame_count();
-    const bool pressed=(ld32(status+4)&button)!=0;
-    for (uint32_t off : {0u,4u,8u}) st32(status+off,ld32(status+off)&~button);
-    if (ld16(status+0x56)) { active=false; return; }
-    if (pressed && !active) {
-        start=frame;
-        active=true;
-        second=false;
-        TRACE("[pmcs] menu tap 1 at frame %llu",(unsigned long long)frame);
+    const auto frame = render::frame_count();
+    if (button) {
+        if (ld32(status+4) & button) menuUntil.store(frame + 3);
+        for (uint32_t off : {0u,4u,8u}) st32(status+off,ld32(status+off)&~button);
     }
-    if (!active) return;
-    const uint64_t elapsed=frame-start;
-    if (elapsed>=15) { active=false; return; }
-    if (elapsed>=4 && elapsed<10) return;
-    if (elapsed>=10 && !second) {
-        second=true;
-        TRACE("[pmcs] menu tap 2 at frame %llu",(unsigned long long)frame);
+
+    static thread_local uint64_t last=0, repeat=0;
+    static thread_local float x=0, y=0;
+    static thread_local Page page=Page::Main;
+    static thread_local bool dragging=false,backTouch=false;
+    const auto session=menuSession.load();
+    const auto menu=session ? ld32(0x100b5f6c) : 0;
+    if(menu && frame && ld32(menu)==2) {
+        menuSession.store(frame+1);
+        if(!pointer.load()) {
+            x=658; y=46; last=frame; repeat=0;
+            page=Page::Main; dragging=backTouch=false;
+            TRACE("[pmcs] controller pointer menu");
+        }
+        const float dt=float(std::min<uint64_t>(frame-last,3));
+        last=frame;
+        if(ld16(status+0x56)) {
+            x=std::clamp((ld16(status+0x52)-92.f)*1280/3883,0.f,1279.f);
+            y=std::clamp((3841.f-ld16(status+0x54))*720/3694,0.f,719.f);
+            pointer.store(pack(x,y));
+            dragging=false;
+            return;
+        }
+        const auto held=ld32(status);
+        const int dx=!!(held&input::kRight)-!!(held&input::kLeft);
+        const int dy=!!(held&input::kDown)-!!(held&input::kUp);
+        if(!dx && !dy) repeat=0;
+        else if(!repeat) {
+            navigate(x,y,dx,dy,page);
+            repeat=frame+20;
+        } else if(frame>=repeat) {
+            x=std::clamp(x+dt*6*dx,0.f,1279.f);
+            y=std::clamp(y+dt*6*dy,0.f,719.f);
+        }
+        const float lx=ldf32(status+12),ly=ldf32(status+16);
+        const float mag=std::hypot(lx,ly);
+        if(mag>.18f) {
+            const float speed=dt*16.f*(std::min(mag,1.f)-.18f)/(.82f*mag);
+            x=std::clamp(x+speed*lx,0.f,1279.f);
+            y=std::clamp(y-speed*ly,0.f,719.f);
+        }
+        bool down=(held&input::kA)!=0;
+        if(page==Page::Settings && (ld32(status+4)&input::kB)) backTouch=true;
+        if(backTouch) {
+            x=640; y=620;
+            down=(held&input::kB)!=0;
+            for(uint32_t off:{0u,4u,8u}) st32(status+off,ld32(status+off)&~input::kB);
+            if(!down) backTouch=false;
+        }
+        if(dragging!=down) TRACE("[pmcs] touch %d at %.1f %.1f",int(down),x,y);
+        if(dragging && !down) {
+            if(page==Page::Settings) {
+                if(y>560 && y<685 && x>435 && x<845) page=Page::Help;
+            } else if(y<95) page=x>1180 ? Page::Help : Page::Main;
+            else if(page==Page::Help && x>810 && y>580) {
+                page=Page::Settings;
+                x=640; y=620;
+            }
+        }
+        for(uint32_t off:{0u,4u,8u})
+            st32(status+off,ld32(status+off)&~(input::kA|input::kUp|input::kDown|input::kLeft|input::kRight));
+        stf32(status+12,0); stf32(status+16,0);
+        pointer.store(pack(x,y)|(down ? 0x40000000u : 0));
+        dragging=down;
+        if(down) touch(status,x,y);
+        return;
     }
-    for (uint32_t off : {0x52u,0x5au,0x62u}) {
-        st16(status+off,2033);    // x = 0.50
-        st16(status+off+2,second ? 1846 : 590); // reveal at 88%, then lower half of Open Menu at 54%
-        st16(status+off+4,1);
-        st16(status+off+6,0);
+    if(session && frame>session) menuSession.store(0);
+    if(pointer.load()) { pointer.store(0); last=0; }
+    const float ax=ldf32(status+0x14), ay=ldf32(status+0x18);
+    const float magnitude=std::hypot(ax,ay);
+    const auto point=scissors.load();
+    if(!frame || frame>traceUntil.load() || !point || ld16(status+0x56) || !(magnitude>.18f)) {
+        last=0;
+        return;
     }
+    const float sx=float(point&4095), sy=float((point>>12)&4095);
+    if(!last || frame-last>3) {
+        x=sx; y=sy;
+        TRACE("[pmcs] scissors contact %.1f %.1f",x,y);
+    } else {
+        // Limit lead over the game's accepted point so an overshoot at
+        // a corner cannot leave the touch far away from the scissors.
+        const float speed=float(frame-last)*9.f*(std::min(magnitude,1.f)-.18f)/(.82f*magnitude);
+        x=std::clamp(sx+std::clamp(x-sx,-24.f,24.f)+speed*ax,0.f,1279.f);
+        y=std::clamp(sy+std::clamp(y-sy,-24.f,24.f)-speed*ay,0.f,719.f);
+    }
+    last=frame;
+    touch(status,x,y);
 }

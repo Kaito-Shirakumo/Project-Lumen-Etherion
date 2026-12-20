@@ -112,8 +112,35 @@ def patch_guest():
             if source.count(call) + source.count(patch) != 1:
                 sys.exit("Unexpected CNFP01 menu code at " + lr)
             source = source.replace(call, patch)
+        # Keep the field state machine (including the menu availability
+        # check and pause/resume) but replace the touch button trigger.
+        field = gen / "code_023.c"
+        trace = gen / "code_026.c"
+        # Accept the previous runtime hook on incremental builds too.
+        old_tick = " { extern void pmcs_trace_tick(void); pmcs_trace_tick(); }"
+        body = trace.read_text()
+        if old_tick in body:
+            trace.write_text(body.replace(old_tick, ""))
+        for file,old,new in (
+            (field, "c->lr = 0x022B37CCu; f_022B26E4(c);",
+             "{ extern int pmcs_menu_request(void); c->lr = 0x022B37CCu; c->r[3] = pmcs_menu_request(); }"),
+            (trace, "PPC_ENTER(0x0231348Cu);",
+             "PPC_ENTER(0x0231348Cu); { extern void pmcs_trace_tick(unsigned); pmcs_trace_tick(c->r[3]); }"),
+        ):
+            body = file.read_text()
+            if body.count(new) != 1:
+                if body.count(old) != 1:
+                    sys.exit("Unexpected CNFP01 input code in " + file.name)
+                file.write_text(body.replace(old,new))
+        # BtnMenuDrc updates its pane on both branches of the slide animation.
+        for addr in ("02416058", "024160B0"):
+            old = "st32(ea, fw0); } /* " + addr + ":"
+            new = "stf32(ea, -4096.0f); } /* " + addr + ":"
+            if source.count(old) + source.count(new) != 1:
+                sys.exit("Unexpected BtnMenuDrc code at " + addr)
+            source = source.replace(old,new)
         path.write_text(source)
-        return path, battle, config, player
+        return path, battle, config, player, field, trace
     sys.exit("CNFP01 control menu code missing")
 
 def compile_guest(src):
@@ -140,7 +167,7 @@ for name in ("object","piece"):
         f"cmake/EmbedGame{name.title()}Recipes.cmake")
 
 imgui = "runtime/third_party/imgui"
-flags = ["-std=c++20","-DNDEBUG","-DPMCS_CNFP01","-O1","-w","-I"+str(headers),"-I"+imgui,"-I"+imgui+"/backends"]
+flags = ["-std=c++20","-DNDEBUG","-DPMCS_CNFP01","-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS","-DIMGUI_DISABLE_DEMO_WINDOWS","-O1","-w","-I"+str(headers),"-I"+imgui,"-I"+imgui+"/backends"]
 replacements = ["main","threads","hle/coreinit_mem","hle/fs","hle/ax","gfx/vulkan/draw","gfx/vulkan/backend","gfx/vulkan/surfaces","gfx/vulkan/overlay_sdl","gfx/vulkan/present","overlay/overlay"]
 runtime = replacements + ["hle/color_splash","hle/pmcs_movie","pmcs_controls","platform/pmcs_title",
                           "../third_party/cemu/Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompilerEmitGLSL"]
@@ -204,7 +231,8 @@ shutil.copy2("portable.txt",bin_dir/"portable.txt")
 shutil.copytree("runtime/assets/sci",out/"runtime/assets/sci",dirs_exist_ok=True)
 # Keep the locally learned complete pipeline states for fresh profiles.
 # Only the recipe archive is portable across profiles, never driver blobs.
-for recipe in (Path("data-pmcs")/"user/shader-prebuild/live").glob("vk-*.bin.recipes"):
+cache_source = Path(os.environ.get("PMCS_CACHE_SOURCE", "data-pmcs/user/shader-prebuild/live"))
+for recipe in cache_source.glob("vk-*.bin.recipes"):
     with recipe.open("rb") as stream:
         if stream.read(8) != b"WWVKPR02":
             continue
@@ -212,6 +240,12 @@ for recipe in (Path("data-pmcs")/"user/shader-prebuild/live").glob("vk-*.bin.rec
     seed.parent.mkdir(parents=True,exist_ok=True)
     if not seed.exists() or seed.stat().st_size < recipe.stat().st_size:
         shutil.copy2(recipe, seed)
+# SPIR-V is keyed by the complete translated source and compiler version.
+modules = cache_source / "vulkan-shaders/spirv.bin"
+if modules.is_file():
+    seed = out / "runtime/assets/pmcs/spirv.bin"
+    seed.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copy2(modules,seed)
 guest_config = Path("data/guest-sdk.json")
 if guest_config.is_file():
     config = json.loads(guest_config.read_text())

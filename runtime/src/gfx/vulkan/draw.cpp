@@ -17,6 +17,9 @@
 #include "Cafe/HW/Latte/ISA/LatteReg.h"
 #include "Cafe/HW/Latte/ISA/RegDefines.h"
 #include "backend.h"
+#ifdef PMCS_CNFP01
+#include "../../pmcs_query.h"
+#endif
 #include "gfx/vulkan/draw_thread_locks.h"
 #include "dynres.h"
 #include "stereo.h"
@@ -4059,31 +4062,6 @@ StageResources bind_stage(const uint32_t *r, vk::Shader *sh,
                                 supportUniforms.size() - sh->uniforms.offset_remapped);
   // Metal AO mode 2 tiles noise per 960x540 output pixel rather than 640x360.
   const int remapped = sh->uniforms.offset_remapped;
-#ifdef PMCS_CNFP01
-  // The map shader uses RGB of register 17, leaving W free for the
-  // material channel order. Only change the host upload, never guest RAM.
-  if (!sh->vertex && sh->dec->baseHash == 0xd37ba37936ea338dULL &&
-      remapped >= 0 && size_t(remapped)+18*16 <= supportUniforms.size()) {
-    const auto* t = r+REGADDR::SQ_TEX_RESOURCE_WORD0_N_PS;
-    const uint32_t ref = r[REGADDR::DB_STENCILREFMASK]&255;
-    // Map materials receive different stencil IDs in different areas.
-    // Match the repeating BC1 water tile independent of pitch, tiling,
-    // mip count and address. Also accept other sizes in the water passes.
-    const uint32_t format=t[1]>>26;
-    const bool waterTile = (format==0x31 || format==0x33) && (t[0]>>19)==127 && (t[1]&0x1fff)==127;
-    const bool waterPass = (ref==0x45 || ref==0x46) &&
-        (format==0x31 || format==0x33 || format==0x1a || format==0x16);
-    // The reflection can be bound through RGB or BGR views. Correct the
-    // composite after the material tint, preserving alpha and blue samples.
-    const uint32_t rgb = (t[4] >> 16) & 0x1ff;
-    if ((waterTile || waterPass) && (rgb==0x88 || rgb==0x0a)) {
-      static std::once_flag waterLog;
-      std::call_once(waterLog, [=]{ LOG("[pmcs] water composite format %02X RGB selectors %03X",format,rgb); });
-      const uint32_t tag=0x504d4353;
-      memcpy(supportUniforms.data()+remapped+17*16+12,&tag,4);
-    }
-  }
-#endif
   if (sunShadow && eyeOffset != 0 && remapped >= 0 &&
       size_t(remapped) <= supportUniforms.size()) {
     // Unknown layouts keep their original uniforms. The helper validates
@@ -5338,6 +5316,26 @@ void draw(const uint32_t *r, uint32_t prim, uint32_t count, uint32_t indexType,
                              (vs && !vs->ready() ? vs->error
                               : ps               ? ps->error
                                                  : "missing shader"));
+#ifdef PMCS_CNFP01
+  // The canal already has a blue surface and foam. Its second material
+  // draws an opaque red cover on this backend. Match the constant BC1
+  // blocks of that material, independent of heap address and stencil ID.
+  // Leave the normal GX2 component selectors and other map draws intact.
+  if (ps->dec && ps->dec->baseHash == 0xd37ba37936ea338dULL) {
+    const auto* t = r + REGADDR::SQ_TEX_RESOURCE_WORD0_N_PS;
+    if ((t[1] >> 26) == 0x31 && (t[0] >> 19) == 7 && (t[1] & 8191) == 7 &&
+        ((t[4] >> 16) & 511) == 0x88) {
+      const uint32_t tile = t[2] << 8;
+      if (tile >= mem::kMem2Start && tile <= mem::kMem2End - 16 &&
+          ld32(tile) == 0x33443234 && ld32(tile+4) == 0xaaaaaaaa &&
+          ld32(tile+8) == 0x33443234 && ld32(tile+12) == 0xaaaaaaaa) {
+        static std::once_flag first;
+        std::call_once(first,[]{ LOG("[pmcs] preserved canal surface under BC1 cover"); });
+        return;
+      }
+    }
+  }
+#endif
   // Both eyes use the same sun-cascade atlas, rendered from the light's view.
   // All camera-space passes, including the shadow mask, still draw twice.
   if(viewIndependent)
@@ -6102,6 +6100,11 @@ void draw(const uint32_t *r, uint32_t prim, uint32_t count, uint32_t indexType,
   }
   uint32_t stencilFront = r[REGADDR::DB_STENCILREFMASK] & 255;
   uint32_t stencilBack = r[REGADDR::DB_STENCILREFMASK_BF] & 255;
+#ifdef PMCS_CNFP01
+  // Match ds.back = ds.front above. Vulkan's dynamic reference overrides
+  // both pipeline defaults even when GX2 uses a single stencil state.
+  if (!(r[REGADDR::DB_DEPTH_CONTROL] & (1u << 7))) stencilBack = stencilFront;
+#endif
   if (!state.stencilValid || state.stencilFront != stencilFront)
     record::vkCmdSetStencilReference(cmd, VK_STENCIL_FACE_FRONT_BIT, stencilFront);
   if (!state.stencilValid || state.stencilBack != stencilBack)
@@ -6355,6 +6358,11 @@ void draw(const uint32_t *r, uint32_t prim, uint32_t count, uint32_t indexType,
     cap->restartIndex = restartIndex;
   }
 #endif
+#ifdef PMCS_CNFP01
+  extern bool begin_visibility(VkCommandBuffer,uint32_t);
+  extern void end_visibility(VkCommandBuffer);
+  const bool measure = r[pmcs::queryReg] && begin_visibility(cmd,r[pmcs::queryReg]);
+#endif
   if (nativeIndices) {
     bindIndex(nativeIndexSlice.buffer, nativeIndexSlice.offset,
                          indexType == 0 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
@@ -6395,6 +6403,9 @@ void draw(const uint32_t *r, uint32_t prim, uint32_t count, uint32_t indexType,
     if(deferredPipelineDraw) { auto* pipeline=&dp; record::emit_owned([=] { if(pipeline->pipeline) gfxvk::vkCmdDrawIndexed(cmd, drawCount, instances, 0, int32_t(baseVertex), 0); }); }
     else record::vkCmdDrawIndexed(cmd, indices.size(), instances, 0, int32_t(baseVertex), 0);
   }
+#ifdef PMCS_CNFP01
+  if (measure) end_visibility(cmd);
+#endif
   }
   if(R.gpuPassTimestampsEnabled) gpu_count_render_draw();
   for (int i = 0; i < 8; i++)  // (slots taken over by a pass subset aren't written)

@@ -1,4 +1,5 @@
 """Loadiine validation and installation for the local PMCS Windows build."""
+import filecmp
 import hashlib
 import json
 import os
@@ -9,7 +10,7 @@ import uuid
 import xml.etree.ElementTree as ET
 
 TITLE_IDS = {"000500001F600B00", "00050000101F6000", "00050000101F5F00"}
-EXE = "bin/pmcs-v8.exe"
+EXE = "bin/pmcs-v12.exe"
 
 
 def validate(path, digest):
@@ -61,9 +62,13 @@ def install(package, data, game, title_id, version):
     for source in package.rglob("*"):
         if not source.is_file() or source == package / "rpx.sha256":
             continue
+        # A local rebuild can leave previous versioned runtimes in bin.
+        # Publish only the selected game binary and leave older installs alone.
+        if source.match("pmcs-v*.exe") and source != package / EXE:
+            continue
         dest = data / source.relative_to(package)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        if dest.exists() and dest.samefile(source):
+        if dest.exists() and (dest.samefile(source) or filecmp.cmp(dest, source, shallow=False)):
             continue
         if dest.exists() and dest.name.endswith(".recipes") and dest.stat().st_size >= source.stat().st_size:
             continue

@@ -3316,11 +3316,6 @@ void _emitExportCode(LatteDecompilerShaderContext* shaderContext, LatteDecompile
 				// path. Scene-linear white is 3 before the game's tone map.
 				if (pixelColorOutputIndex == 0 && shaderContext->shaderBaseHash == 0x6d21f4c4209b8970ULL)
 					src->add("if (intBitsToFloat(R10i.y) < 1.0) passPixelColor0 = vec4(3.0, 3.0, 3.0, 1.0);" _CRLF);
-				// Harbour water shares its shader with the walls. Correct
-				// channel order and tint only on draws tagged at upload.
-				if (pixelColorOutputIndex == 0 && shaderContext->shaderBaseHash == 0xd37ba37936ea338dULL &&
-					shaderContext->shader->list_remappedUniformEntries.size() == 18)
-					src->add("if (uf_remappedPS[17].w == 0x504d4353 && passPixelColor0.r > passPixelColor0.b) passPixelColor0.rgb = passPixelColor0.bgr;" _CRLF);
 #endif
 
 				if( cfInstruction->exportArrayBase+i >= 8 )

@@ -37,6 +37,9 @@ extern "C" int __llvm_profile_write_file(void);
 #include "platform/quest_theater.h"
 #endif
 #include "backend.h"
+#ifdef PMCS_CNFP01
+#include "../../pmcs_query.h"
+#endif
 #include "vulkan_error.h"
 #include "../../dsweep.h"
 #include "../hidden_presentation.h"
@@ -214,6 +217,60 @@ extern uint32_t g_latteCpuVertexClasses;
 extern bool g_latteCpuVertexDecode;  // Cemu GLSL attribute decoder (LatteDecompiler.h), issue #207 diagnostic
 namespace gfxvk {
 Renderer R;
+#ifdef PMCS_CNFP01
+namespace {
+struct VisibilityQueries {
+  VkQueryPool pool{};
+  uint32_t used{};
+  uint32_t address[64]{};
+};
+std::unordered_map<Renderer::Submission*, VisibilityQueries> visibility;
+PFN_vkCmdBeginQuery beginVisibility{};
+PFN_vkCmdEndQuery endVisibility{};
+
+void reset_visibility(Renderer::Submission& slot) {
+  auto& q = visibility[&slot];
+  if (!q.pool) {
+    beginVisibility = reinterpret_cast<PFN_vkCmdBeginQuery>(vkGetDeviceProcAddr(R.device,"vkCmdBeginQuery"));
+    endVisibility = reinterpret_cast<PFN_vkCmdEndQuery>(vkGetDeviceProcAddr(R.device,"vkCmdEndQuery"));
+    VkQueryPoolCreateInfo info{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+    info.queryType = VK_QUERY_TYPE_OCCLUSION;
+    info.queryCount = std::size(q.address);
+    if (!beginVisibility || !endVisibility ||
+        vkCreateQueryPool(R.device,&info,nullptr,&q.pool)!=VK_SUCCESS) return;
+  }
+  q.used = 0;
+  record::vkCmdResetQueryPool(R.cmd,q.pool,0,std::size(q.address));
+}
+void collect_visibility(Renderer::Submission& slot) {
+  auto& q = visibility[&slot];
+  if (!q.used) return;
+  uint64_t values[64];
+  if (vkGetQueryPoolResults(R.device,q.pool,0,q.used,sizeof(values),values,
+                            sizeof(uint64_t),VK_QUERY_RESULT_64_BIT)!=VK_SUCCESS) return;
+  std::lock_guard lock(pmcs::queryLock);
+  for (uint32_t i=0;i<q.used;++i) pmcs::samples[q.address[i]]=values[i];
+  static std::once_flag first;
+  std::call_once(first,[&]{ LOG("[pmcs] occlusion %08X: %llu samples",q.address[0],(unsigned long long)values[0]); });
+}
+}
+bool begin_visibility(VkCommandBuffer cmd,uint32_t address) {
+  auto& q = visibility[&R.submissions[R.activeSubmission]];
+  if (!q.pool || q.used >= std::size(q.address)) return false;
+  auto pool=q.pool;
+  auto i=q.used++;
+  q.address[i]=address;
+  auto flags=R.enabledFeatures.occlusionQueryPrecise ? VK_QUERY_CONTROL_PRECISE_BIT : 0;
+  record::emit_owned([=]{ beginVisibility(cmd,pool,i,flags); });
+  return true;
+}
+void end_visibility(VkCommandBuffer cmd) {
+  auto& q = visibility[&R.submissions[R.activeSubmission]];
+  auto pool=q.pool;
+  auto i=q.used-1;
+  record::emit_owned([=]{ endVisibility(cmd,pool,i); });
+}
+#endif
 namespace {
 // Opt-in TV-only observation. IDs never derive from a mutable drawable-acquire
 // ticket: command encoding may acquire the Metal drawable on another thread.
@@ -545,7 +602,12 @@ void init_pipeline_cache() try {
     put(0, R.properties.vendorID); put(4, R.properties.deviceID);
     put(8, R.properties.driverVersion);
     std::memcpy(fingerprint.data() + 12, R.properties.pipelineCacheUUID, VK_UUID_SIZE);
-    uint64_t features = pipeline_cache_checksum(reinterpret_cast<const uint8_t*>(&R.enabledFeatures), sizeof R.enabledFeatures);
+    auto pipelineFeatures = R.enabledFeatures;
+#ifdef PMCS_CNFP01
+    // Precision changes query counters only, independent of graphics pipelines.
+    pipelineFeatures.occlusionQueryPrecise = VK_FALSE;
+#endif
+    uint64_t features = pipeline_cache_checksum(reinterpret_cast<const uint8_t*>(&pipelineFeatures), sizeof pipelineFeatures);
     // Local recipes are specific to the code that interprets them (WWHD_PIPELINE_RUNTIME_ID: the renderer's
     // sources, cmake/pipeline_identity_inputs.txt) as well as to the device; not to the release or commit, so an
     // update that leaves the renderer as it was keeps them. The full current fixed state is independently
@@ -572,6 +634,16 @@ void init_pipeline_cache() try {
         const auto live = fs::u8path(pipelineCachePath + ".recipes");
         const auto seed = fs::path("runtime/assets/pmcs") / live.filename();
         std::error_code ec;
+        auto shaderDir = path_environment_utf8("WWHD_VK_SHADER_CACHE");
+        if (shaderDir && !shaderDir->empty() && *shaderDir != "0") {
+          const auto modules = fs::u8path(*shaderDir) / "spirv.bin";
+          const auto source = seed.parent_path() / "spirv.bin";
+          if (!fs::exists(modules,ec) && fs::is_regular_file(source,ec)) {
+            fs::create_directories(modules.parent_path(),ec);
+            if (fs::copy_file(source,modules,fs::copy_options::skip_existing,ec))
+              LOG("[pmcs] installed initial SPIR-V cache");
+          }
+        }
         if (!fs::exists(live,ec) && fs::is_regular_file(seed,ec)) {
           fs::create_directories(live.parent_path(),ec);
           if (fs::copy_file(seed,live,fs::copy_options::skip_existing,ec))
@@ -581,8 +653,29 @@ void init_pipeline_cache() try {
 #endif
       const auto headstart=path_environment_utf8("WWHD_HEADSTART");
       set_memory_budget(device_memory_budget());
+#ifdef PMCS_CNFP01
+      if (!std::getenv("WWHD_VK_WARM_HANDOVER"))
+        _putenv_s("WWHD_VK_WARM_HANDOVER", "1");
+#endif
       start_pipeline_worker(R.device, fingerprint, pipelineCachePath + ".recipes", bytes,
           headstart ? *headstart : config::game_dir + "/shadercache/headstart.bin");
+#ifdef PMCS_CNFP01
+      // A cold driver cache can take seconds. Service the window while
+      // joining the startup queue, before the first guest draw is allowed.
+      auto prepared = std::async(std::launch::async, [] {
+        auto result = finish_pipeline_warmup();
+        const auto extra = warm_all_recipes();
+        result.ready += extra.ready;
+        result.failed += extra.failed;
+        return result;
+      });
+      if (SDL_IsMainThread()) {
+        while (prepared.wait_for(std::chrono::milliseconds(16)) != std::future_status::ready)
+          SDL_PumpEvents();
+      }
+      const auto result = prepared.get();
+      LOG("[pmcs] Vulkan startup: %zu prepared, %zu failed", result.ready, result.failed);
+#endif
     } catch (const std::exception& error) {
       LOG("[vulkan warmup] could not start worker: %s", error.what());
     }
@@ -1043,7 +1136,11 @@ static void init_gpu_timestamp_queries() {
     if (result != VK_SUCCESS) {
       // Initialization has submitted no work, so partial pools are safe to destroy.
       slot.timestampQueries = VK_NULL_HANDLE;
-      bc_decode_shutdown();
+#ifdef PMCS_CNFP01
+  for (auto& [slot,q] : visibility) if (q.pool) vkDestroyQueryPool(R.device,q.pool,nullptr);
+  visibility.clear();
+#endif
+  bc_decode_shutdown();
   destroy_gpu_timestamp_queries();
       LOG("[vulkan GPU timestamps] optional query pools unavailable (%d); disabled", int(result));
       return;
@@ -1190,6 +1287,9 @@ VkCommandBuffer command_buffer() {
       }
     } else vk_check(vkBeginCommandBuffer(R.cmd, &bi), "begin command buffer");
     R.recording = true;
+#ifdef PMCS_CNFP01
+    reset_visibility(R.submissions[R.activeSubmission]);
+#endif
     begin_overlay_gpu_queries(R.cmd, R.submissions[R.activeSubmission]);
     // dynamic resolution (dynres.h) times every command buffer on the GPU while it is on (and the drawoff GPU cap,
     // drawoff/gpu_cap.h)
@@ -1478,6 +1578,9 @@ static void retire_submission(Renderer::Submission& slot, WaitTiming& timing=sub
   if (cheapib::b1_retire(&slot, &timing == &slotReuseWait)) return;
 #endif
   timed_call(retirementCleanupTiming,[&] {
+#ifdef PMCS_CNFP01
+    collect_visibility(slot);
+#endif
     collect_gpu_timestamp_queries(slot);
     if(R.gpuPassTimestampsEnabled) collect_gpu_pass_queries(slot);
     cleanup_submission(slot);
@@ -3540,6 +3643,13 @@ static void copy_to_scan_now(uint32_t cb, uint32_t target);
 static void copy_surface_to_scan(Surface* src, uint32_t target);
 void copy_to_scan(uint32_t cb, uint32_t target) {
   // WWHD_VK_SKIP_HIDDEN_TV (hidden_tv.h): the TV copy waits while no output shows the TV picture
+#ifdef PMCS_CNFP01
+  if (!R.tv.scan || !R.tv.scan->image || !R.drc.scan || !R.drc.scan->image ||
+      !pmcs::boot_tv.load(std::memory_order_relaxed)) {
+    copy_to_scan_now(cb, target);
+    return;
+  }
+#endif
   if (target == 1 && hidden_tv::on() && hidden_tv::defer(cb, surface_from_color_buffer(cb))) return;
   copy_to_scan_now(cb, target);
 }
@@ -3563,6 +3673,11 @@ static void copy_to_scan_now(uint32_t cb, uint32_t target) {
   Surface *src = surface_from_color_buffer(cb);
   if (target == 4 && !stereoEye) gamepad_backdrop_scan(src);
   copy_surface_to_scan(src, target);
+#ifdef PMCS_CNFP01
+  // The main swapchain needs a TV source even when DRC arrives first.
+  if (!stereoEye && target==4 && !R.tv.buildingScanDirty && (!R.tv.scan || !R.tv.scan->image))
+    copy_surface_to_scan(src,1);
+#endif
 }
 static void copy_surface_to_scan(Surface* src, uint32_t target) {
   if (!src)
@@ -3643,19 +3758,6 @@ static void copy_surface_to_scan(Surface* src, uint32_t target) {
   s.buildingScan->dyn = src->dyn;
   // FXAA before the HUD (#587, reproj.cpp): the picture's scene was smoothed this frame; not again when shown
   s.buildingScan->smoothed = target != 4 && !stereoEye && src->smoothedFrame == R.frame;
-#ifdef PMCS_CNFP01
-  if (pmcs::boot_black(R.frame)) {
-    // Both TV and DRC may present before the first complete guest frame.
-    auto* scan = s.buildingScan.get();
-    end_encoder();
-    transition_image(scan, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                     VK_ACCESS_TRANSFER_WRITE_BIT);
-    VkClearColorValue black{{0.f, 0.f, 0.f, 1.f}};
-    VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    record::vkCmdClearColorImage(command_buffer(), scan->image, scan->layout, &black, 1, &range);
-    transition_image(scan, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-  } else
-#endif
   resample(src, s.buildingScan.get(), 1);
   // sharpening and colour saturation (#746): a TV picture without a HUD layout this frame (cutscenes, the
   // title, stereo 3D eyes) gets them on its scan, the whole picture, after FXAA (done here too, then)
@@ -4111,6 +4213,10 @@ void swap() {
   attach_gamepad_window();
 #endif
   for (Screen* s : {&R.tv, &R.drc, &stereoRight}) if (s->buildingScanDirty) {
+#ifdef PMCS_CNFP01
+    if (!s->scan || !s->scan->image)
+      TRACE("[pmcs] first %s scan %ux%u",s==&R.drc?"DRC":"TV",s->buildingScan->extent.width,s->buildingScan->extent.height);
+#endif
     s->scan.swap(s->buildingScan);
     std::swap(s->scanDisplayExtent,s->buildingScanDisplayExtent);
     s->scanSrgb = s->buildingScanSrgb;
@@ -5273,6 +5379,7 @@ static void init_device(std::vector<const char *> extensions,
   vkGetPhysicalDeviceFeatures(R.physicalDevice, &available);
   VkPhysicalDeviceFeatures enabled{};
 #ifdef PMCS_CNFP01
+  enabled.occlusionQueryPrecise = available.occlusionQueryPrecise;
   enabled.robustBufferAccess = available.robustBufferAccess;
 #endif
   // The game's BC1-BC5 textures need this core feature enabled, not just supported (Vulkan spec);
@@ -5834,6 +5941,10 @@ void shutdown_renderer_caches() {
     throw;
   }
   stop_record_worker();
+#ifdef PMCS_CNFP01
+  for (auto& [slot,q] : visibility) if (q.pool) vkDestroyQueryPool(R.device,q.pool,nullptr);
+  visibility.clear();
+#endif
   bc_decode_shutdown();
 #ifdef __ANDROID__
   collect_secondary_swapchains();

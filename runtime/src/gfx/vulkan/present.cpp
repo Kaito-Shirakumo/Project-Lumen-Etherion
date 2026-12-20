@@ -1,6 +1,3 @@
-#ifdef PMCS_CNFP01
-#include "pmcs_boot.h"
-#endif
 #include "gamepad_backdrop_demand.h"
 #include "gamepad_backdrop.h"
 #include "gamepad_backdrop_present.h"
@@ -971,11 +968,6 @@ bool draw_present_screen(Screen& screen,uint32_t imageIndex) {
  }
  if(fxaa_enabled()&&!linear)exception_report::raise("FXAA requires linear scan-buffer filtering");
  int filter=0;auto quads=screen_quads(screen,screen.swapExtent,filter);
-#ifdef PMCS_CNFP01
- // At first acquire, compose an opaque black clear before exposing either
- // scan buffer. Neither guest picture has completed its first swap yet.
- if (pmcs::boot_black(R.frame)) quads.clear();
-#endif
  // Inspect actual guest quads, including GamePad PiP and the second stereo eye, not
  // the FP16 intermediate used for PQ encoding. Unknown/float formats need Peak metadata.
  screen.hdrScanBounded=std::all_of(quads.begin(),quads.end(),[](const ComposeQuad& q) {

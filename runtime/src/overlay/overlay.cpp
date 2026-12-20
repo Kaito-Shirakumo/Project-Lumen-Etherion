@@ -1707,7 +1707,7 @@ void tab_shortcuts() {
     int menu = pmcs::menu_key();
     if (combo("Open GamePad menu", &menu, "Plus / Start\0L3 (left stick click)\0R3 (right stick click)\0Minus / Select\0Off\0"))
         hostui::post([menu] { pmcs::set_menu_key(menu); });
-    help("Press once to reveal and tap Open Menu on the GamePad. Change the corresponding button in Controls > Bindings.");
+    help("Press once to open the field menu. Change the corresponding button in Controls > Bindings.");
     heading("Shortcuts");
     auto m = current();
     note("Tap a controller button, or hold one and press another. Right-click to clear; Delete, Backspace or X clears the focused binding. Home is listed under Settings. Select used as a hold button is reserved for combinations.");
@@ -3449,7 +3449,10 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
     U.linearized = false;
     const bool mods_busy = false;
     if (!open) gfx::g_pip_preview=false;
-    if (!open && !perf && !text && toast.empty() && !guesthud::active() && !file_select_quit::visible() && !mods_busy && !stereoPointer && drawn_layers.empty()) {
+    float cursorX{}, cursorY{};
+    bool cursorDown{};
+    const bool showCursor = !open && !text && pmcs::cursor(cursorX,cursorY,cursorDown);
+    if (!showCursor && !open && !perf && !text && toast.empty() && !guesthud::active() && !file_select_quit::visible() && !mods_busy && !stereoPointer && drawn_layers.empty()) {
         if (U.init) {  // forget events and pressed keys while nothing is shown
             std::lock_guard<std::mutex> lk(g_mu);
             g_events.clear();
@@ -3580,6 +3583,16 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
             LOG("[overlay] windows back to front: %s", order.c_str());
         }
         last = std::move(now);
+    }
+    if (showCursor) {
+        const float scale = std::min(io.DisplaySize.x / 1280.f, io.DisplaySize.y / 720.f);
+        ImVec2 pos(io.DisplaySize.x * .5f + (cursorX - 640.f) * scale,
+                   io.DisplaySize.y * .5f + (cursorY - 360.f) * scale);
+        auto draw = ImGui::GetForegroundDrawList();
+        const float radius = (cursorDown ? 11.f : 16.f) * scale;
+        draw->AddCircle(pos,radius,IM_COL32(20,20,20,235),32,7*scale);
+        draw->AddCircle(pos,radius,cursorDown ? IM_COL32(255,215,35,255) : IM_COL32_WHITE,32,3*scale);
+        draw->AddCircleFilled(pos,3*scale,IM_COL32(245,70,35,255));
     }
     ImGui::Render();
     overlay_trace::state();

@@ -3222,6 +3222,20 @@ void copy_surface_impl(uint32_t srcAddr,uint32_t srcMip,uint32_t srcSlice,uint32
         else if(addr==uint32_t(s->imagePtr)&&image->mips>srcMip&&std::max(image->width>>srcMip,1u)==w&&std::max(image->height>>srcMip,1u)==h)
             if(better(image.get())){gpuSrc=image.get();gpuLevel=srcMip;}
     }
+#ifdef PMCS_CNFP01
+    // Paperyze reads the scene into two linear RGB10A2 images, edits
+    // their alpha on the CPU, then tiles the complementary halves.
+    // Reusing the GPU copy here would restore the opaque pre-cut image.
+    const bool paperCopy=gpuSrc && !depthTexture && !gpuLevel && !srcMip && !dstMip &&
+       srcFormat==0x19 && uint32_t(d->format.value())==srcFormat &&
+       linear_tile_mode(static_cast<Latte::E_HWTILEMODE>(s->tileMode.value())) &&
+       Latte::TM_IsMacroTiled(static_cast<Latte::E_HWTILEMODE>(d->tileMode.value())) &&
+       gpuSrc->writtenBackSeq==gpuSrc->writeSeq;
+    if(paperCopy) {
+        TRACE("[pmcs] retile CPU-edited RGB10A2 %08X -> %08X",sbase,dbase);
+        gpuSrc=nullptr;
+    }
+#endif
     if(gpuSrc&&gpuLevel==0&&!depthTexture)gpuSrc=adopt_newer_alias(gpuSrc);
     // Shader compile (background_shaders.h): a target copied from now and then keeps its draws exact
     if(gpuSrc&&bgshaders::enabled())bgshaders::tracker().copied(gpuSrc->addr,R.frame);
@@ -3306,6 +3320,30 @@ void copy_surface_impl(uint32_t srcAddr,uint32_t srcMip,uint32_t srcSlice,uint32
         memcpy(mem::ptr(dbase+offset),rows.data()+(size_t(y)*bw+x)*sf.bytesPerBlock,sf.bytesPerBlock);
     }
     for(auto& [address,image]:stereo_copy_cache(dbase,dw,dh,d->depth))if(address==dbase){image->gpuWritten=false;image->dirty=true;image->lastCheckedFrame=~0ull;}
+#ifdef PMCS_CNFP01
+    // Freeze both halves while their backing memory still belongs to
+    // Paperyze. The falling sheet is first sampled many frames later.
+    if(paperCopy && !dstSlice && dw==cw && dh==ch && uint32_t(d->depth)==1 &&
+       uint32_t(d->numLevels)==1 && uint32_t(d->dim.value())==uint32_t(Latte::E_DIM::DIM_2D)) {
+        SurfaceDesc sheet{};
+        sheet.addr=dbase; sheet.width=dw; sheet.height=dh; sheet.pitch=d->pitch;
+        sheet.format=srcFormat; sheet.tileMode=uint32_t(d->tileMode.value());
+        sheet.swizzle=d->swizzle; sheet.dim=uint32_t(d->dim.value());
+        sheet.slices=sheet.mips=1;
+        // The CPU copy covers exactly the guest extent. At 2x resolution
+        // a scaled attachment would only receive its upper left quarter.
+        sheet.sizeRequest.claim=gfx::TargetSize::Console;
+        auto* target=find_or_create_surface(sheet,true);
+        if(target && target->image) {
+            target->gpuWritten=false;
+            target->dirty=true;
+            target->lastCheckedFrame=~0ull;
+            upload_surface(target);
+            mark_gpu_written(target);
+            TRACE("[pmcs] staged paper texture %08X %ux%u",dbase,target->extent.width,target->extent.height);
+        }
+    }
+#endif
     ++g_surface_epoch;J3D_STRUCT
 }
 void copy_surface(uint32_t src,uint32_t srcMip,uint32_t srcSlice,uint32_t dst,uint32_t dstMip,uint32_t dstSlice) {

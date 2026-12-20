@@ -280,3 +280,21 @@ HLE(gx2, GX2DebugTagUserStringVA) {
     }
 }
 HLE(gx2, GX2DebugTagUserString) { hle_impl_gx2_GX2DebugTagUserStringVA(c); }
+
+#include "../pmcs_query.h"
+HLE(gx2, GX2QueryBegin) {
+    gx2::set_reg(pmcs::queryReg, arg(c,0)==0 ? arg(c,1) : 0);
+}
+HLE(gx2, GX2QueryEnd) {
+    gx2::set_reg(pmcs::queryReg, 0);
+}
+HLE(gx2, GX2QueryGetOcclusionResult) {
+    const auto address=arg(c,0), out=arg(c,1);
+    std::lock_guard lock(pmcs::queryLock);
+    auto result=pmcs::samples.find(address);
+    if (!out || result==pmcs::samples.end()) return ret(c,0);
+    st32(out,uint32_t(result->second>>32));
+    st32(out+4,uint32_t(result->second));
+    pmcs::samples.erase(result);
+    ret(c,1);
+}
