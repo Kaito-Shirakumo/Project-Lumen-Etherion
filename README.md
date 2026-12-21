@@ -18,7 +18,7 @@ https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp
 * **Loadiine Setup Wizard:** Point the launcher directly to your own legally dumped, extracted Loadiine folder (`code/main.rpx`, `content`, `meta`).
 
 ## Quick Start
-1. Extract **`Prototyp-Project-Lumen-Etherion-v1.0.0-Windows.zip`** into a folder of your choice.
+1. Extract **`Project-Lumen-Etherion-v1.0.0-Windows.zip`** into a folder of your choice.
 2. Launch **`Paper Mario Color Splash Recompiled.exe`**.
 3. In the setup wizard, select your own extracted Loadiine folder of **Paper Mario: Color Splash** (containing `code`, `content`, and `meta`).
 4. Press **`F1`** anytime in-game to open the settings overlay (Graphics, Audio, Controls, Save States).
