@@ -1,0 +1,11 @@
+{
+  "$schema": "https://recomp.fyi",
+  "game": "Paper Mario: Color Splash",
+  "wikidata": "Q23001679",
+  "system": "WiiU",
+  "type": "recomp",
+  "status": "playable",
+  "targets": ["Windows"],
+  "maintainers": ["Kaito-Shirakumo"],
+  "notes": "One-Screen Widescreen 16:9 240Hz Edition (v1.0.0) based on ZeldaWWHDRecomp, created in spare time with ChatGPT Codex."
+}
