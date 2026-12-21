@@ -10,7 +10,7 @@ import uuid
 import xml.etree.ElementTree as ET
 
 TITLE_IDS = {"000500001F600B00", "00050000101F6000", "00050000101F5F00"}
-EXE = "bin/pmcs-v12.exe"
+EXE = "bin/pmcs-v29.exe"
 
 
 def validate(path, digest):

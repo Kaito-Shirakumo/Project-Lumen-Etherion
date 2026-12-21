@@ -111,10 +111,8 @@ const Entry catalogue[] = {
      "when the map's chart was zoomed in. Off, the game behaves exactly as the original.",
      "WWHD_MOD_FIX_GAME_BUGS", fix_game_bugs, set_fix_game_bugs, false, true},
     // shown in Mods > More > Speedrun (overlay/mods_tab.h), not in the built-in list
-    {"classic-wind-waker", "Classic Wind Waker (dive and storage)", "Speedrun",
-     "Brings back the original GameCube Wind Waker behaviour that speedrun tricks use: the dive out of a ledge climb "
-     "and dry storage. HD normally cancels the Wind Waker as soon as Link starts to fall, and puts him back into his "
-     "waiting state when it ends. Takes effect at once.",
+    {"classic-wind-waker", "Classic dive and storage", "Speedrun",
+     "Restores the original ledge dive and dry storage behavior for speedruns.",
      "WWHD_MOD_CLASSIC_TACT", classic_wind_waker, set_classic_wind_waker},
 };
 std::string key(const Entry& entry) { return std::string("mod.")+entry.id+".enabled"; }

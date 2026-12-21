@@ -3,6 +3,15 @@
 //   /vol/code/...     -> <game>/code/...
 //   /vol/meta/...     -> <game>/meta/...
 //   /vol/save/...     -> <save dir>/...
+#ifdef PMCS_CNFP01
+#include "../pmcs_boot.h"
+#include <condition_variable>
+#include <deque>
+#include <vector>
+#include "../pmcs_stage.h"
+#include <string>
+void pmcs_warm_maps(const std::string&);
+#endif
 #include "../mods/game_archive_copies.h"
 #include "../mods/story_mail.h"
 #include "../mods/actor_model_cache.h"
@@ -274,9 +283,95 @@ uint64_t game_size(const std::string& gpath, const std::string& hp, const struct
                                                                       : (uint64_t)st.st_size;
 }
 
+#ifdef PMCS_CNFP01
+// data00.bin is opened for a complete replacement. Keep the guest bytes
+// private until close. Only the worker touches the temporary file.
+struct SaveImage {
+    std::string path;
+    std::vector<uint8_t> bytes;
+    size_t pos=0;
+    bool failed=false;
+};
+std::unordered_map<uint32_t,SaveImage> staged;
+std::mutex commitLock;
+std::condition_variable saveReady;
+std::deque<SaveImage> pendingSaves;
+bool saving=false;
+bool saveError=false;
+
+bool commit_save(SaveImage image) {
+    const auto& path=image.path;
+    make_parent_dirs(path);
+    if (!save_folder::prepare_written(path,false)) return false;
+    FILE* out=fopen((path+".wwhd-part").c_str(),"wb");
+    bool ok=out && fwrite(image.bytes.data(),1,image.bytes.size(),out)==image.bytes.size()
+                && host::flush_file(out);
+    if (out && fclose(out)!=0) ok=false;
+    if (!ok) { save_folder::discard_written(path); return false; }
+    if (!save_folder::commit_written(path)) return false;
+    LOG("[save] data00.bin committed (%zu bytes)",image.bytes.size());
+    return true;
+}
+bool drain_save() {
+    std::unique_lock lock(commitLock);
+    saveReady.wait(lock,[]{ return !saving && pendingSaves.empty(); });
+    return !saveError;
+}
+
+struct SaveWorker {
+    bool stopping=false;
+    std::thread thread;
+    SaveWorker():thread([this] {
+        std::unique_lock lock(commitLock);
+        for (;;) {
+            saveReady.wait(lock,[this]{ return stopping || !pendingSaves.empty(); });
+            if (pendingSaves.empty()) break;
+            auto image=std::move(pendingSaves.front());
+            pendingSaves.pop_front();
+            saving=true;
+            lock.unlock();
+            bool ok=false;
+            try { ok=commit_save(std::move(image)); } catch (...) {}
+            if (!ok) LOG("[save] ERROR: data00.bin could not be committed");
+            lock.lock();
+            saveError=!ok;
+            saving=false;
+            saveReady.notify_all();
+        }
+    }) {}
+    ~SaveWorker() {
+        { std::lock_guard lock(commitLock); stopping=true; }
+        saveReady.notify_all();
+        thread.join();
+    }
+};
+bool submit_save(SaveImage image) {
+    if (image.failed || image.bytes.empty()) return false;
+    try {
+        static SaveWorker worker;
+        std::lock_guard lock(commitLock);
+        pendingSaves.push_back(std::move(image));
+        saveReady.notify_all();
+        return true;
+    } catch (...) { return false; }
+}
+#endif
+
 int32_t open_file(const std::string& gpath, const std::string& mode, uint32_t out_handle) {
     if (mode.find_first_of("wa+") != std::string::npos && !gpath.starts_with("/vol/save/"))
         return FS_ACCESS_ERROR;
+#ifdef PMCS_CNFP01
+    if (gpath=="/vol/save/user/data00.bin") {
+        if (mode=="w" || mode=="wb") {
+            std::lock_guard lock(g_fs_mutex);
+            const auto h=g_next_handle++;
+            staged.emplace(h,SaveImage{read_path(gpath,mode)});
+            st32(out_handle,h);
+            return FS_OK;
+        }
+        if (!drain_save()) return FS_ACCESS_ERROR;
+    }
+#endif
     std::string hp = read_path(gpath,mode);
     if (mode.find_first_of("wa") != std::string::npos) make_parent_dirs(hp);
     std::string m = mode;
@@ -291,6 +386,24 @@ int32_t open_file(const std::string& gpath, const std::string& mode, uint32_t ou
         if (!save_folder::prepare_written(final_host, mode[0] != 'w')) return FS_ACCESS_ERROR;
     }
     FILE* f = fopen(hp.c_str(), m.c_str());
+#ifdef PMCS_CNFP01
+    if (f && gpath.starts_with("/vol/content/arc/") && gpath.ends_with(".lzarc")) {
+        pmcs_warm_maps(hp);
+    }
+#endif
+    if (f && gpath.starts_with("/vol/content/arc/Fld_") && gpath.ends_with("_map.lzarc")) {
+        const auto stage=gpath.substr(21,gpath.size()-21-10);
+#ifdef PMCS_CNFP01
+        pmcs::field_loaded(stage);
+#endif
+        LOG("[Level] Ladezone %s",stage.c_str());
+    }
+    if (f && gpath=="/vol/content/arc/COMMON_WORLDMAP.lzarc") {
+#ifdef PMCS_CNFP01
+        pmcs::field_loaded({});
+#endif
+        LOG("[Level] Weltkarte wird geladen");
+    }
     TRACE("[fs] open %s (%s) -> %s", gpath.c_str(), mode.c_str(), f ? "ok" : "not found");
     if (gpath.ends_with("/data00.bin"))
         LOG("[save] %s %s -> %s (%s)", mode.c_str(), gpath.c_str(), (final_host.empty()?hp:final_host).c_str(), f?"ok":"open failed");
@@ -318,6 +431,9 @@ FILE* file(uint32_t h) {
 }
 
 int32_t stat_path(const std::string& gpath, uint32_t out) {
+#ifdef PMCS_CNFP01
+    if (gpath=="/vol/save/user/data00.bin" && !drain_save()) return FS_ACCESS_ERROR;
+#endif
     struct stat st;
     const std::string hp = read_path(gpath);
     if (stat(hp.c_str(), &st) != 0) return FS_NOT_FOUND;
@@ -355,7 +471,20 @@ HLE(coreinit, FSOpenFile) {
     ret(c, open_file(mem::read_cstr(arg(c, 2)), mem::read_cstr(arg(c, 3)), arg(c, 4)));
 }
 
+#ifdef PMCS_CNFP01
+extern "C" void pmcs_finish_saves() { drain_save(); }
+#endif
 HLE(coreinit, FSCloseFile) {
+#ifdef PMCS_CNFP01
+    {
+        std::unique_lock lock(g_fs_mutex);
+        if (auto node=staged.extract(arg(c,2))) {
+            lock.unlock();
+            ret(c,submit_save(std::move(node.mapped())) ? FS_OK : FS_ACCESS_ERROR);
+            return;
+        }
+    }
+#endif
     std::string written_guest, written_host, final_host;
     bool written = false, complete = true;
     {
@@ -365,6 +494,11 @@ HLE(coreinit, FSCloseFile) {
             // a temporary file is on the disk, whole, before it can replace the save
             if (!it->second.final_host.empty()) complete = !it->second.failed && host::flush_file(it->second.f);
             if (fclose(it->second.f) != 0) complete = false;
+#ifdef PMCS_CNFP01
+            const auto& path = it->second.path;
+            if (complete && path.starts_with("/vol/content/Graphics/UI/Title/Title.") && path.ends_with(".bfres.lz"))
+                pmcs::title_loaded = true;
+#endif
             written = it->second.story && it->second.mode.find_first_of("wa+") != std::string::npos;
             written_guest = it->second.path, written_host = it->second.host, final_host = it->second.final_host;
             g_files.erase(it);
@@ -423,6 +557,23 @@ HLE(coreinit, FSReadFile) {
 }
 
 HLE(coreinit, FSWriteFile) {
+#ifdef PMCS_CNFP01
+    {
+        std::lock_guard lock(g_fs_mutex);
+        if (auto it=staged.find(arg(c,5));it!=staged.end()) {
+            auto& save=it->second;
+            const size_t n=size_t(arg(c,3))*arg(c,4);
+            if (!n) return ret(c,0);
+            if (n>UINT32_MAX-save.pos) save.failed=true;
+            if (!save.failed) try {
+                if (save.pos+n>save.bytes.size()) save.bytes.resize(save.pos+n);
+                std::memcpy(save.bytes.data()+save.pos,mem::ptr(arg(c,2)),n);
+                save.pos+=n;
+            } catch (...) { save.failed=true; }
+            return ret(c,save.failed ? 0 : arg(c,4));
+        }
+    }
+#endif
     uint32_t src = arg(c, 2), size = arg(c, 3), count = arg(c, 4);
     FILE* f = file(arg(c, 5));
     if (!f || size == 0) { ret(c, 0); return; }
@@ -441,6 +592,15 @@ HLE(coreinit, FSWriteFile) {
 }
 
 HLE(coreinit, FSSetPosFile) {
+#ifdef PMCS_CNFP01
+    {
+        std::lock_guard lock(g_fs_mutex);
+        if (auto it=staged.find(arg(c,2));it!=staged.end()) {
+            it->second.pos=arg(c,3);
+            return ret(c,FS_OK);
+        }
+    }
+#endif
     FILE* f = file(arg(c, 2));
     ret(c, f && host::file_seek(f,arg(c,3),SEEK_SET) == 0 ? FS_OK : FS_ACCESS_ERROR);
 }
@@ -448,6 +608,15 @@ HLE(coreinit, FSSetPosFile) {
 HLE(coreinit, FSGetStat) { ret(c, stat_path(mem::read_cstr(arg(c, 2)), arg(c, 3))); }
 
 HLE(coreinit, FSGetStatFile) {
+#ifdef PMCS_CNFP01
+    {
+        std::lock_guard lock(g_fs_mutex);
+        if (auto it=staged.find(arg(c,2));it!=staged.end()) {
+            struct stat st{}; st.st_mode=S_IFREG; fill_stat(arg(c,3),st,it->second.bytes.size());
+            return ret(c,FS_OK);
+        }
+    }
+#endif
     FILE* f = file(arg(c, 2));
     struct stat st;
     if (!f || fstat(fileno(f), &st) != 0) { ret(c, FS_NOT_FOUND); return; }
@@ -514,7 +683,11 @@ static std::string save_path(uint32_t slot, const std::string& p) {
 }
 
 HLE(nn_save, SAVEInit) { ret(c, 0); }
-HLE(nn_save, SAVEShutdown) {}
+HLE(nn_save, SAVEShutdown) {
+#ifdef PMCS_CNFP01
+    ret(c,drain_save() ? FS_OK : FS_ACCESS_ERROR);
+#endif
+}
 HLE(nn_save, SAVEInitSaveDir) {
     make_parent_dirs(host_path(save_path(arg(c, 0), "x")));
     ret(c, 0);
@@ -564,6 +737,10 @@ void fs_ss_save(ss::Writer& w) {
 bool fs_ss_check(ss::Reader r,std::string& why) {return ss::check_file_section(r,why);}
 
 void fs_ss_load(ss::Reader& r) {
+#ifdef PMCS_CNFP01
+    drain_save();
+    { std::lock_guard lock(g_fs_mutex); staged.clear(); }
+#endif
     std::lock_guard<std::mutex> lk(g_fs_mutex);
     uint32_t next = r.u32();
     for (auto& [h, f] : g_files) fclose(f.f);
@@ -618,6 +795,15 @@ HLE(coreinit, FSReadFileWithPos) {
     hle_impl_coreinit_FSReadFile(c);
 }
 HLE(coreinit, FSGetPosFile) {
+#ifdef PMCS_CNFP01
+    {
+        std::lock_guard lock(g_fs_mutex);
+        if (auto it=staged.find(arg(c,2));it!=staged.end()) {
+            st32(arg(c,3),uint32_t(it->second.pos));
+            return ret(c,FS_OK);
+        }
+    }
+#endif
     FILE* f = file(arg(c,2));
     int64_t pos = f ? host::file_tell(f) : -1;
     if (pos < 0 || pos > UINT32_MAX) return ret(c,FS_ACCESS_ERROR);

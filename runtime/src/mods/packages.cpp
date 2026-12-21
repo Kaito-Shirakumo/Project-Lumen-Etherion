@@ -674,7 +674,7 @@ std::string source_problem(const Manifest& m) {
     if(path.empty())return m.name+" needs the GameCube version of the game, and no GameCube game for mods is chosen."+fix;
     std::error_code error;
     if(!fs::exists(path,error))return m.name+": the GameCube game for mods was not found at "+path+"."+fix;
-    return m.name+": the GameCube game for mods at "+path+" is not a GameCube Wind Waker this mod can use."+fix;
+    return m.name+": the GameCube game for mods at "+path+" is not a GameCube game this mod can use."+fix;
 }
 // What stops this package from starting by itself: a broken manifest, a missing GameCube game, a missing,
 // too old or unavailable dependency. Dependencies that are off or skipped are startup_plan's part.
@@ -1321,8 +1321,8 @@ GameSourceView game_source() {
     GameSourceView view;view.path=sources.stored("gc_wind_waker");
     if(view.path.empty()){view.result="No GameCube game selected";return view;}
     for(const auto& [game,region]:std::vector<std::pair<std::string,std::string>>{{"gc_usa","USA"},{"gc_eur","Europe"},{"gc_jpn","Japan"}})
-        if(catalogue::valid_game_source(game,view.path)){view.valid=true;view.result="Recognised GameCube Wind Waker · "+region;return view;}
-    view.result="Cannot recognise GameCube Wind Waker: the path is missing, unreadable, or has invalid game/region metadata";return view;
+        if(catalogue::valid_game_source(game,view.path)){view.valid=true;view.result="Recognised GameCube game · "+region;return view;}
+    view.result="Cannot recognise GameCube game: the path is missing, unreadable, or has invalid game/region metadata";return view;
 }
 std::string game_source_warning(const std::vector<catalogue::Step>& steps) {
     std::lock_guard guard(mutex);return source_warning(steps);

@@ -181,6 +181,12 @@ bool cached_guest_range(uint32_t addr, uint32_t size, int uploadKind, UploadSlic
     break;
   case bufcache::kBypass: return false;
   }
+#ifdef PMCS_CNFP01
+  if (uploadKind==rprof::kUpVertex && size>=65536) {
+    extern void pmcs_vertex_range(uint32_t,uint32_t);
+    pmcs_vertex_range(addr,size);
+  }
+#endif
   out = buffer_cache_slice(*e, size);
   return true;
 }

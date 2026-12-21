@@ -29,7 +29,10 @@
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
-#include <zlib.h>
+#ifdef PMCS_CNFP01
+#include "pmcs_boot.h"
+#endif
+#include "cache_zlib.h"
 
 namespace gfxvk {
 namespace {
@@ -378,8 +381,7 @@ VkResult compile(VkDevice device, VkPipelineCache cache, PipelineRecipe& recipe,
   else out.dynamicUniforms = recipe.dynamicUniforms;
   return result;
 }
-std::vector<std::shared_ptr<PipelineRecipe>> read_recipes(Worker& w, bool headstart) {
-  const auto& path = headstart ? w.headstartPath : w.path;
+std::vector<std::shared_ptr<PipelineRecipe>> read_recipes(Worker& w, bool headstart, const std::string& path) {
   if (path.empty() || path == "0") return {};
   std::error_code ec;
   const auto size = std::filesystem::file_size(std::filesystem::u8path(path), ec);
@@ -447,9 +449,30 @@ void run(Worker& w, std::vector<uint8_t> seed) {
     auto msSince = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count(); };
     std::vector<std::shared_ptr<PipelineRecipe>> loaded;
     std::unordered_set<std::string> seen;
+#ifdef PMCS_CNFP01
+    // Prefer validated startup variants over stale recipes with the same key.
+    // Retain additional levels learned in the local profile.
+    size_t localCount = 0;
+    if (!std::getenv("WWHD_VK_PIPELINE_CACHE") && std::getenv("WWHD_VK_PIPELINE_CACHE_DIR")) {
+      try {
+        const auto seed = std::filesystem::path("runtime/assets/pmcs") / std::filesystem::u8path(w.path).filename();
+        for (auto& recipe : read_recipes(w, false, seed.generic_string()))
+          if (loaded.size() < kPipelineRecipeMaxCount && seen.insert(identity(recipe->key)).second)
+            loaded.push_back(recipe);
+        if (!loaded.empty())
+          std::fprintf(stderr, "[pmcs] loaded %zu bundled pipelines for startup\n", loaded.size() - localCount);
+      } catch (const std::exception& error) {
+        std::fprintf(stderr, "[pmcs] bundled recipes ignored: %s\n", error.what());
+      }
+    }
+#endif
     for (bool headstart : {false, true}) {
       try {
-        for (auto& recipe : read_recipes(w, headstart))
+        auto entries = read_recipes(w, headstart, headstart ? w.headstartPath : w.path);
+#ifdef PMCS_CNFP01
+        if (!headstart) localCount = entries.size();
+#endif
+        for (auto& recipe : entries)
           if (loaded.size() < kPipelineRecipeMaxCount && seen.insert(identity(recipe->key)).second) loaded.push_back(recipe);
       } catch (const std::exception& error) {
         if (headstart) ++failed;
@@ -478,15 +501,22 @@ void run(Worker& w, std::vector<uint8_t> seed) {
       std::erase_if(loaded, [&](const auto& recipe) {
         return w.consumed.contains(identity(recipe->key)) || !insert_recipe(w, recipe);
       });
+#ifdef PMCS_CNFP01
+      if (loaded.size() > localCount) changed(w);
+#endif
       // Grouped recipes wait for their archives; the rest (seen in play, the head start) are warmed now. Recipes
       // derived from the head start's Metal recipes (only the speculative mark) go to the throttled background queue.
       for (auto& recipe : loaded) {
+#ifdef PMCS_CNFP01
+        startup.push_back(recipe);
+#else
         if (recipe->groups.empty()) startup.push_back(recipe);
         else if (recipe->speculative_only()) {
           if (speculativeMode == SpeculativeMode::Start) startup.push_back(recipe);
           else if (speculativeMode == SpeculativeMode::Background || speculativeMode == SpeculativeMode::PlayOnly)
             speculative.push_back(identity(recipe->key));
         } else ++grouped;
+#endif
       }
     }
     // the setup's model sweep, record only (WWHD_DSWEEP_RECORD_ONLY=1): the recipes are kept (and saved with the new
@@ -510,7 +540,12 @@ void run(Worker& w, std::vector<uint8_t> seed) {
     std::atomic<size_t> prefetched{0}, done{0}, failures{0}, cancels{0};
     size_t startupTaken = 0;  // (under w.mutex)
     std::deque<std::string> background;
+#ifdef PMCS_CNFP01
+    pmcs::warm_total = uint32_t(startup.size());
+    bool backgroundPlanned = true; // all groups are already queued
+#else
     bool backgroundPlanned = false;
+#endif
     constexpr size_t kStartHead = 384;
     std::atomic<size_t> threadCount{0}, speculativeDone{0};
     std::chrono::steady_clock::time_point speculativeNext{};  // (under w.mutex) the throttle
@@ -650,6 +685,9 @@ void run(Worker& w, std::vector<uint8_t> seed) {
           std::shared_lock cacheLock(w.cacheMutex);
           const auto began = std::chrono::steady_clock::now();
           compiled = compile(w.device, cache, *recipe, result, ahead ? "prefetch_pipeline" : spec ? "speculative_pipeline" : "startup_pipeline");
+#ifdef PMCS_CNFP01
+          if (!ahead && !spec) ++pmcs::warm_done;
+#endif
           if (compiled == VK_SUCCESS) w.cacheChanged = true;
           if (spec) {
             const auto now = std::chrono::steady_clock::now();
@@ -680,7 +718,11 @@ void run(Worker& w, std::vector<uint8_t> seed) {
         else { destroy(w.device, result); ++cancels; }
       }
     };
+#ifdef PMCS_CNFP01
+    const size_t helpers = std::min(startup.size(), prefetch_threads() - 1);
+#else
     const size_t helpers = grouped ? prefetch_threads() - 1 : 0;
+#endif
     std::vector<std::thread> pool;
     for (size_t i = 0; i < helpers; ++i) pool.emplace_back([&] { try { loop(); } catch (...) {} });
     loop();

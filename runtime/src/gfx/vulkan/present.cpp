@@ -43,6 +43,9 @@
 #include <utility>
 #include <vector>
 namespace gfxvk {
+#ifdef PMCS_CNFP01
+Surface* pmcs_previous(Surface*,float&);
+#endif
 namespace {
 ImDrawData* overlayDraw=nullptr;
 overlay::window_target::DrawFrame overlayFrame;
@@ -209,6 +212,9 @@ struct PresentCapture {
  VkFormat format=VK_FORMAT_UNDEFINED;
 };
 PresentCapture& present_capture() {
+#ifdef PMCS_CNFP01
+ static PresentCapture capture{};
+#else
  static PresentCapture capture=[] {
   PresentCapture result;
   const char* path=std::getenv("WWHD_PRESENT_CAPTURE_PATH");
@@ -223,6 +229,7 @@ PresentCapture& present_capture() {
   }
   result.path=path;result.frame=value;result.enabled=true;return result;
  }();
+#endif
  return capture;
 }
 // Each logical device owns its dispatch table. Loading a second presentation
@@ -911,6 +918,23 @@ static void add_gamepad_backdrop(std::vector<ComposeQuad>& quads,VkExtent2D targ
  }
  insert_backdrop_bars(quads,index,bars);
 }
+#ifdef PMCS_CNFP01
+static void blend_guest_scans(std::vector<ComposeQuad>& quads) {
+ // Reuse the compositor's linear alpha pipeline. The host overlay and
+ // decorative bars are drawn only once, after blending the guest scans.
+ for (size_t i=quads.size();i--;) {
+  auto& q=quads[i];
+  if (q.solid || q.backdrop || q.alpha<1) continue;
+  float weight;
+  if (auto* previous=pmcs_previous(q.image,weight)) {
+   auto under=q;
+   under.image=previous;
+   q.alpha=weight;
+   quads.insert(quads.begin()+i,under);
+  }
+ }
+}
+#endif
 std::vector<ComposeQuad> screen_quads(Screen& screen,VkExtent2D target,int& filter) {
  if (&screen != &R.tv || stereo::frame.mode == stereo::Off) {
   auto quads=screen_quads_mono(screen,target,filter);add_gamepad_backdrop(quads,target);return quads;
@@ -968,6 +992,9 @@ bool draw_present_screen(Screen& screen,uint32_t imageIndex) {
  }
  if(fxaa_enabled()&&!linear)exception_report::raise("FXAA requires linear scan-buffer filtering");
  int filter=0;auto quads=screen_quads(screen,screen.swapExtent,filter);
+#ifdef PMCS_CNFP01
+ blend_guest_scans(quads);
+#endif
  // Inspect actual guest quads, including GamePad PiP and the second stereo eye, not
  // the FP16 intermediate used for PQ encoding. Unknown/float formats need Peak metadata.
  screen.hdrScanBounded=std::all_of(quads.begin(),quads.end(),[](const ComposeQuad& q) {
@@ -1016,6 +1043,9 @@ void compose_headless_diagnostic(Screen& screen) {
  }
  const VkExtent2D extent{target.width,target.height};
  int filter=0;auto quads=screen_quads(screen,extent,filter);
+#ifdef PMCS_CNFP01
+ blend_guest_scans(quads);
+#endif
  compose(target.image,target.view,target.layout,extent,target.fmt.pixel,quads,
          VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,filter,fxaa_enabled(),overlayDraw,&target.use);
  unsigned commands=0;

@@ -878,19 +878,19 @@ inline void game_source_picker(const Host& h, const std::string& game) {
         ImGui::AlignTextToFramePadding();
         colored(src.valid ? kGood : kBad, std::string(src.valid ? check_mark() : cross_mark()) + "  " + file_name(src.path));
         tooltip(src.path);
-        if (!src.valid) muted(src.result.empty() ? "This isn't a supported GameCube Wind Waker disc or folder." : src.result);
+        if (!src.valid) muted(src.result.empty() ? "This isn't a supported GameCube game disc or folder." : src.result);
         if (h.file_picker) {
             if (button("Change##source")) choose(false);
             same_line_if_fits("Choose folder…");
             if (button("Choose folder…##source")) choose(true);
         }
     } else if (h.file_picker) {
-        text("Choose your GameCube Wind Waker: a disc image (ISO or RVZ) or an extracted folder. It stays on your computer.");
+        text("Choose your GameCube game: a disc image (ISO or RVZ) or an extracted folder. It stays on your computer.");
         if (button("Choose disc image…##source")) choose(false);
         same_line_if_fits("Choose folder…");
         if (button("Choose folder…##source")) choose(true);
     } else {
-        text("Some mods need your GameCube Wind Waker (a disc image or an extracted folder); it can't be chosen here: "
+        text("Some mods need your GameCube game (a disc image or an extracted folder); it can't be chosen here: "
              "this system has no file chooser.");
     }
     std::lock_guard g(s.picker_mutex);

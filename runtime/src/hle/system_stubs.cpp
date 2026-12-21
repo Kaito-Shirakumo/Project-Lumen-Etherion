@@ -62,6 +62,7 @@ HLE(nn_olv, Initialize__Q2_2nn3olvFPCQ3_2nn3olv15InitializeParam) { ret(c, kResu
 HLE(nn_olv, IsInitialized__Q2_2nn3olvFv) { ret(c, 0); }
 HLE(nn_olv, Finalize__Q2_2nn3olvFv) { ret(c, kResultOk); }
 
+#ifndef PMCS_CNFP01
 // OliveOperationMgrThread (Miiverse requests: Tingle Bottles, posts, Yeahs) runs a state machine that
 // re-posts itself to its own message queue until Miiverse answers, which it never does here: about
 // 100k steps a second, a whole host core (on the console it only soaks up idle time on its core).
@@ -71,6 +72,7 @@ extern "C" void hook_0203DEEC(Cpu* c) {
     threads::park_sleep_until(std::chrono::steady_clock::now() + std::chrono::milliseconds(1));
     f_0203DEEC_orig(c);
 }
+#endif
 
 // ---- sockets / curl
 HLE(nsysnet, socket_lib_init) { ret(c, 0); }
@@ -114,7 +116,13 @@ HLE(vpad, VPADRead) {
     interp::trace_read("VPAD");
     // frame interpolation: the read after a logic pass repeats the last sample (interp.cpp)
     static input::PadState last_p;
+#ifdef PMCS_CNFP01
+    // CNFP01 polls from 0243B7B0. Its controller update has no WWHD
+    // scene-pass hook to advance hold_next. Only guest reads consume input.
+    constexpr bool repeat = false;
+#else
     bool repeat = interp::repeat_input();
+#endif
 #if WWHD_DECOMP
     // true 60: the game's controller reads the GamePad on every logic step (true 60 fps input; before: once
     // per 30 Hz frame on its first step), at the start of the pass that runs the step (an

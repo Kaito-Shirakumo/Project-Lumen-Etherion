@@ -59,6 +59,140 @@ def resource(kind):
     run("x86_64-w64-mingw32-windres","-I.",rc,"-O","coff","-o",obj)
     return obj.as_posix()
 
+def patch_things():
+    # CNFP01 script bindings, TwistShop update, effect creation and random RGB paths.
+    hooks = {
+        "052": [("c->r[7] = ld32(c->r[31] + 0x00000038u); /* 026299D4: 80FF0038 */",
+                 "shop", "c->r[31]")],
+        "045": [
+            ("c->lr = 0x0254BAC4u; f_0226DC58(c);", "track", "c->r[3]"),
+            ("c->lr = 0x0254A31Cu; f_0226DC58(c);", "delete", "c->r[3]"),
+        ],
+        "018": [("c->r[4] = ld32(c->r[28] + 0x00000010u); /* 0222A99C: 809C0010 */",
+                 "effect", "ld32(ld32(c->r[28]+0x10))")],
+        "057": [(f"c->r[9] = ld32(c->r[31] + 0x0000064Cu); /* {pc}: 813F064C */",
+                 "drop", "c->r[31]") for pc in ("026BDE3C", "026BDEEC")],
+    }
+    files = []
+    for index, edits in hooks.items():
+        path = gen / f"code_{index}.c"
+        body = path.read_text()
+        for original, event, arg in edits:
+            name = "pmcs_twist_" + event
+            call = f"{{ extern void {name}(Cpu*, unsigned); {name}(c, {arg}); }} "
+            if body.count(original)!=1:
+                sys.exit("Unexpected CNFP01 Thing code at "+original)
+            if call+original not in body:
+                body = body.replace(original,call+original)
+        path.write_text(body)
+        files.append(path)
+    return files
+
+def patch_events():
+    # Insert before the indicated CNFP01 instruction, including on incremental builds.
+    hooks = {
+        "010": {
+            "0212E89C": "battle_start(c, c->r[31])",
+            "0212DA80": "battle_end(c, c->r[31])",
+            "0212FBD8": "perfect(c, c->r[3])",
+            "0212FBFC": "perfect(c, c->r[3])",
+            "0212FFF0": "bonus_begin(c, c->r[4])",
+            "0212FFF4": "bonus_end(c, c->r[31])",
+        },
+        "028": {},
+        "053": {"0262FF84": "manual_resource(c, c->r[3])"},
+        "017": {"022122B8": "wallet_change(c, c->r[11])", "0221231C": "wallet_change(c, c->r[8])",
+                "02211E94": "wallet_snapshot(c, c->r[30])", "022120D4": "wallet_snapshot(c, c->r[31])"},
+        "054": {"0265D938": "world_request(c, c->r[29])", "0265D980": "world_open(c, c->r[3])"},
+        "043": {},
+        "023": {"022C4668": "card_step(c, c->r[31])", "022C4014": "item(c, c->r[30])", "022B4198": "field_return(c, 0)"},
+        "050": {"025E3194": "frame_delta(c, c->r[29])"},
+        "051": {"0260A064": "field_hud(c, c->r[31])"},
+        "040": {"024BB3D4": "door_animation(c, c->r[3])"},
+        "041": {"024BC5A4": "door_material(c, c->r[29])"},
+        "030": {"02384BA0": "door_swap(c, 0)", "02382C88": "swap_interval(c, c->r[3])",
+                "0238583C": "swap_interval(c, c->r[3])"}, "031": {}, "032": {}, "036": {},
+        "048": {"025A2F88": "twist_jingle(c, c->r[3])"},
+        "035": {
+            "0241D518": "manual_tick(c, c->r[30])",
+            "0241DE2C": "hint(c, c->r[6])", "0241DEB0": "hint(c, c->r[8])",
+            "0241DF68": "controls(c, c->r[6])", "0241E01C": "controls(c, c->r[7])",
+            "0241E0D4": "controls(c, c->r[0])",
+        },
+        "045": {"0254BAC4": "twist_resolved(c, c->r[3])", "0254BAD0": "twist_model(c, c->r[3])"},
+        "020": {"02261C1C": "twist_hidden(c, c->r[3])"},
+    }
+    files=[]
+    for index, edits in hooks.items():
+        path=gen/f"code_{index}.c"
+        body=path.read_text()
+        replacements=[]
+        if index=="010":
+            # The normal victory callback exits before IsPerfectBonus when
+            # Run(..., escape_to_end=true) set +3D. Allow only a perfect win
+            # through that gate. Use the existing amount, effects and wallet.
+            replacements=[
+                ("if (!c->cr[2]) { goto L_02130004; } /* 0212FBCC: 40820438 */",
+                 "{ extern int pmcs_bonus_paid(unsigned); if (pmcs_bonus_paid(c->r[30])) goto L_02130004; } /* 0212FBCC: once */"),
+                ("if (!c->cr[2]) { goto L_0212FBF0; } /* 0212FBDC: 40820014 */",
+                 "if (!c->cr[2]) { goto L_0212FBF0; } if (ld8(c->r[30]+0x3D)) goto L_02130004; /* 0212FBDC: perfect only */")]
+        if index=="028":
+            old="c->r[10] = 0u + 0x100B0000u; /* 0233C76C: 3D40100B */"
+            injected="{ extern int pmcs_unpack(unsigned,unsigned,unsigned,unsigned); if (pmcs_unpack(c->r[4],c->r[7],c->r[29],c->r[31])) goto L_0233CB44; }"
+            if injected not in body:
+                replacements=[(old,injected+"\n    "+old)]
+        if index=="043":
+            # The script GetPos wrapper zero-initializes its vector before resolving
+            # the item. A coin can expire between script updates. Keep the normal
+            # vector return and script completion path even with an expired handle.
+            replacements=[("c->lr = 0x0251686Cu; f_02262F24(c); /* 02516868: 4BD4C6BD */",
+                           "if (c->r[3]) { c->lr = 0x0251686Cu; f_02262F24(c); } else { extern void pmcs_expired_item(Cpu*, unsigned); pmcs_expired_item(c,c->r[1]+0x18); } /* 02516868: checked handle */")]
+        # Skip only the tracked model, even in passes that ignore the hidden flag.
+        for unit,pc,reg,end in [("030","0238D230",31,"0238D364"),("030","0238A4E4",31,"0238A5BC"),
+                                ("031","0239A1EC",31,"0239A370"),("032","023BA328",26,"023BA540")]:
+            if index!=unit: continue
+            guard=f"    {{ extern int pmcs_twist_cull(unsigned); if (pmcs_twist_cull(c->r[{reg}])) goto L_{end}; }}"
+            if guard not in body:
+                lines=re.findall(r"^    [^\n]+/\* "+pc+r": [A-F0-9]{8} \*/$",body,re.M)
+                if len(lines)!=1 or "L_"+end+":" not in body:
+                    sys.exit("Unexpected CNFP01 renderer at "+pc)
+                body=body.replace(lines[0],guard+"\n"+lines[0])
+        if index=="035":
+            # Ignore both footer actions after processing tab changes and Back.
+            replacements=[("if (c->cr[2]) { goto L_0241D924; } /* 0241D8A4: 41820080 */",
+                           "goto L_0241D924; /* 0241D8A4: skip Config for all input sources */"),
+                          ("c->r[0] = c->r[0] & 0x00000002u; cr0_rc(c, c->r[0]); /* 0241D924: 540007BD */",
+                           "goto L_0241E228; /* 0241D924: no electronic manual */"),
+                          ("c->r[8] = c->r[0] & 0x00000004u; cr0_rc(c, c->r[8]); /* 0241DDE0: 5408077B */",
+                           "goto L_0241DF1C; /* 0241DDE0: fixed display */")]
+        if index=="036":
+            # Keep IconTvDrc hidden from initialization. Bypass its touch and Minus handler.
+            replacements=[
+                ("{ uint32_t ea = c->r[1] + 0xFFFFFFD8u; st32(ea, c->r[1]); c->r[1] = ea; } /* 0243F9DC: 9421FFD8 */",
+                 "return; /* 0243F9DC: no IconTvDrc */"),
+                ("c->r[9] = ld32(c->r[30] + 0x0000012Cu); /* 0243FF44: 813E012C */",
+                 "goto L_02440064; /* 0243FF44: no screen toggle */"),
+                ("c->r[11] = ld8(c->r[12] + 0x00000004u); /* 024404F8: 896C0004 */",
+                 "st8(c->r[12]+4,1); c->r[11]=1; /* 024404F8: GamePad */")]
+        for old,new in replacements:
+            if body.count(old)+body.count(new)!=1:
+                sys.exit("Unexpected CNFP01 instruction: "+old)
+            body=body.replace(old,new)
+        for pc, expr in edits.items():
+            name="pmcs_"+expr.split("(")[0]
+            check=name=="pmcs_twist_hidden"
+            call=f"pmcs_{expr}"
+            stmt=f"if ({call}) return;" if check else call+";"
+            hook=f"    {{ extern {'int' if check else 'void'} {name}(Cpu*, unsigned); {stmt} }} /* event {pc} */\n"
+            matches=re.findall(r"^    [^\n]+/\* "+pc+r": [A-F0-9]{8} \*/$",body,re.M)
+            if len(matches)!=1:
+                sys.exit("Unexpected CNFP01 event code at "+pc)
+            if hook+matches[0] not in body:
+                body=body.replace(matches[0],hook+matches[0])
+        path.write_text(body)
+        files.append(path)
+    return files
+
 def patch_guest():
     # At EOF the AX callback releases both movie voices and sets state 4
     # (024355B8). No further callback can free an occupied PCM ring slot.
@@ -72,6 +206,76 @@ def patch_guest():
     if movie.count(test)+movie.count(stop)!=1:
         sys.exit("Unexpected CNFP01 movie audio wait")
     movie = movie.replace(test,stop)
+    # Paperyze state 2 calls the battle hand update with layout 4.
+    # Admit only that caller to the native repeat, navigation and A checks.
+    # On a successful A, pass the accepted index (+58) to the same state
+    # transition used for a dragged card (+138). Leave touch and B intact.
+    for old, new in (
+        ("c->r[0] = ld32(c->r[29] + 0x00000068u); /* 0242C1E0: 801D0068 */",
+         "c->r[0] = ld32(c->r[29]+0x68); if (c->lr==0x02430310u && c->r[0]==4) c->r[0]=1; /* 0242C1E0: Paperyze */"),
+        ("c->r[0] = ld32(c->r[31] + 0x00000150u); /* 024304BC: 801F0150 */",
+         """{ /* 024304BC: Paperyze */
+        uint32_t hand = c->r[31]+0x18, accepted = ld32(hand+0x58);
+        uint32_t begin = ld32(hand+4), end = ld32(hand+8);
+        c->r[0] = ld32(hand+0x138);
+        if (c->r[0]==0xffffffffu && (c->r[27]&0x300u)==0x100u &&
+            begin && end>begin && accepted<(end-begin)/4 && accepted==ld32(hand+0x5c)) {
+            // Mirror the successful drop at 0242A6A0. The layout at
+            // 0242890C moves the placed card, and B clears it at 02429658.
+            st8(ld32(begin+4*accepted)+0x11f,1);
+            st32(hand+0x138,accepted);
+            c->r[0]=accepted;
+        }
+    }"""),
+    ):
+        if movie.count(old)+movie.count(new)!=1:
+            sys.exit("Unexpected CNFP01 Paperyze hand code")
+        movie = movie.replace(old,new)
+    # State 6 paints the placed card. Keep the pad trigger even during a
+    # mouse click, ignore touch Back and clear the contact on each entry.
+    for old,new in (
+        ("if (c->cr[2]) { goto L_02430164; } /* 0243015C: 41820008 */",
+         "if (c->cr[2] || ld32(c->r[31])==6) { goto L_02430164; } /* 0243015C: pad */"),
+        ("c->r[0] = 0u + 0x00000006u; /* 024308F4: 38000006 */",
+         "st8(c->r[31]+0x990,0); c->r[0]=6; /* 024308F4: paint entry */"),
+        ("c->r[0] = c->r[5] & 0x00000001u; cr0_rc(c, c->r[0]); /* 0243092C: 54A007FF */",
+         "c->r[0]=0; cr0_rc(c,0); /* 0243092C: ignore touch Back */"),
+    ):
+        if movie.count(old)+movie.count(new)!=1:
+            sys.exit("Unexpected CNFP01 paint input")
+        movie=movie.replace(old,new)
+    # Replace the two touch hit tests. A new A edge starts one continuous
+    # stroke. Keep the game's paint costs, low-paint handling and completion.
+    start = "L_02430AAC: ;"
+    end = "    c->r[5] = ld32(c->r[27] + 0x00000000u); /* 02430BB4: 80BB0000 */"
+    if movie.count(start)!=1 or movie.count(end)!=1:
+        sys.exit("Unexpected CNFP01 paint block")
+    first = movie.index(start)+len(start)
+    last = movie.index(end)
+    stroke = """
+    { /* Paperyze paint stroke */
+        uint32_t panel=c->r[31], pressed=c->r[27];
+        c->r[27]=panel+0x980;
+        if (!ld8(panel+0x990)) {
+            if (!(pressed & 0x100u)) goto L_024311E8;
+            st8(panel+0x990,1);
+        }
+    }
+"""
+    if movie[first:last]!=stroke and "/* 02430BB0: 41820638 */" not in movie[first:last]:
+        sys.exit("Unexpected CNFP01 paint touch tests")
+    movie=movie[:first]+stroke+movie[last:]
+    # Anchor both paint effects at the layout's drop target instead of
+    # sampling the inactive pointer. The guest subtracts the screen origin.
+    for addr,axis in (("02430CC0","x"),("02430CD4","y"),("02431098","x"),("024310AC","y")):
+        getter = "0243BF68" if axis=="x" else "0243BF70"
+        old = f"c->lr = 0x{addr}u; f_{getter}(c);"
+        pos = ("ldf32(0x10046990u)+ldf32(c->r[31]+0x290)" if axis=="x" else
+               "ldf32(0x10046994u)-ldf32(c->r[31]+0x294)")
+        new = f"c->lr = 0x{addr}u; c->f[1].ps0 = {pos};"
+        if movie.count(old)+movie.count(new)!=1:
+            sys.exit("Unexpected CNFP01 paint effect at "+addr)
+        movie=movie.replace(old,new)
     player.write_text(movie)
     # cf.bin holds three words. Default to buttons and upgrade the old
     # touch default in memory without editing the user's save file.
@@ -106,6 +310,22 @@ def patch_guest():
         source = path.read_text()
         if "PPC_ENTER(0x02416A4Cu)" not in source:
             continue
+        # Only the interactive inventory tab reaches this call. Use the
+        # game's clamped selection and layout update before its name lookup.
+        call = "c->lr = 0x0241F58Cu; f_0242C198(c); /* 0241F588: 4800CC11 */"
+        scroll = """c->lr = 0x0241F58Cu; f_0242C198(c); /* 0241F588: menu cards */
+    { extern int pmcs_menu_scroll(void);
+      int step = pmcs_menu_scroll();
+      uint32_t hand = c->r[31]+0x18, begin = ld32(hand+4);
+      if (step && begin && ld32(hand+8)>begin && ld32(hand+0x130)==0 &&
+          ld32(hand+0x138)==0xffffffffu && ld32(hand+0x134)==0xffffffffu) {
+          c->r[3]=hand; c->r[4]=ld32(hand+0x5c)+step; c->r[5]=1;
+          c->lr=0x0241F58Cu; f_024274C0(c);
+      }
+    }"""
+        if source.count(call)+source.count(scroll)!=1:
+            sys.exit("Unexpected CNFP01 inventory hand code")
+        source = source.replace(call,scroll)
         for lr in ("0241D5E8", "0241DBDC", "0241DC14"):
             call = f"c->lr = 0x{lr}u; f_02416A4C(c);"
             patch = f"c->lr = 0x{lr}u; c->r[3] = 0; /* CNFP01 control settings */"
@@ -140,7 +360,7 @@ def patch_guest():
                 sys.exit("Unexpected BtnMenuDrc code at " + addr)
             source = source.replace(old,new)
         path.write_text(source)
-        return path, battle, config, player, field, trace
+        return tuple(dict.fromkeys((path, battle, config, player, field, trace, *patch_things(), *patch_events())))
     sys.exit("CNFP01 control menu code missing")
 
 def compile_guest(src):
@@ -168,8 +388,11 @@ for name in ("object","piece"):
 
 imgui = "runtime/third_party/imgui"
 flags = ["-std=c++20","-DNDEBUG","-DPMCS_CNFP01","-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS","-DIMGUI_DISABLE_DEMO_WINDOWS","-O1","-w","-I"+str(headers),"-I"+imgui,"-I"+imgui+"/backends"]
-replacements = ["main","threads","hle/coreinit_mem","hle/fs","hle/ax","gfx/vulkan/draw","gfx/vulkan/backend","gfx/vulkan/surfaces","gfx/vulkan/overlay_sdl","gfx/vulkan/present","overlay/overlay"]
-runtime = replacements + ["hle/color_splash","hle/pmcs_movie","pmcs_controls","platform/pmcs_title",
+replacements = ["main","background_shaders","gfx/vulkan/pipeline_worker","gfx/vulkan/shaders","threads","hle/coreinit_mem","hle/fs","hle/ax","gfx/vulkan/draw","gfx/vulkan/backend","gfx/vulkan/surfaces","gfx/vulkan/overlay_sdl","gfx/vulkan/present","overlay/overlay"]
+replacements += ["gx2/gx2_core","hle/system_stubs","gfx/vulkan/buffer_cache","gfx/renderer","report_header","remote_pad/remote_pad","platform/input_sdl"]
+support_ui = ["mods/manager","mods/packages","mods/game_progress","mods/item_ring",
+              "editor/demo_names","editor/model_import","editor/mcp"]
+runtime = replacements + ["hle/color_splash","hle/pmcs_movie","pmcs_controls","pmcs_manual","pmcs_things","pmcs_shop","pmcs_events","pmcs_unpack","platform/pmcs_title",
                           "../third_party/cemu/Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompilerEmitGLSL"]
 gui = ["tools/installer/gui/setup_gui.cpp","tools/installer/gui/console_setup_win.cpp",
        imgui+"/backends/imgui_impl_sdl3.cpp",imgui+"/backends/imgui_impl_sdlrenderer3.cpp",
@@ -178,7 +401,11 @@ gui = ["tools/installer/gui/setup_gui.cpp","tools/installer/gui/console_setup_wi
 def compile_host(src):
     obj = build / (Path(src).stem+".o")
     extra = []
-    if "/vulkan/" in src or src.endswith(("/overlay/overlay.cpp","/LatteDecompilerEmitGLSL.cpp")):
+    if src.endswith("/pmcs_unpack.cpp"):
+        extra = ["-O3"]
+    if src.endswith("/mods/item_ring.cpp"):
+        extra.append("-D_USE_MATH_DEFINES")
+    if "/vulkan/" in src or src.endswith(("/gx2/gx2_core.cpp","/overlay/overlay.cpp","/pmcs_manual.cpp","/LatteDecompilerEmitGLSL.cpp")):
         extra = ["-O2","-I"+str(vk_headers),"-DVK_NO_PROTOTYPES","-DENABLE_VULKAN=1",
                  '-DWWHD_PIPELINE_RUNTIME_ID="pmcs-v3"',
                  "-DWWHD_VK_SMOOTH=1","-DWWHD_HDR_OUTPUT=1","-include","runtime/third_party/cemu/cemu_shim.h",
@@ -190,6 +417,8 @@ def compile_host(src):
 
 with concurrent.futures.ThreadPoolExecutor(8) as pool:
     objects = list(pool.map(compile_host,["runtime/src/"+n+".cpp" for n in runtime]+gui))
+    support = dict(zip(("sdk/obj/runtime_src_"+n.replace("/","_")+".cpp.obj" for n in support_ui),
+                       pool.map(compile_host,["runtime/src/"+n+".cpp" for n in support_ui])))
 
 run(cxx,"-static","-mwindows",*objects[len(runtime):],resource("gui"),
     "sdk/lib/libimgui.a","sdk/lib/libSDL3.dll.a","-o",exe)
@@ -214,7 +443,7 @@ optional = [a for a in link if a.endswith(".cpp.obj") and
 if optional:
     archive = build / "sdk_support.a"
     archive.unlink(missing_ok=True)
-    run("llvm-ar","rcs",archive,*optional)
+    run("llvm-ar","rcs",archive,*(support.get(a,a) for a in optional))
     link = [a for a in link if a not in optional] + [archive.as_posix()]
 guest = ["build/"+f.stem+".o" for f in sorted(gen.glob("*.c"))]
 link[link.index("{gamecode}")] = " ".join(guest+objects[len(replacements):len(runtime)]+[(build/"legacy.o").as_posix()])
@@ -245,7 +474,9 @@ modules = cache_source / "vulkan-shaders/spirv.bin"
 if modules.is_file():
     seed = out / "runtime/assets/pmcs/spirv.bin"
     seed.parent.mkdir(parents=True,exist_ok=True)
-    shutil.copy2(modules,seed)
+    # A fresh profile can contain fewer entries than the trained bundle.
+    if not seed.exists() or seed.stat().st_size <= modules.stat().st_size:
+        shutil.copy2(modules,seed)
 guest_config = Path("data/guest-sdk.json")
 if guest_config.is_file():
     config = json.loads(guest_config.read_text())

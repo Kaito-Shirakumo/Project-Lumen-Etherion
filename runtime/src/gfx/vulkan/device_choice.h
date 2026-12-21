@@ -17,11 +17,20 @@ struct DeviceChoice { int index = -1; std::string reason = "automatic: first usa
 inline DeviceChoice choose_device(const std::vector<DeviceInfo>& devices, const std::string& saved,
                                   const std::string& env) {
     DeviceChoice result;
-    for (int path = 0; path < 3; ++path) {
-        for (size_t i = 0; i < devices.size(); ++i)
-            if (result.index < 0 && devices[i].usable() &&
-                (devices[i].core ? 0 : devices[i].renderPasses ? 2 : 1) == path) result.index = int(i);
+    // Prefer a usable discrete GPU even when it needs the KHR or render-pass path.
+    // Within each group keep the existing path preference and enumeration order.
+    int bestRank = 6;
+    for (size_t i = 0; i < devices.size(); ++i) {
+        const auto& device = devices[i];
+        if (!device.usable()) continue;
+        const int path = device.core ? 0 : device.renderPasses ? 2 : 1;
+        const int rank = (device.type == "discrete" ? 0 : 3) + path;
+        if (rank < bestRank) {
+            bestRank = rank;
+            result.index = int(i);
+        }
     }
+    if (bestRank < 3) result.reason = "automatic: preferred discrete GPU";
     if (env.empty() && saved.empty()) return result;
     int selected = -1;
     if (!env.empty()) {

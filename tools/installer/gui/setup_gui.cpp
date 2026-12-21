@@ -352,6 +352,27 @@ static bool run_quick(const std::vector<std::string>& args) { return run_code(ar
 // starting the built game
 
 static std::string g_exe, g_game_dir, g_data_dir;  // set when the game is ready to start
+#if defined(_WIN32) && defined(PMCS_CNFP01)
+static std::wstring session_log;
+static void launcher_log(const char* line, bool start=false) {
+    if (start) {
+        wchar_t exe[32768];
+        DWORD n=GetModuleFileNameW(nullptr,exe,32768);
+        if (!n || n>=32768) return;
+        session_log.assign(exe,n);
+        session_log.resize(session_log.find_last_of(L"\\/")+1);
+        session_log+=L"latest.log";
+    }
+    if (FILE* f=_wfopen(session_log.c_str(),start ? L"wb" : L"ab")) {
+        SYSTEMTIME t;
+        GetLocalTime(&t);
+        fprintf(f,"[%04d-%02d-%02d %02d:%02d:%02d] [Launcher] %s\n",
+                t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond,line);
+        fclose(f);
+        if (start) SetEnvironmentVariableW(L"PMCS_SESSION_LOG",session_log.c_str());
+    }
+}
+#endif
 static std::vector<std::string> g_game_args;         // game options from this program's command line (game_args.h)
 
 // Replaces this process with the game (macOS, Linux; the Dock keeps showing "Paper Mario Color Splash Recompiled") or starts
@@ -372,8 +393,15 @@ static bool launch_game() {
     STARTUPINFOW si = {sizeof si};
     PROCESS_INFORMATION pi = {};
     std::wstring cwd = wide(g_data_dir);
-    if (!CreateProcessW(wide(g_exe).c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, cwd.c_str(), &si, &pi))
+#ifdef PMCS_CNFP01
+    launcher_log("Starte das Spiel");
+#endif
+    if (!CreateProcessW(wide(g_exe).c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, cwd.c_str(), &si, &pi)) {
+#ifdef PMCS_CNFP01
+        launcher_log("Spielstart fehlgeschlagen");
+#endif
         return false;
+    }
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     return true;
@@ -1925,6 +1953,9 @@ static void begin_setup() {
 }
 
 int main(int argc, char** argv) {
+#if defined(_WIN32) && defined(PMCS_CNFP01)
+    launcher_log("Paper Mario: Color Splash Recompiled",true);
+#endif
 #ifdef _WIN32
     if (argc > 1 && !strcmp(argv[1], "--console-setup")) {
         return console_setup(find_package().pkg, std::vector<std::string>(argv + 2, argv + argc));
@@ -2015,6 +2046,9 @@ int main(int argc, char** argv) {
 
     PackageSearch found = find_package();
     A.pkg = found.pkg;
+#if defined(_WIN32) && defined(PMCS_CNFP01)
+    launcher_log("Einrichtungsmenue geoeffnet");
+#endif
     if (!A.pkg.empty()) {
         A.version = package_version();
         if (!A.version.empty()) SDL_SetWindowTitle(g_window, ("Paper Mario Color Splash Recompiled " + A.version).c_str());

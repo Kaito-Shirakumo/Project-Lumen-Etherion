@@ -424,7 +424,7 @@ inline const char* item_name(uint8_t item) {
     switch (item) {
         case 0x20: return "Telescope";
         case 0x21: return "Tingle Bottle";
-        case 0x22: return "Wind Waker";
+        case 0x22: return "Baton";
         case 0x23: return "Picto Box";
         case 0x24: return "Spoils Bag";
         case 0x25: return "Grappling Hook";

@@ -1,3 +1,6 @@
+#ifdef PMCS_CNFP01
+#include "pmcs_pacing.h"
+#endif
 #include "../pmcs_controls.h"
 #include "render_objects.h"
 #include "tooltip.h"
@@ -139,6 +142,7 @@ namespace gfxvk { bool buffer_cache_enabled(); unsigned submission_pool_slots();
 #endif
 
 namespace gx2 { uint64_t flips_presented(); bool uncapped(); void set_uncapped(bool on); }
+
 
 namespace overlay {
 namespace {
@@ -932,6 +936,19 @@ void tab_graphics() {
         }
     }
     heading("Frame rate");
+#ifdef PMCS_CNFP01
+    const int output=pmcs::outputChoice.load();
+    if (radio("Auto (Display Refresh Rate)",output==0))
+        post_changed([] { pmcs::outputChoice=0; });
+    for (int hz : {30,40,60,90,120,240}) {
+        if (hz!=30) ImGui::SameLine();
+        char label[24];
+        snprintf(label,sizeof label,"%d fps",hz);
+        if (radio(label,output==hz)) post_changed([hz] { pmcs::outputChoice=hz; });
+    }
+    note("Output %d Hz   |   Game 30 Hz   |   Even frame pacing on",pmcs::output_hz());
+    help("Only the displayed images are blended. Game updates and input stay at 30 Hz.");
+#else
     int m = interp::mode(), f = interp::fps();
 #if WWHD_DECOMP
     // the decomp build's true logic (t60/t60.h): its own choices below; every other choice returns to 30 logic steps
@@ -1039,6 +1056,7 @@ void tab_graphics() {
                  "steps, so the game keeps its speed and that moment is shown at 30 fps.", t60::requested_n());
 #endif
     }
+#endif
 #ifdef WWHD_DECOMP_FAST
     // decomp build, fast mode: cheap in-between frames + c2 as one set (cheapib/render_replay.h; saved, read at start)
     {
@@ -1249,12 +1267,19 @@ void tab_graphics() {
          "more than strong ones and never clips. The HUD and text are not touched. Works in HDR too.");
     // background_shaders.h: what a draw does while its shader compiles (off / fast)
     {
+#ifdef PMCS_CNFP01
+        static const char* const names[] = {"Shader compile: All known (exact)", "Fast (not exact)"};
+        static const char* const tips[] = {
+            "Warm all cached pipelines at startup. Wait for new combinations on first use.",
+            "Allow draws to be skipped while new pipelines compile."};
+#else
         static const char* const names[] = {"Shader compile: Off (exact)", "Fast (not exact)"};
         static const char* const tips[] = {
             "Default. Frames wait for their shaders, so pictures are complete, but a first visit to a place can "
             "stutter. (Metal waits up to 25 ms per frame, then leaves that object out for a moment.)",
             "Fast: smoother first visits, objects, shadows or effects may be missing for a moment. Anything the "
             "game reads back or keeps (photos, snapshots) still waits."};
+#endif
         const bool env = bgshaders::env_override() != nullptr;
         const bgshaders::Level shown = env ? bgshaders::level() : bgshaders::requested();
         for (int i = 0; i < bgshaders::kLevels; i++) {
@@ -1361,7 +1386,9 @@ void tab_graphics() {
 #ifdef WWHD_HAS_VULKAN
     heading("Advanced");
     // Vulkan commands recorded and submitted on a worker thread (gfx/vulkan/record_worker.h)
-#ifdef WWHD_VK_SMOOTH
+#ifdef PMCS_CNFP01
+    constexpr bool recordWorkerDefault = true;
+#elif defined(WWHD_VK_SMOOTH)
     // (on for phones and the Steam Deck, gfx/vulkan/smooth_defaults.h)
     static const bool recordWorkerDefault = gfxvk::smooth_defaults::record_worker();
 #else
@@ -1473,6 +1500,9 @@ void tab_graphics() {
     help("Include saves with the log to reproduce save issues.");
 #endif
     // read once at start-up (main.cpp start_log_file); WWHD_LOG_FILE decides when set
+#ifdef PMCS_CNFP01
+    note("Session log: latest.log");
+#else
     static bool logFile = [] { std::string v;
 #ifdef __ANDROID__
         return !hostui::get("logFile", v) || v != "0";
@@ -1491,6 +1521,7 @@ void tab_graphics() {
     help("From the next start: captures/wwhd.log in the game's data folder (the previous run's is kept as "
          "wwhd-previous.log), with your user paths removed. Turn it on before reproducing a bug and attach "
          "the file to the bug report.");
+#endif
 #endif
 }
 
@@ -1631,6 +1662,7 @@ void tab_display() {
     if (check("Fill GamePad bars with background", gfx::gamepad_backdrop::enabled.load(std::memory_order_relaxed), &v))
         hostui::post([v] { gfx::gamepad_backdrop::set_option(v); });
     help("Fills the space around the GamePad picture with its menu background or edge colours. Menus and touch positions keep their normal size.");
+#ifndef PMCS_CNFP01
 #ifdef __ANDROID__
     if (check("Swap TV and GamePad displays", hostui::displays_swapped(), &v))
         hostui::post([v] { hostui::set_displays_swapped(v); });
@@ -1678,12 +1710,13 @@ void tab_display() {
             note("The game picture previews changes while this section is open.");
         }
     }
+#endif
     heading("Window");
     if (check("Full screen", hostui::fullscreen(), &v))
         hostui::post([v] { hostui::set_fullscreen(v); });
 #ifndef __ANDROID__ // always full screen there
-    help(!strcmp(hostui::name(), "AppKit") ? "The TV window (Cmd+F); remembered for the next start"
-                                           : "The TV window (F11 or Alt+Enter); remembered for the next start");
+    help(!strcmp(hostui::name(), "AppKit") ? "The game window (Cmd+F); remembered for the next start"
+                                           : "The game window (F11 or Alt+Enter); remembered for the next start");
 #endif
     heading("Picture scaling");
     static const char *const f[] = {"Smooth", "Sharp", "Integer scale (pixel exact)"};
@@ -2452,7 +2485,7 @@ void controls_controller_page(input_map::Mapping& m, bool pro) {
         m.background_controllers = v;
         edit_set(m);
     }
-    help("Controllers always work while the TV or the GamePad window is in front. Turn this on to keep them\n"
+    help("Controllers always work while the game window is in front. Turn this on to keep them\n"
          "working while another app is in front (streaming, remote play). Keyboard and mouse still need a game window in front.");
     // issue #757: Automatic leaves the button to Steam in Steam's Gaming Mode (input_map.h, input_sdl.cpp)
     int home = (int)m.home_button;
@@ -2654,10 +2687,17 @@ void tab_about() {
 }
 
 // the presented frame rate, over half a second; true when it was just updated
+static uint64_t displayed_frames() {
+#ifdef PMCS_CNFP01
+    return pmcs::pictures;
+#else
+    return gx2::flips_presented();
+#endif
+}
 bool update_fps(double t) {
-    if (U.fps_t0 == 0) { U.fps_t0 = t; U.fps_n0 = gx2::flips_presented(); }
+    if (U.fps_t0 == 0) { U.fps_t0 = t; U.fps_n0 = displayed_frames(); }
     if (t - U.fps_t0 < 0.5) return false;
-    uint64_t n = gx2::flips_presented();
+    uint64_t n = displayed_frames();
     U.fps = (double)(n - U.fps_n0) / (t - U.fps_t0);
     U.fps_t0 = t;
     U.fps_n0 = n;
@@ -2724,7 +2764,12 @@ void perf_window(bool menu_open) {
         ImGui::TextUnformatted(performance_device().c_str());
         ImGui::TextUnformatted(perf::summary().c_str());
         ImGui::PlotLines("##ft", U.frame_ms, 120, U.frame_i, nullptr, 0.0f, 50.0f, ImVec2(220, 36));
+#ifdef PMCS_CNFP01
+        ImGui::TextDisabled("%s  %gx  %d Hz output / 30 Hz game",render::api_name(render::active()),hostui::res_scale(),pmcs::output_hz());
+        ImGui::TextDisabled("Repeated during loads: %llu",(unsigned long long)pmcs::repeated);
+#else
         ImGui::TextDisabled("%s  %gx  %s", render::api_name(render::active()), hostui::res_scale(), interp::mode_name());
+#endif
         if (dynres::on()) ImGui::TextDisabled("%s", dynres::status().c_str());
         if (float share = interp::paced_drawn_share(); share >= 0)
             ImGui::TextDisabled("in-between frames drawn: %.0f%%", share * 100.0f);
@@ -2975,7 +3020,11 @@ void activate_shortcut(int action, KeyOrigin origin) {
             hostui::set_res_scale(next); break;
         }
         case kAniso: if (render::feature_available(render::kFeatureAniso)) render::set_aniso(!render::aniso()); break;
+#ifdef PMCS_CNFP01
+        case kInterpolation: pmcs::outputChoice=pmcs::outputChoice.load()==30 ? 0 : 30; break;
+#else
         case kInterpolation: interp::toggle_fps(60); break;
+#endif
         case kFXAA: if (render::feature_available(render::kFeatureFXAA)) render::set_fxaa(!render::fxaa()); break;
         case kPiP:  // as Cmd+G in picture-in-picture and Automatic (there it pins, or peeks at the song list: #694)
             if (hostui::drc_mode() != gfx::kDrcPip && hostui::drc_mode() != gfx::kDrcAuto) { hostui::set_drc_mode(gfx::kDrcPip); hostui::show_drc(true); }
@@ -3072,6 +3121,7 @@ void set_open(bool open, OpenReason reason, KeyOrigin origin) {
     if (open && window_target::selected.load() == window_target::Window::None) return;
 #endif
     if (g_open.exchange(open) == open) return;
+    LOG("[F1] Overlay %s",open ? "geoeffnet" : "geschlossen");
     if (!open) {
         g_dialog_open = false;
         g_quit_shortcut = QuitShortcut::None;
@@ -3377,6 +3427,13 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
     if (std::string phones; remote_pad::take_paired_changed(phones))
         hostui::post([phones] { hostui::set("remotePadPhones", phones); });
     const double t = now_s();
+#ifdef PMCS_CNFP01
+    std::copy_n(pmcs::intervals,120,U.frame_ms);
+    U.frame_i=pmcs::intervalIndex;
+    g_last_frame=t;
+    g_average.sample(t,pmcs::pictures,gx2::flips_presented(),int(render::active()),
+                     1,pmcs::output_hz(),hostui::res_scale());
+#else
     if (U.last_present > 0) {
         U.frame_ms[U.frame_i] = (float)((t - U.last_present) * 1000.0);
         U.frame_i = (U.frame_i + 1) % 120;
@@ -3385,6 +3442,7 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
     g_last_frame = t;
     g_average.sample(t, gx2::flips_presented(), interp::executed_steps(), int(render::active()),
                      interp::mode(), interp::fps(), hostui::res_scale());
+#endif
 #if WWHD_DECOMP
     g_t60_rate.sample(t);
 #endif
@@ -3452,7 +3510,9 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
     float cursorX{}, cursorY{};
     bool cursorDown{};
     const bool showCursor = !open && !text && pmcs::cursor(cursorX,cursorY,cursorDown);
-    if (!showCursor && !open && !perf && !text && toast.empty() && !guesthud::active() && !file_select_quit::visible() && !mods_busy && !stereoPointer && drawn_layers.empty()) {
+    float shopX,shopY,shopWidth,shopHeight;
+    const bool showShop = !open && !text && pmcs::shop_focus(shopX,shopY,shopWidth,shopHeight);
+    if (!showShop && !showCursor && !open && !perf && !text && toast.empty() && !guesthud::active() && !file_select_quit::visible() && !mods_busy && !stereoPointer && drawn_layers.empty()) {
         if (U.init) {  // forget events and pressed keys while nothing is shown
             std::lock_guard<std::mutex> lk(g_mu);
             g_events.clear();
@@ -3583,6 +3643,15 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
             LOG("[overlay] windows back to front: %s", order.c_str());
         }
         last = std::move(now);
+    }
+    if (showShop) {
+        const float scale = std::min(io.DisplaySize.x / 1280.f, io.DisplaySize.y / 720.f);
+        ImVec2 center(io.DisplaySize.x*.5f+(shopX-640)*scale,io.DisplaySize.y*.5f+(shopY-360)*scale);
+        ImVec2 a(center.x-shopWidth*.5f*scale,center.y-shopHeight*.5f*scale);
+        ImVec2 b(center.x+shopWidth*.5f*scale,center.y+shopHeight*.5f*scale);
+        auto draw=ImGui::GetForegroundDrawList();
+        draw->AddRect(a,b,IM_COL32(70,32,5,220),12*scale,9*scale);
+        draw->AddRect(a,b,IM_COL32(255,135,12,255),12*scale,6*scale);
     }
     if (showCursor) {
         const float scale = std::min(io.DisplaySize.x / 1280.f, io.DisplaySize.y / 720.f);

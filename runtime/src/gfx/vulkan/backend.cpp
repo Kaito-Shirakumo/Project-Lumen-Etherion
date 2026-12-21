@@ -1,4 +1,9 @@
 #ifdef PMCS_CNFP01
+#include "pmcs_pacing.h"
+#include "pmcs_stage.h"
+#include "../headless_compose.h"
+#endif
+#ifdef PMCS_CNFP01
 #include "pmcs_boot.h"
 #endif
 #include "../gamepad_backdrop.h"
@@ -60,6 +65,9 @@ extern "C" int __llvm_profile_write_file(void);
 #include "record_worker_choice.h"
 #include "submission_cpu_ack.h"
 #include "submission_pool.h"
+#ifdef PMCS_CNFP01
+extern "C" void pmcs_finish_saves();
+#endif
 #include "worker_present_policy.h"
 #include "handoff_trace.h"
 #include <optional>
@@ -631,23 +639,17 @@ void init_pipeline_cache() try {
       // device, driver and renderer fingerprint before using any recipe.
       if (!explicitStorage && directoryStorage) {
         namespace fs = std::filesystem;
-        const auto live = fs::u8path(pipelineCachePath + ".recipes");
-        const auto seed = fs::path("runtime/assets/pmcs") / live.filename();
+
         std::error_code ec;
         auto shaderDir = path_environment_utf8("WWHD_VK_SHADER_CACHE");
         if (shaderDir && !shaderDir->empty() && *shaderDir != "0") {
           const auto modules = fs::u8path(*shaderDir) / "spirv.bin";
-          const auto source = seed.parent_path() / "spirv.bin";
+          const auto source = fs::path("runtime/assets/pmcs/spirv.bin");
           if (!fs::exists(modules,ec) && fs::is_regular_file(source,ec)) {
             fs::create_directories(modules.parent_path(),ec);
             if (fs::copy_file(source,modules,fs::copy_options::skip_existing,ec))
               LOG("[pmcs] installed initial SPIR-V cache");
           }
-        }
-        if (!fs::exists(live,ec) && fs::is_regular_file(seed,ec)) {
-          fs::create_directories(live.parent_path(),ec);
-          if (fs::copy_file(seed,live,fs::copy_options::skip_existing,ec))
-            LOG("[vulkan warmup] installed CNFP01 pipeline recipes for new profile");
         }
       }
 #endif
@@ -663,15 +665,22 @@ void init_pipeline_cache() try {
       // A cold driver cache can take seconds. Service the window while
       // joining the startup queue, before the first guest draw is allowed.
       auto prepared = std::async(std::launch::async, [] {
-        auto result = finish_pipeline_warmup();
-        const auto extra = warm_all_recipes();
-        result.ready += extra.ready;
-        result.failed += extra.failed;
-        return result;
+        LOG("[pmcs] preloaded %zu SPIR-V entries", vk::preload_shader_cache());
+        return finish_pipeline_warmup();
       });
       if (SDL_IsMainThread()) {
-        while (prepared.wait_for(std::chrono::milliseconds(16)) != std::future_status::ready)
+        int shown = 0, refresh = 0;
+        while (prepared.wait_for(std::chrono::milliseconds(16)) != std::future_status::ready) {
           SDL_PumpEvents();
+          const auto total = pmcs::warm_total.load();
+          const int percent = total ? int(std::min(99u, pmcs::warm_done.load() * 100u / total)) : 0;
+          if (shown != percent || ++refresh >= 15) {
+            pmcs::draw_warmup(R.tv.window, percent);
+            shown = percent;
+            refresh = 0;
+          }
+        }
+        pmcs::draw_warmup(R.tv.window, 100);
       }
       const auto result = prepared.get();
       LOG("[pmcs] Vulkan startup: %zu prepared, %zu failed", result.ready, result.failed);
@@ -993,7 +1002,11 @@ static UploadSlice upload_slice(VkDeviceSize& size, VkDeviceSize& alignment, boo
 #ifdef WWHD_NATIVE_DRAW
       | (packet_mdi_requested() ? VkBufferUsageFlags(VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT) : 0)  // (multi-draw batches' commands)
 #endif
-      , VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+      , VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+#ifdef PMCS_CNFP01
+      , VK_MEMORY_PROPERTY_HOST_CACHED_BIT
+#endif
+      );
   if (handoff_trace::enabled()) handoff_trace::emit(handoff_trace::Lane::Producer, handoff_trace::Kind::UploadGrowEnd, 0, R.frame, buffer.size, upload_blocks().size());
   note_upload_block(buffer);
   upload_blocks().push_back({buffer,0});
@@ -1905,9 +1918,39 @@ void set_present_interval(uint32_t ns, bool hold) {
   evenPresentHold = hold;
   if (!evenPresentInterval) evenSchedule.reset();
 }
-int64_t present_due() { return heldPresent.pending ? heldPresent.due : 0; }
+#ifdef PMCS_CNFP01
+// Keep a third scan per output. The guest may start writing the next
+// picture while the GPU is still blending the two completed pictures.
+static std::unique_ptr<Surface> previousTV,previousDRC;
+static float scanWeight=1;
+static int64_t nextPicture=0, pictureStart=0;
+static int pictureHz=30, pictureIndex=0, pictureCount=1, pictureRemainder=0;
+static void service_picture();
+static bool test_output() {
+  static const bool on=getenv("PMCS_TEST_OUTPUT") && gfx::headless_compose::policy().enabled();
+  return on;
+}
+Surface* pmcs_previous(Surface* current,float& weight) {
+  weight=scanWeight;
+  if (weight>=1 || !current) return nullptr;
+  Surface* prev=current==R.tv.scan.get() ? previousTV.get() :
+                current==R.drc.scan.get() ? previousDRC.get() : nullptr;
+  if (!prev || !prev->view || prev->fmt.pixel!=current->fmt.pixel ||
+      prev->extent.width!=current->extent.width || prev->extent.height!=current->extent.height) return nullptr;
+  return prev;
+}
+#endif
+int64_t present_due() {
+#ifdef PMCS_CNFP01
+  if (nextPicture && (!heldPresent.pending || nextPicture<heldPresent.due)) return nextPicture;
+#endif
+  return heldPresent.pending ? heldPresent.due : 0;
+}
 void service_present() {
   if (heldPresent.pending && even_now_ns() >= heldPresent.due) present_held(false);
+#ifdef PMCS_CNFP01
+  if (nextPicture && even_now_ns()>=nextPicture) service_picture();
+#endif
 }
 uint64_t frame_count() { return std::atomic_ref<uint64_t>(R.frame).load(); }
 static bool has_extension(const std::vector<VkExtensionProperties> &es,
@@ -2912,7 +2955,7 @@ static void fall_back_to_automatic_gpu(const std::string& why) {
 #ifdef WWHD_SDL_HOST
     const char* hidden = getenv("WWHD_HIDDEN_WINDOWS");
     if (!hidden || !*hidden || !strcmp(hidden, "0"))
-      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Wind Waker HD",
+      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Paper Mario: Color Splash",
                                "Your chosen GPU couldn't show the picture. The game now uses the automatic "
                                "choice again: please start it again.", nullptr);
 #endif
@@ -3645,7 +3688,7 @@ void copy_to_scan(uint32_t cb, uint32_t target) {
   // WWHD_VK_SKIP_HIDDEN_TV (hidden_tv.h): the TV copy waits while no output shows the TV picture
 #ifdef PMCS_CNFP01
   if (!R.tv.scan || !R.tv.scan->image || !R.drc.scan || !R.drc.scan->image ||
-      !pmcs::boot_tv.load(std::memory_order_relaxed)) {
+      !pmcs::scan_ready.load(std::memory_order_relaxed)) {
     copy_to_scan_now(cb, target);
     return;
   }
@@ -3770,6 +3813,11 @@ static void copy_surface_to_scan(Surface* src, uint32_t target) {
   s.buildingScanSrgb = s.srgb.load();
   s.buildingScanDirty = true;
 }
+#ifdef PMCS_CNFP01
+// Retail PMCS never schedules scan readback or materializes hidden TV
+// frames for debug captures, even when launched from a test environment.
+void request_capture() {}
+#else
 // debug: WWHD_DUMP_FRAMES=100,300 writes the TV image of those frames to frame_<n>.png (and
 // frame_<n>_drc.png; WWHD_DUMP_PRESENT=1 adds the composed window, frame_<n>_present.png), as Metal
 static void dump_scan(Screen &s, const std::string &path) {
@@ -3851,6 +3899,7 @@ static void frame_dumps(uint64_t frame) {
     LOG("[gfx] capture of frame %llu written to %s", (unsigned long long)frame, dir);
   }
 }
+#endif
 // Screenshots (screenshot.h): recorded into the frame's command buffer at the swap, read back once
 // that submission's fence has signalled (checked at later swaps: no wait), encoded on the screenshot
 // thread; the readback buffers come back from it to be freed on this thread.
@@ -4023,6 +4072,63 @@ void begin_pipeline_pending_frame() {
     nextPipelineRepeatNs = std::max(nextPipelineRepeatNs, stutter::now() + uint64_t(16666667));
   }
 }
+#ifdef PMCS_CNFP01
+// Keep the window responsive during the short interval when an archive
+// is loading and the guest has not submitted a new scan. A repeated
+// picture is counted separately and never advances a game clock.
+static void note_picture(bool repeat) {
+  if (stutter::trace().enabled()) {
+    static uint64_t previous = 0;
+    const auto now = stutter::now();
+    if (previous) stutter::trace().add("pmcs_output", R.frame, 0, previous, now, repeat ? 1 : 0);
+    previous = now;
+  }
+  pmcs::record_picture(even_now_ns()/1e9);
+  if (repeat) ++pmcs::repeated;
+}
+static void schedule_picture() {
+  static unsigned generation=0;
+  static uint64_t loadingUntil=0;
+  const auto current=pmcs::fieldGeneration.load();
+  if (generation!=current) {
+    generation=current;
+    loadingUntil=R.frame+180;
+  }
+  if (pictureIndex+1<pictureCount)
+    nextPicture=pictureStart+(pictureIndex+1)*1000000000ll/pictureHz;
+  else if (R.frame<loadingUntil && even_now_ns()-pictureStart<500000000ll)
+    nextPicture=std::max<int64_t>(pictureStart+35000000ll,even_now_ns()+1000000000ll/pictureHz);
+}
+static void service_picture() {
+  nextPicture=0;
+  if (!completedPresentPlanValid || (!R.tv.visible && !test_output())) return;
+  // Skip expired presentation slots without replaying guest commands.
+  const bool repeat=pictureIndex+1>=pictureCount;
+  const auto elapsed=even_now_ns()-pictureStart;
+  pictureIndex=std::max(pictureIndex+1,int(std::min<int64_t>(elapsed,1000000000)*pictureHz/1000000000));
+  pictureIndex=std::min(pictureIndex,pictureCount-1);
+  if (active_deferred_commands) active_deferred_commands->finish_exact();
+  end_encoder();
+  GamepadBackdropDemandFrame backdrop;
+  set_present_plan(&completedPresentPlan);
+  scanWeight=float(pictureIndex+1)/pictureCount;
+  bool shown=false;
+  try {
+    if (test_output()) {
+      compose_headless_diagnostic(R.tv);
+      shown=true;
+    } else shown=present(R.tv);
+    flush_async();
+  } catch (...) { scanWeight=1; set_present_plan(nullptr); throw; }
+  scanWeight=1;
+  set_present_plan(nullptr);
+  backdrop.publish();
+  if (shown) {
+    note_picture(repeat);
+    schedule_picture();
+  }
+}
+#endif
 void present_completed_frame_while_pipeline_pending() {
 #if defined(PMCS_CNFP01) && defined(_WIN32) && defined(WWHD_SDL_HOST)
   // The render worker must never pump another thread's windows. If a
@@ -4158,8 +4264,12 @@ static void present_generated(bool tvShown) {
   Skip skip = reproj::kNone;
   // test aid (headless runs, hidden windows): WWHD_FRAMEGEN_TEST_DUMP=f[,f...] makes the in-between frame although
   // nothing is shown, and writes the ones after those TV frames to framegen_<f>.png (the real one: WWHD_DUMP_FRAMES)
+#ifdef PMCS_CNFP01
+  constexpr bool headlessTest = false;
+#else
   static const auto testDumps = gfx::capture_schedule::parse(getenv("WWHD_FRAMEGEN_TEST_DUMP"));
   const bool headlessTest = !testDumps.empty();
+#endif
   if (!tvShown && !headlessTest) skip = reproj::kNotShown;
   else if (!async_present() || present_capture_requested() || presentObservation || heldPresent.pending) skip = reproj::kPresentPath;
   else if (stereo::frame.mode != stereo::Off) skip = reproj::kStereo;
@@ -4169,6 +4279,7 @@ static void present_generated(bool tvShown) {
   else if (!delay && !(headlessTest && !tvShown)) skip = reproj::kFast;
   Surface* generated = reproj::generate(R.tv.scan.get(), skip);
   if (!generated) return;
+#ifndef PMCS_CNFP01
   if (headlessTest && !tvShown) {
     const uint64_t f = fixed_seed::script_frame(R.frame + 1);  // (named as frame_dumps names this swap's real frame)
     if (gfx::capture_schedule::contains(testDumps, f)) {
@@ -4181,6 +4292,7 @@ static void present_generated(bool tvShown) {
     reproj::not_presented();
     return;
   }
+#endif
   auto& slot = reproj::generated_scan();
   R.tv.scan.swap(slot);
   framegenDue = now + delay;
@@ -4200,6 +4312,11 @@ void swap() {
 #ifdef WWHD_VK_SMOOTH
   const uint64_t swapPartStarted = frame_breakdown::begin();  // (frame_breakdown.h)
 #endif
+#ifdef PMCS_CNFP01
+  nextPicture=0;
+  extern void pmcs_upload_step();
+  pmcs_upload_step();
+#endif
   texture_budget_step();
   trim_memory_step();
   fallback_stats::begin_frame(R.frame);
@@ -4212,12 +4329,38 @@ void swap() {
 #if defined(WWHD_SDL_HOST) && !defined(__ANDROID__)
   attach_gamepad_window();
 #endif
+#ifdef PMCS_CNFP01
+  // boot_drc first submits an incomplete 854x480 placeholder. Only a
+  // completed title scan at swap (or the subsequent menu) can release it.
+  if (!pmcs::scan_ready && R.drc.buildingScanDirty &&
+      (pmcs::menu_drawn || (pmcs::title_loaded && R.drc.buildingScanDisplayExtent.width >= 1280 &&
+                            R.drc.buildingScanDisplayExtent.height >= 720))) {
+    pmcs::scan_ready = true;
+    LOG("[pmcs] title scan ready at frame %llu", (unsigned long long)R.frame + 1);
+  }
+#endif
   for (Screen* s : {&R.tv, &R.drc, &stereoRight}) if (s->buildingScanDirty) {
+#ifdef PMCS_CNFP01
+    if (!pmcs::scan_ready) {
+      auto* scan = s->buildingScan.get();
+      end_encoder();
+      transition_image(scan, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                       VK_ACCESS_TRANSFER_WRITE_BIT);
+      const VkClearColorValue black{{0.f, 0.f, 0.f, 1.f}};
+      const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+      record::vkCmdClearColorImage(command_buffer(), scan->image, scan->layout, &black, 1, &range);
+      mark_gpu_written(scan);
+    }
+#endif
 #ifdef PMCS_CNFP01
     if (!s->scan || !s->scan->image)
       TRACE("[pmcs] first %s scan %ux%u",s==&R.drc?"DRC":"TV",s->buildingScan->extent.width,s->buildingScan->extent.height);
 #endif
     s->scan.swap(s->buildingScan);
+#ifdef PMCS_CNFP01
+    if (s==&R.tv) previousTV.swap(s->buildingScan);
+    if (s==&R.drc) previousDRC.swap(s->buildingScan);
+#endif
     std::swap(s->scanDisplayExtent,s->buildingScanDisplayExtent);
     s->scanSrgb = s->buildingScanSrgb;
     s->buildingScanDirty = false;
@@ -4258,8 +4401,10 @@ void swap() {
     }
   }
 #endif
+#ifndef PMCS_CNFP01
   service_captures();
   frame_dumps(R.frame + 1);
+#endif
   // the layout of both pictures (GamePad window, picture-in-picture, automatic overlay, GamePad only)
   // comes from gfx/display_modes.cpp, which both window hosts and the Metal renderer share
   Surface *tvScan = R.tv.scan && R.tv.scan->image ? R.tv.scan.get() : nullptr;
@@ -4372,7 +4517,10 @@ void swap() {
   previousTarget = overlayFrame.target; previousOpen = menuOpen;
 #endif
   set_overlay_draw(overlayFrame);
-  compose_headless_diagnostic(R.tv);
+#ifdef PMCS_CNFP01
+  if (!test_output())
+#endif
+    compose_headless_diagnostic(R.tv);
   take_screenshots(plan);
   hidden_tv::end_frame();  // (hidden_tv.h: the TV copy was not needed)
 #ifdef __ANDROID__
@@ -4383,10 +4531,31 @@ void swap() {
     swapPhaseTiming[0].ns+=std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::steady_clock::now()-swapPhaseStarted).count();
   }
+#ifdef PMCS_CNFP01
+  pictureHz=pmcs::output_hz();
+  pictureRemainder+=pictureHz;
+  pictureCount=pictureRemainder/30;
+  pictureRemainder%=30;
+  pictureIndex=0;
+  pictureStart=even_now_ns();
+  if ((!R.tv.visible && !test_output()) || !async_present() || stereo::frame.mode!=stereo::Off) pictureCount=1;
+  scanWeight=1.f/pictureCount;
+#endif
   evenPresentSwap = true;  // (repeated frames while a pipeline compiles are never held)
   bool tvShown = false;
   try { timed_call(swapPhaseTiming[1],[&] { tvShown = present(R.tv);return VK_SUCCESS; }); } catch (...) { evenPresentSwap = false; throw; }
   evenPresentSwap = false;
+#ifdef PMCS_CNFP01
+  if (test_output() && R.tv.scan && R.tv.scan->image) {
+    compose_headless_diagnostic(R.tv);
+    tvShown=true;
+  }
+  scanWeight=1;
+  if (tvShown) {
+    note_picture(false);
+    schedule_picture();
+  }
+#endif
   if (reproj::enabled()) present_generated(tvShown);  // 60 fps (generated): the in-between frame
   if (plan.drc_window)
     timed_call(swapPhaseTiming[2],[&] { present(R.drc);return VK_SUCCESS; });
@@ -4435,6 +4604,7 @@ void swap() {
   completedPresentPlanValid = tvScan != nullptr;
   lastNewPresentNs = stutter::now();
   nextPipelineRepeatNs = lastNewPresentNs + 16666667;
+#ifndef PMCS_CNFP01
   for (auto &path : gfx::display_take_present_dumps()) {
     if (!tvScan || plan.dw < 1 || plan.dh < 1)
       continue;
@@ -4459,6 +4629,7 @@ void swap() {
       LOG("[gfx] present dump %s failed: %s", path.c_str(), e.what());
     }
   }
+#endif
   set_present_plan(nullptr);
   service_screenshots();  // this frame's: the submission that holds them
   backdropDemandFrame.publish();
@@ -5255,6 +5426,9 @@ static void init_device(std::vector<const char *> extensions,
     defaultWorker=defaultWorker||smooth_defaults::record_worker();  // (smooth_defaults.h)
 #endif
     const bool saved=::hostui::get("vkRecordWorker", value);
+#ifdef PMCS_CNFP01
+    defaultWorker=true;
+#endif
     set_record_worker_saved_choice(record_worker_choice(nullptr, saved ? value.c_str() : nullptr, defaultWorker));
   }
   nativeWorkerPresentation = false;
@@ -5630,7 +5804,17 @@ static void init_device(std::vector<const char *> extensions,
       R.secondaryQueue ? "dedicated queue" : "unavailable; shared queue compatibility path",
       R.queueFamily,R.secondaryQueueFamily);
 #endif
+#ifdef PMCS_CNFP01
+  pmcs::warm_done = pmcs::warm_total = 0;
+  if (SDL_IsMainThread()) {
+    SDL_PumpEvents();
+    pmcs::draw_warmup(R.tv.window, 0);
+  }
+#endif
   init_pipeline_cache();
+#ifdef PMCS_CNFP01
+  if (SDL_IsMainThread()) pmcs::draw_warmup(R.tv.window, -1);
+#endif
   {
     // WWHD_VK_SUBMISSION_POOL (submission_pool.h): slots created now; overflow adds more up to 16 only
     // while a captured tail holds the next slot
@@ -5639,6 +5823,9 @@ static void init_device(std::vector<const char *> extensions,
     if (!std::strcmp(pool.source, "default") && smooth_defaults::submission_slots()) {  // (smooth_defaults.h)
       pool.slots = smooth_defaults::submission_slots(); pool.source = "phone / Steam Deck default";
     }
+#endif
+#ifdef PMCS_CNFP01
+    if (!std::strcmp(pool.source,"default")) pool.slots = subpool::kMaxSlots;
 #endif
     bool held=false;
 #ifdef WWHD_DECOMP_FAST
@@ -5695,17 +5882,22 @@ static void init_device(std::vector<const char *> extensions,
                "create acquire semaphore");
       vk_check(vkCreateSemaphore(R.device, &si, nullptr, &s->finished),
                "create present semaphore");
-      make_swapchain(*s);
+#ifdef PMCS_CNFP01
+      if (gfx::hidden::mode().presents())
+#endif
+        make_swapchain(*s);
     }
   vk::select_renderer();
   set_graphics_feature_available(GraphicsFeature::AO);
   set_graphics_feature_available(GraphicsFeature::AOHires);
   set_graphics_feature_available(GraphicsFeature::Anisotropy,
                                  R.enabledFeatures.samplerAnisotropy);
+#ifndef PMCS_CNFP01
   if (const char* path = getenv("WWHD_CAPTURE_PATH")) {
     const char* frame = getenv("WWHD_CAPTURE");
     request_tv_dump(path, frame ? std::max(0, atoi(frame)) : 120);
   }
+#endif
   bc_decode_startup_check();
   // Instantiate both static worker states before the saver can be constructed, even when
   // async compilation/warmup is disabled. They must outlive the saver's static destructor.
@@ -5851,7 +6043,7 @@ void init() {
 #endif
                                       (hidden_windows() ? SDL_WINDOW_HIDDEN : 0);
 #endif
-  R.tv.window = SDL_CreateWindow("Wind Waker HD — Vulkan", 1280, 720, windowFlags);
+  R.tv.window = SDL_CreateWindow("Paper Mario: Color Splash — Vulkan", 1280, 720, windowFlags);
   if (!R.tv.window)
     exception_report::raise(SDL_GetError());
 #ifdef WWHD_HDR_OUTPUT
@@ -5861,7 +6053,7 @@ void init() {
   quest_theater::initialize();
   // one surface: the GamePad picture is drawn into it (display_modes.h: picture-in-picture, GamePad
   // only), never a window of its own
-#else
+#elif !defined(PMCS_CNFP01)
   if (!getenv("WWHD_NO_GAMEPAD") && (!overlay::window_target::gamescope_session() ||
       ::hostui::startup_drc_mode() == gfx::kDrcWindow)) {
     // made hidden: the GamePad screen mode (load_saved_options below) shows it in window mode only;
@@ -6418,6 +6610,11 @@ static void quit_game() {
   ss::save_last_session(1500);  // the "Last session" state (a few KB; skipped outside gameplay)
   audio::finish_dump();  // _Exit bypasses atexit handlers
   screenshot::finish();  // the screenshots taken are written first
+#ifdef PMCS_CNFP01
+  pmcs_finish_saves();
+  LOG("[pmcs] %llu game frames, %llu output pictures (%llu repeated while loading)",
+      (unsigned long long)R.frame,(unsigned long long)pmcs::pictures,(unsigned long long)pmcs::repeated);
+#endif
   save_folder::release_lock();  // a chosen save folder's lock: this computer stops playing
   gx2::shutdown_vulkan_caches();
 #ifdef __ANDROID__
@@ -6455,6 +6652,9 @@ void run_main_loop() {
   for (;;) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
+#ifdef PMCS_CNFP01
+      if (input::route_desktop_event(event)) continue;
+#endif
 #ifdef WWHD_HDR_OUTPUT
       // Re-check when the window moves to another monitor, its HDR state changes, displays are
       // added, removed or reconfigured, or the window regains focus (after changing Windows'
@@ -6493,6 +6693,12 @@ void run_main_loop() {
         continue;
       }
       input::handle_event(event);
+#ifdef PMCS_CNFP01
+      if (input::controller_only() && touchHeld != TouchIn::None) {
+        if (touchHeld == TouchIn::TvPicture) tv_pointer::set(false, 0, 0, 16.0f / 9.0f);
+        touchHeld = TouchIn::None;
+      }
+#endif
       for (Screen *s : {&R.tv, &R.drc})
         if (s->window && event.window.windowID == SDL_GetWindowID(s->window)) {
           if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
@@ -6569,7 +6775,7 @@ void run_main_loop() {
       char title[160];
       int mode = interp::mode();
       std::snprintf(title, sizeof title,
-          "The Legend of Zelda: The Wind Waker HD (Vulkan) — %.0f fps%s%s · %gx%s",
+          "Paper Mario: Color Splash (Vulkan) — %.0f fps%s%s · %gx%s",
           double(frames - titleFrames) / elapsed,
           mode ? " · " : "", mode ? interp::mode_name() : "",
           double(requested_res_scale()), fxaa_enabled() ? " · FXAA" : "");

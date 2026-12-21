@@ -1,3 +1,6 @@
+#ifdef PMCS_CNFP01
+#include "pmcs_pacing.h"
+#endif
 #include "vulkan_error.h"
 #include "gx2/gx2_cmd.h"
 #include "gamepad_backdrop.h"
@@ -41,6 +44,12 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#ifdef PMCS_CNFP01
+#include <deque>
+#include <map>
+#include <mutex>
+#include "../../interp.h"
+#endif
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
@@ -2831,7 +2840,11 @@ uint64_t g_stat_staging_ring, g_stat_staging_ring_bytes, g_stat_staging_buffers,
 static UploadSlice texture_staging_slice(const Surface* s,size_t size) {
     static const bool ring=[]{const char* e=getenv("WWHD_VK_TEXTURE_STAGING");
         if(e&&*e)LOG("[vulkan] texture staging: %s (WWHD_VK_TEXTURE_STAGING=%s)",strcmp(e,"ring")?"own buffers":"upload arena",e);
+#ifdef PMCS_CNFP01
+        return !e || !*e || !strcmp(e,"ring");}();
+#else
         return e&&!strcmp(e,"ring");}();
+#endif
     static const VkDeviceSize budget=[]{const char* e=getenv("WWHD_VK_TEXTURE_STAGING_MB");
         return VkDeviceSize(e&&*e?std::max(0,atoi(e)):16)<<20;}();
     if(!(g_texture_staging_override<0?ring:g_texture_staging_override==1)||R.textureStagingBytes+size>budget)return UploadSlice{};
@@ -3349,10 +3362,96 @@ void copy_surface_impl(uint32_t srcAddr,uint32_t srcMip,uint32_t srcSlice,uint32
 void copy_surface(uint32_t src,uint32_t srcMip,uint32_t srcSlice,uint32_t dst,uint32_t dstMip,uint32_t dstSlice) {
     copy_surface_impl(src,srcMip,srcSlice,dst,dstMip,dstSlice);
 }
+#ifdef PMCS_CNFP01
+// Speculate only on large guest updates to already known resources. Always
+// resolve addresses again at swap, as trim and aliases can retire images.
+namespace {
+struct PendingUpload { uint32_t addr, bytes; bool texture; uint64_t frame; };
+std::deque<PendingUpload> pendingUploads;
+std::map<uint32_t,uint32_t> vertexRanges;
+std::mutex vertexLock,archiveLock;
+std::deque<std::pair<uint32_t,uint32_t>> readyArchives;
+constexpr unsigned maxUpload=4u<<20;
+}
+void pmcs_vertex_range(uint32_t addr,uint32_t size) {
+    if (size<65536 || size>maxUpload) return;
+    std::lock_guard lock(vertexLock);
+    if (vertexRanges.size()>=4096) vertexRanges.clear();
+    vertexRanges[addr]=size;
+}
+
+void pmcs_archive_ready(uint32_t addr,uint32_t size) {
+    if (!wwatch::active()) return;
+    std::lock_guard lock(archiveLock);
+    if (readyArchives.size()<32) readyArchives.emplace_back(addr,size);
+}
+
+static void queue_vertices(uint32_t addr,uint64_t end) {
+    std::lock_guard lock(vertexLock);
+    for (auto it=vertexRanges.lower_bound(addr);it!=vertexRanges.end() &&
+         it->first<end && pendingUploads.size()<256;++it)
+        if (uint64_t(it->first)+it->second<=end)
+            pendingUploads.push_back({it->first,it->second,false,R.frame});
+}
+
+void pmcs_upload_step() {
+    using Clock=std::chrono::steady_clock;
+    const int fps=std::max(60,pmcs::output_hz());
+    const auto deadline=Clock::now()+std::chrono::microseconds(60000/fps);
+    // DCFlushRange is only a write hint. Revisit known ranges even if the
+    // game did not also issue GX2Invalidate. Never queue a raw Surface*.
+    uint32_t base=0,size=0;
+    {
+        std::lock_guard lock(archiveLock);
+        if (!readyArchives.empty()) {
+            std::tie(base,size)=readyArchives.front();
+            readyArchives.pop_front();
+        }
+    }
+    if (size) {
+        const uint64_t end=uint64_t(base)+size;
+        queue_vertices(base,end);
+        for (auto& [addr,image]:R.surfaces) {
+            if (pendingUploads.size()>=256) break;
+            auto* s=image.get();
+            if (addr>=base && uint64_t(addr)+s->dataSize<=end &&
+                s->dataSize>=65536 && s->dataSize<=maxUpload && s->mips==1 &&
+                !s->gpuWritten && s->watched && !s->isDepth)
+                pendingUploads.push_back({addr,s->dataSize,true,R.frame});
+        }
+    }
+    unsigned available=maxUpload;
+    while (!pendingUploads.empty() && Clock::now()<deadline) {
+        const auto job=pendingUploads.front();
+        if (job.bytes>available) break;
+        pendingUploads.pop_front();
+        if (R.frame-job.frame>30) continue;
+        if (job.texture) {
+            if (R.surfaces.count(job.addr)!=1) continue;
+            auto* s=R.surfaces.find(job.addr)->second.get();
+            if (!s->watched || !s->image || s->gpuWritten || s->isDepth ||
+                s->evicted || s->formatViews || s->mips!=1 || s->dataSize!=job.bytes) continue;
+            if (!s->dirty && !wwatch::written_since(job.addr,job.bytes,s->watchStamp)) continue;
+            upload_surface(s);
+        } else {
+            UploadSlice slice;
+            if (!buffer_cache_enabled() ||
+                !cached_guest_range(job.addr,job.bytes,rprof::kUpVertex,slice)) continue;
+        }
+        available-=job.bytes;
+    }
+}
+#endif
+
 void invalidate(uint32_t flags,uint32_t addr,uint32_t size) {
   draw_locks::Guard locked(draw_locks::kSurfaces);  // (draw threads: a shared cache)
     ++g_stat_invalidates; // once per guest invalidate; the stereo eye cache is a second pass of the same one
     buffer_cache_guest_invalidate(flags,addr,size);
+#ifdef PMCS_CNFP01
+    if ((flags&1) && size>=524288 && size<0x10000000 && wwatch::active()) {
+        queue_vertices(addr,uint64_t(addr)+size);
+    }
+#endif
     invalidate_surface_cache(R.surfaces,flags,addr,size);
 }
 // One cached surface against an invalidated range [addr, end): whether the range reaches the
@@ -3420,7 +3519,16 @@ void invalidate_surface_cache(decltype(Renderer::surfaces)& surfaces,
   draw_locks::Guard locked(draw_locks::kSurfaces);  // (draw threads: a shared cache)
     if(!(flags&2)||size>=0x10000000)return;
     uint64_t end=uint64_t(addr)+size;
-    auto mark=[](Surface* s){s->dirty=true;s->lastCheckedFrame=~0ull;++g_stat_invalidated_surfaces;};
+    auto mark=[&](Surface* s){
+#ifdef PMCS_CNFP01
+        if (&surfaces==&R.surfaces && size>=524288 && wwatch::active() &&
+            !s->dirty && s->watched && !s->isDepth && s->mips==1 &&
+            s->dataSize>=65536 && s->dataSize<=maxUpload && s->addr>=addr &&
+            uint64_t(s->addr)+s->dataSize<=end && pendingUploads.size()<256)
+            pendingUploads.push_back({s->addr,s->dataSize,true,R.frame});
+#endif
+        s->dirty=true;s->lastCheckedFrame=~0ull;++g_stat_invalidated_surfaces;
+    };
     // WWHD_VK_INVALIDATE_INDEX=0: walk every surface (the previous way)
     static const bool indexed=[]{const char* e=getenv("WWHD_VK_INVALIDATE_INDEX");return !e||strcmp(e,"0")!=0;}();
     if(!indexed) {

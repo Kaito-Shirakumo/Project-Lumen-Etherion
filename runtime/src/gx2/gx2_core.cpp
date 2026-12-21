@@ -1443,7 +1443,11 @@ static uint32 g_swap_interval = 1;  // as set by the game (frame interpolation h
 namespace interp { uint32_t effective_swap_interval(uint32_t game); uint64_t logic_steps(); uint32_t vsync_granule_ticks(); uint64_t step_ticks(uint32_t game); bool paced_step_schedule(); int64_t frame_interval_ns(); int mode(); bool dump_pass_take(int want, uint64_t* step); }
 static std::mutex g_flip_mutex;
 static const auto g_vsync_epoch = std::chrono::steady_clock::now();
+#ifdef PMCS_CNFP01
+static constexpr std::chrono::nanoseconds kVsyncPeriod(16666667);
+#else
 static constexpr std::chrono::nanoseconds kVsyncPeriod(16683333);  // 59.94 Hz
+#endif
 static constexpr uint64_t kTicksPerVsync = 4;
 // a flip also waits for the GPU to finish that frame, as on hardware: the game reuses a frame's
 // buffers once its flip has executed
@@ -2125,7 +2129,12 @@ HLE(gx2, GX2SwapScanBuffers) {
     uint64_t observedSwap = 0;
     // even frame delivery (interp.h frame_interval_ns): the frame's intended distance to the
     // previous one travels with its swap (ns; 0: present it as soon as it is ready)
+#ifdef PMCS_CNFP01
+    // The Vulkan presentation queue schedules the output frames separately.
+    constexpr uint32_t interval=0;
+#else
     const uint32_t interval = uncapped_benchmark() ? 0u : uint32_t(std::clamp<int64_t>(interp::frame_interval_ns(), 0, 1'000'000'000));
+#endif
     if (observeSwap) {
         std::lock_guard<std::mutex> lk(g_flip_mutex);
         if (g_swap_count == UINT64_MAX) present_observer::fail("diagnostic swap ID overflow");
@@ -2215,6 +2224,23 @@ HLE(gx2, GX2GetSwapStatus) {
 }
 HLE(gx2, GX2SetSwapInterval) { g_swap_interval = std::max<uint32>(arg(c, 0), 1); }
 HLE(gx2, GX2WaitForVsync) {
+#ifdef PMCS_CNFP01
+    // Both CNFP01 wait sites end one game update. Neither a ready flip
+    // nor the desktop refresh rate may shorten that update. Use a rational
+    // deadline and drop missed time after loading instead of catching up.
+    {
+        using Clock=std::chrono::steady_clock;
+        const auto now=Clock::now();
+        static thread_local auto origin=now;
+        static thread_local uint64_t ticks=0;
+        const auto deadline=origin+std::chrono::nanoseconds(++ticks*1000000000ull/30);
+        if (deadline>now) vsync_park(deadline,deadline,true);
+        else { origin=now; ticks=0; }
+        std::lock_guard<std::mutex> lk(g_flip_mutex);
+        update_flips();
+        return;
+    }
+#endif
 #ifdef WWHD_VK_SMOOTH
     struct VsyncRow {  // (gfx/vulkan/frame_breakdown.h)
         int64_t start = gfxvk::frame_breakdown::enabled() ? int64_t(gfxvk::frame_breakdown::now_ns()) : 0;

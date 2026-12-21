@@ -121,7 +121,7 @@ bool local_name(std::string h) {
     return h == "127.0.0.1" || h == "localhost" || h == "::1";
 }
 const char* kInstructions =
-    "This is the world editor of a running Wind Waker HD game (a mod maker's tool). The tools are the editor's own "
+    "This is the world editor of a running Paper Mario: Color Splash game (a mod maker's tool). The tools are the editor's own "
     "commands: they change the open mod's package (placed actors, dialogue, quests, scenes), warp Link and check the "
     "result. Start with read_state and list_actors; screenshot shows what the player sees. Changes are undo steps "
     "(undo / redo). Tools marked destructive need \"confirm\": true and the player's Allow in the game. Files can be "
@@ -557,7 +557,7 @@ Value Handler::message(const Value& m, bool& reply) {
             r["protocolVersion"] = supported(asked) ? asked : std::string(kProtocolVersions[0]);
             r["capabilities"]["tools"]["listChanged"] = false;
             r["serverInfo"]["name"] = "wwhd-editor";
-            r["serverInfo"]["title"] = "Wind Waker HD world editor";
+            r["serverInfo"]["title"] = "Paper Mario: Color Splash world editor";
             r["serverInfo"]["version"] = version_;
             r["instructions"] = kInstructions;
             return rpc_result(id, r);

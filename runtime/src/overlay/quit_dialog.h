@@ -1,6 +1,6 @@
 // Settings > Quit Game (issue #231): a way to end the game from inside it, for a Steam Deck in Gaming
 // Mode or an Android handheld played with a controller, where there is no window to close. The button
-// sits in the Settings window's bottom row on every tab; it asks "Quit Wind Waker HD?" (the macOS quit
+// sits in the Settings window's bottom row on every tab; it asks "Quit Paper Mario: Color Splash?" (the macOS quit
 // prompt's wording, quit_prompt.h) with Cancel (first, in focus) and Quit, before the host quits the
 // way closing the TV window (or the app menu's Quit) does (hostui::quit). Kept free of the game so
 // runtime/tools/quit_menu_ui_test.cpp can drive it offscreen.

@@ -96,6 +96,7 @@ void mem_setup_heaps(uint32_t data_end);
 void trace_dump(FILE* f, unsigned last);
 void mem_init_data_imports(uint32_t alloc_slot, uint32_t alloc_ex_slot, uint32_t free_slot);
 
+static int g_log_fd = -1;
 #ifndef _WIN32
 // Memory crashes (SIGSEGV/SIGBUS/...): the report goes to the terminal and to
 // captures/crash-<time>.log (registers, guest return chain, host backtrace, crash recovery's
@@ -215,6 +216,10 @@ static void install_crash_handler() {
 
 #else
 static void win_crash_raw(int fd, const char* s, size_t n) {
+#ifdef PMCS_CNFP01
+    // Crash output bypasses the asynchronous log queue and its size limit.
+    if (g_log_fd >= 0 && g_log_fd != fd) _write(g_log_fd,s,(unsigned)n);
+#endif
     fwrite(s, 1, n, stderr);
     if (fd >= 0) _write(fd, s, (unsigned)n);
 }
@@ -248,10 +253,17 @@ static LONG WINAPI crash_handler(EXCEPTION_POINTERS* ex) {
         if(n>(int)sizeof line-2) n=(int)sizeof line-2;
         line[n++]='\n'; win_crash_out(fd,line,n);
     }
-    if(Cpu* c=threads::current()){n=snprintf(buf,sizeof buf,"guest lr=%08X ctr=%08X\n",c->lr,c->ctr); win_crash_out(fd,buf,n);}
+    if(Cpu* c=threads::current()){
+        n=snprintf(buf,sizeof buf,"[Crash] Guest LR=%08X (LR-4=%08X) CTR=%08X letzter indirekter Aufruf=%08X\n",
+                   c->lr,c->lr>=4?c->lr-4:0,c->ctr,c->pc);
+        win_crash_out(fd,buf,n);
+    }
     Cpu* diagnostic_cpu=threads::current();
     crash_memory::note(fd,win_crash_out,diagnostic_cpu ? diagnostic_cpu->r : nullptr);
     crash_addr::host_backtrace(fd,win_crash_out,ex->ContextRecord);
+#ifdef PMCS_CNFP01
+    if (g_log_fd>=0) _commit(g_log_fd);
+#endif
     crash_context::note(fd,win_crash_out);
     crashrec::crash_note(fd,win_crash_out);
     exception_report::note(fd,win_crash_out);
@@ -346,7 +358,7 @@ static void default_vulkan_cpu_paths() {
 // players can attach it to an issue; on Windows the console output of the game is otherwise lost.
 // User paths are redacted as in crash logs. WWHD_LOG_FILE=<path> writes elsewhere, =0 turns it off
 // (Android: on by default). The file stops at 64 MiB.
-static int g_log_fd = -1;
+
 static size_t g_log_bytes = 0;
 static constexpr size_t kLogFileMax = 64u << 20;
 static void log_file_raw(int fd, const char* s, size_t n) {
@@ -386,6 +398,18 @@ static void index_game_functions() {
 // Android defaults on; elsewhere the player turns on Graphics > "Write a log file" (logFile=1),
 // or WWHD_LOG_FILE is set: 1 = the default file, a path = that file, 0 = off.
 static void start_log_file(bool error = false) {
+#if defined(_WIN32) && defined(PMCS_CNFP01)
+    if (const wchar_t* session = _wgetenv(L"PMCS_SESSION_LOG"); session && *session) {
+        if (g_log_fd >= 0) return;
+        g_log_fd = _wopen(session, _O_WRONLY | _O_APPEND | _O_BINARY);
+        if (g_log_fd >= 0) {
+            log_ring_write(g_log_fd, log_file_line);
+            log_set_sink(log_file_sink);
+            LOG("[Spiel] Paper Mario: Color Splash gestartet");
+            return;
+        }
+    }
+#endif
     const char* e = getenv("WWHD_LOG_FILE");
     if (error) e = "1"; // preserve diagnostics even when continuous logging is disabled
     if (e && !strcmp(e, "0")) return;
@@ -476,6 +500,12 @@ static void enter_data_folder(int argc, char** argv) {
 extern "C" void synthetic_game_frame(Cpu*, PpcFunc);
 
 int main(int argc, char** argv) {
+#ifdef PMCS_CNFP01
+    // Also disable scripted capture requests in prebuilt SDK components.
+    for (const char* name : {"WWHD_DUMP_FRAMES", "WWHD_DUMP_PASS", "WWHD_DUMP_LOAD_FRAMES",
+                             "WWHD_DUMP_PRESENT", "WWHD_TEST_SCREENSHOT", "WWHD_CHEAPIB_DUMP"})
+        _putenv_s(name, "");
+#endif
     // setup's start check of a newly built game, before it replaces the one before (tools/installer/setup.py
     // build_identity): proves the binary starts here (its libraries load) and says what it is, then exits.
     // The pipeline identity keys the prepared shaders (pipeline_runtime_identity.h).
@@ -629,7 +659,7 @@ int main(int argc, char** argv) {
         gfx::gamepad_backdrop::load_options();
         gfx::auto_pip_options::load_options();  // Display > GamePad screen > Song list while conducting (#694)
 #ifdef PMCS_CNFP01
-        constexpr auto defaultCompile = "fast";
+        constexpr auto defaultCompile = "all";
 #else
         constexpr auto defaultCompile = "0";
 #endif

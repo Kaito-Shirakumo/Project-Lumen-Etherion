@@ -2,6 +2,10 @@
 #include <SDL3/SDL.h>
 namespace input {
 // Main-thread calls from the SDL window/event loop.
+#ifdef PMCS_CNFP01
+bool controller_only();
+bool route_desktop_event(const SDL_Event& event);
+#endif
 void handle_event(const SDL_Event& event);
 void update();
 void set_prompt_window(SDL_Window* window);

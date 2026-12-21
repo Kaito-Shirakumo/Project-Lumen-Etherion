@@ -126,6 +126,9 @@ ShaderMemoryStats shader_memory_stats();
 // Render-thread-only checkpoint schedules one immutable disk worker after quiet frames.
 // Explicit save joins that worker and synchronously saves the latest revision.
 // Disk cache retains SPIR-V only; decompiler metadata is always rebuilt safely.
+#ifdef PMCS_CNFP01
+size_t preload_shader_cache();
+#endif
 void checkpoint_shader_cache(uint64_t frame);
 bool shader_cache_dirty();
 bool save_shader_cache();

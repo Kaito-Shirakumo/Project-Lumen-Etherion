@@ -3311,11 +3311,15 @@ void _emitExportCode(LatteDecompilerShaderContext* shaderContext, LatteDecompile
 					src->add(")");
 				src->add(";" _CRLF);
 #ifdef PMCS_CNFP01
-				// In the CNFP01 paper pass, R10.y >= 1 selects the painted
-				// material. Only replace the stale scene sample on the other
-				// path. Scene-linear white is 3 before the game's tone map.
+				// The paper pass keeps PS4's lit RGB in R10.x/R9.y/R4.z.
+				// Retain its luminance on bare paper without bringing back
+				// the stale scene colour. Leave painted pixels and MRT4 alone.
 				if (pixelColorOutputIndex == 0 && shaderContext->shaderBaseHash == 0x6d21f4c4209b8970ULL)
-					src->add("if (intBitsToFloat(R10i.y) < 1.0) passPixelColor0 = vec4(3.0, 3.0, 3.0, 1.0);" _CRLF);
+					src->add("if (intBitsToFloat(R10i.y) < 1.0) {" _CRLF
+						"vec3 lit = intBitsToFloat(ivec3(R10i.x, R9i.y, R4i.z));" _CRLF
+						"float light = dot(wwhd_finite(vec4(lit,1.0)).rgb, vec3(0.299,0.587,0.114));" _CRLF
+						"passPixelColor0 = vec4(vec3(clamp(0.55 + 2.45 * light, 0.55, 3.0)), 1.0);" _CRLF
+						"}" _CRLF);
 #endif
 
 				if( cfInstruction->exportArrayBase+i >= 8 )

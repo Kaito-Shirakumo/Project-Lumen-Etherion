@@ -51,7 +51,13 @@
 #include <regex>
 #include "../draw_batch.h"
 #include <filesystem>
+#ifdef PMCS_CNFP01
+// Use the linked SDK's actual compiler version for the SPIR-V cache key.
+struct PmcsGlslangVersion { int major, minor, patch; const char* flavor; };
+extern "C" void glslang_get_version(PmcsGlslangVersion*);
+#else
 #include <glslang/build_info.h>
+#endif
 #include "platform/host.h"
 #include "gfx/vulkan/draw_thread_locks.h"
 #include <array>
@@ -146,7 +152,11 @@ uint64_t hash_bytes(const void* bytes, size_t size, uint64_t hash = 0x9E3779B97F
 // therefore a different key and identity.
 // Bump this compile recipe whenever compilation options/defaults change.
 constexpr char cacheRecipe[] = "WWVKSC02:glsl450:vk1.1:spv1.3:noopt:resources1:strictmul1:finite1:"
+#ifdef PMCS_CNFP01
+    "";
+#else
     GLSLANG_VERSION_FLAVOR;
+#endif
 constexpr size_t maxCacheBytes = diskcache::kMaxBytes;
 constexpr size_t maxSourceBytes = diskcache::kMaxSourceBytes;
 constexpr size_t maxCacheEntries = diskcache::kMaxEntries;
@@ -159,9 +169,20 @@ uint64_t diskChangedFrame = 0, diskAttemptFrame = 0, diskRevision = 0;
 size_t diskBytes = diskcache::kHeaderBytes;
 uint64_t cache_checksum(const uint8_t* p, size_t n) { return diskcache::checksum(p, n); }
 uint64_t cache_fingerprint() {
+#ifdef PMCS_CNFP01
+    static const uint64_t value = [] {
+        PmcsGlslangVersion v{};
+        glslang_get_version(&v);
+        const std::string recipe = std::string(cacheRecipe) + (v.flavor ? v.flavor : "");
+        return cache_checksum(reinterpret_cast<const uint8_t*>(recipe.c_str()), recipe.size()+1) ^
+            (uint64_t(v.major)<<48) ^ (uint64_t(v.minor)<<32) ^ (uint64_t(v.patch)<<16);
+    }();
+    return value;
+#else
     return cache_checksum(reinterpret_cast<const uint8_t*>(cacheRecipe),sizeof(cacheRecipe)) ^
         (uint64_t(GLSLANG_VERSION_MAJOR)<<48) ^ (uint64_t(GLSLANG_VERSION_MINOR)<<32) ^
         (uint64_t(GLSLANG_VERSION_PATCH)<<16);
+#endif
 }
 uint64_t source_cache_key(const std::string& text, bool vertex) {
     return cache_checksum(reinterpret_cast<const uint8_t*>(text.data()), text.size()) ^
@@ -1369,6 +1390,45 @@ const Shader* find_pipeline_shader(uint64_t pipelineId, bool vertex) {
     return resolve_pipeline_shader_identity(pipelineId, vertex, shaders, variants,
         [](const Shader& a, const Shader& b) { return same_output(a, b); });
 }
+
+#ifdef PMCS_CNFP01
+size_t preload_shader_cache() {
+    initialize_disk_cache();
+    // Existing profiles can predate the level shaders shipped with a new
+    // runtime. Merge by validated source identity, never guest addresses.
+    if (!diskPath.empty()) try {
+        const char* seed="runtime/assets/pmcs/spirv.bin";
+        std::error_code ec;
+        const auto size=std::filesystem::file_size(seed,ec);
+        if (!ec && size>=diskcache::kHeaderBytes && size<=maxCacheBytes) {
+            std::vector<uint8_t> bytes(size);
+            if (FILE* f=open_utf8_file(seed,"rb")) {
+                const bool read=fread(bytes.data(),1,size,f)==size;
+                fclose(f);
+                diskcache::Map bundled;
+                if (read && diskcache::decode(bytes,cache_fingerprint(),bundled).ok) {
+                    const auto before=diskShaders.size();
+                    for (auto& [key,entry]:bundled) {
+                        if (diskShaders.size()>=maxCacheEntries) break;
+                        if (diskShaders.contains(key) || !entry.words) continue;
+                        const auto cost=diskcache::record_bytes(entry.words->size(),true);
+                        if (diskBytes+cost>maxCacheBytes) continue;
+                        bool fresh;
+                        entry.words=diskWords.intern(entry.words,fresh);
+                        diskBytes+=diskcache::record_bytes(entry.words->size(),fresh);
+                        diskShaders.emplace(key,std::move(entry));
+                    }
+                    if (diskShaders.size()!=before) {
+                        ++diskRevision; diskDirty=true;
+                        ::log_msg("[pmcs] merged %zu bundled shaders",diskShaders.size()-before);
+                    }
+                }
+            }
+        }
+    } catch (const std::exception& e) { ::log_msg("[pmcs] shader seed skipped: %s",e.what()); }
+    return diskShaders.size();
+}
+#endif
 
 namespace {
 using DiskSnapshot = diskcache::Snapshot;

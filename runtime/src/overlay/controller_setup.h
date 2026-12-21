@@ -96,15 +96,15 @@ inline const char* action_use(int a) {
     using namespace input_map;
     switch (a) {
     case kA: return "action, talk";
-    case kB: return "sword, back";
+    case kB: return "back";
     case kX: case kY: case kR: return "item button";
     case kL: return "turns the GamePad page";
-    case kZL: return "target, shield";
-    case kZR: return "crouch, Picto Box";
+    case kZL: return "scroll cards left";
+    case kZR: return "scroll cards right";
     case kPlus: return "item menu";
     case kMinus: return "map";
     case kHome: return "Settings";
-    case kDUp: return "Wind Waker";
+    case kDUp: return "d-pad up";
     case kDDown: return "d-pad down";
     case kDLeft: case kDRight: return "d-pad";
     case kStickLClick: return "left stick click";

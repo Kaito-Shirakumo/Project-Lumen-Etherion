@@ -1,3 +1,6 @@
+#ifdef PMCS_CNFP01
+#include "pmcs_pacing.h"
+#endif
 #include "../renderer.h"
 // Settings overlay on the SDL host (Vulkan-only builds: Windows, Linux, Android): hostui.h on top of
 // the SDL windows and the Vulkan renderer's settings. Options are kept in <config dir>/settings.ini
@@ -42,6 +45,9 @@ namespace {
 std::mutex g_mu;
 std::vector<std::function<void()>> g_posted;
 std::map<std::string, std::string> g_values;
+#ifdef PMCS_CNFP01
+std::map<std::string, std::string> logged_values;
+#endif
 bool g_loaded = false;
 // Missing keys mean never chosen. Legacy keys are retained as player choices;
 // incidental PiP saves must never materialize an automatic mode default.
@@ -65,6 +71,9 @@ void load_locked() {
         size_t eq = line.find('=');
         if (eq != std::string::npos) g_values[line.substr(0, eq)] = line.substr(eq + 1);
     }
+#ifdef PMCS_CNFP01
+    logged_values=g_values;
+#endif
 }
 void save_locked() {
     std::string p = path();
@@ -78,7 +87,16 @@ void save_locked() {
         for (auto& [k, v] : g_values) out << k << '=' << v << '\n';
         if (!out) return;
     }
-    if (!host::replace_file(tmp, p)) LOG("[settings] cannot write %s", p.c_str());
+    if (!host::replace_file(tmp, p)) { LOG("[settings] cannot write %s", p.c_str()); return; }
+#ifdef PMCS_CNFP01
+    for (const auto& [key,value] : g_values) {
+        const auto old=logged_values.find(key);
+        if (old!=logged_values.end() && old->second==value) continue;
+        const bool scalar=value.size()<48 && value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-")==std::string::npos;
+        LOG("[F1] %s = %s",key.c_str(),scalar ? value.c_str() : "(geaendert)");
+    }
+    logged_values=g_values;
+#endif
 }
 bool env_set(std::initializer_list<const char*> env) {
     for (const char* e : env)
@@ -255,7 +273,11 @@ void graphics_changed() {
     put("fps60", {"WWHD_INTERP", "WWHD_TRUE60", "WWHD_INTERP_FPS"}, std::to_string(interp::mode()));
 #endif
     // (fps60 is the mode, from before 120/240 fps; interpFps the interpolation's frame rate)
+#ifdef PMCS_CNFP01
+    put("pmcsOutputFps", {"WWHD_INTERP_FPS"}, std::to_string(pmcs::outputChoice.load()));
+#else
     put("interpFps", {"WWHD_INTERP_FPS"}, std::to_string(interp::fps()));
+#endif
     put("fpsGenerated", {"WWHD_FRAMEGEN"}, framegen::chosen() ? "1" : "0");  // 60 fps (generated, framegen.h)
     put("fps60Paced", {"WWHD_INTERP_PACED"}, interp::paced_interpolation_at(60) ? "1" : "0");
     put("fpsHighPaced", {"WWHD_INTERP_PACED"}, interp::paced_interpolation_at(120) ? "1" : "0");
@@ -276,7 +298,7 @@ int startup_drc_mode() {
     int mode = gfx::find_name(gfx::kModeNames, gfx::kDrcModeCount,
         g_mode_chosen ? g_values["drcMode"].c_str() : nullptr, gfx::g_mode);
 #ifdef PMCS_CNFP01
-    if (!g_mode_chosen && !getenv("WWHD_NO_GAMEPAD")) mode = gfx::kDrcGamePad;
+    return gfx::kDrcGamePad;
 #endif
     mode = gaming_mode::defaults(gaming_mode::active() && !getenv("WWHD_NO_GAMEPAD"),
         mode, g_mode_chosen, false, false).mode;
@@ -334,11 +356,23 @@ void load_saved_options() {
     if (saved("fxaa", {"WWHD_FXAA"})) gfxvk::set_fxaa(num("fxaa") != 0);
     if (saved("sharpen", {"WWHD_SHARPEN"})) render::set_sharpen((float)num("sharpen"));
     if (saved("vibrance", {"WWHD_VIBRANCE"})) render::set_vibrance((float)num("vibrance"));
+#ifdef PMCS_CNFP01
+    // The SDK interpolation mode speeds up the guest vsync. CNFP01
+    // interpolates only completed pictures on the Vulkan thread.
+    const char* forced=getenv("WWHD_INTERP_FPS");
+    pmcs::outputChoice=pmcs::valid_output(forced ? atoi(forced) :
+        (v.count("pmcsOutputFps") ? int(num("pmcsOutputFps")) : 0));
+    interp::set_mode(0);
+    framegen::set_chosen(false);
+    LOG("[interp] guest 30 Hz, even frame pacing on, output %s",
+        pmcs::outputChoice.load() ? std::to_string(pmcs::outputChoice.load()).c_str() : "Auto (Display Refresh Rate)");
+#else
     if (saved("interpFps", {"WWHD_INTERP_FPS"})) interp::set_fps((int)num("interpFps"));
     if (saved("fps60", {"WWHD_INTERP", "WWHD_TRUE60", "WWHD_INTERP_FPS"})) interp::set_mode((int)num("fps60"));
     if (saved("fpsGenerated", {"WWHD_FRAMEGEN"})) framegen::set_chosen(num("fpsGenerated") != 0);  // (after fps60: it clears it)
     if (saved("fps60Paced", {"WWHD_INTERP_PACED"})) interp::load_paced_interpolation_at(60, num("fps60Paced") != 0);
     if (saved("fpsHighPaced", {"WWHD_INTERP_PACED"})) interp::load_paced_interpolation_at(120, num("fpsHighPaced") != 0);
+#endif
     if (saved("displayVrr", {"WWHD_DISPLAY_VRR"})) interp::set_vrr_chosen(num("displayVrr") != 0);
 #if WWHD_DECOMP
     if (saved("t60Steps", {"WWHD_T60_STEPS"})) t60::load_saved_n((int)num("t60Steps"));  // (WWHD_T60_STEPS wins)
@@ -352,6 +386,10 @@ void load_saved_options() {
 #endif
     // GamePad screen (display_modes.h); the start-up test overrides after the saved choices
     using namespace gfx;
+#ifdef PMCS_CNFP01
+    g_mode = kDrcGamePad;
+    g_shown = true;
+#else
     g_mode = startup_drc_mode();
     if (v.count("drcMode") && !gaming_mode::active()) {
         const int m = find_name(kModeNames, kDrcModeCount, v["drcMode"].c_str(), g_mode);
@@ -366,6 +404,7 @@ void load_saved_options() {
     display_env_overrides();
     if (!drc_mode_offered(g_mode) && g_mode == kDrcWindow) g_mode = kDrcOff;  // no GamePad window (WWHD_NO_GAMEPAD, Android)
     g_shown = !input::pro_controller();  // Pro Controller: GamePad screen starts hidden (as on macOS)
+#endif
     apply_drc_window();
     LOG("[display] GamePad screen mode: %s%s", kModeNames[g_mode], g_shown ? "" : " (hidden)");
 #ifndef __ANDROID__  // always full screen there
@@ -439,6 +478,9 @@ void tv_fullscreen_changed() {
 // the GamePad screen modes of display_modes.h (as the AppKit host's Display menu)
 int drc_modes() { return gfx::kDrcModeCount; }
 bool drc_mode_offered(int m) {
+#ifdef PMCS_CNFP01
+    return m == gfx::kDrcGamePad;
+#endif
 #ifdef __ANDROID__
     return gfx::drc_mode_offered(m);  // no SDL GamePad window: "window" is the second display (#222)
 #else
@@ -485,7 +527,11 @@ bool drc_shown() {
 }
 // show / hide the GamePad screen in the current mode (overlay, Ctrl+G, Pro Controller choice)
 void show_drc(bool on) {
+#ifndef PMCS_CNFP01
     gfx::display_show_drc(on);
+#else
+    (void)on;
+#endif
     apply_drc_window();
 #ifdef __ANDROID__
     save_display();  // the second screen's on/off is remembered (#222)

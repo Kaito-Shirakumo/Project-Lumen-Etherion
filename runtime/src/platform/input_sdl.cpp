@@ -165,6 +165,10 @@ static PadState g_pad;
 static float g_values[input_map::kPadCount]={};
 static bool g_touch=false;static float g_tx=0,g_ty=0;
 static std::map<SDL_JoystickID,SDL_Gamepad*> g_controllers;
+#ifdef PMCS_CNFP01
+static std::atomic<bool> g_controller_only{false};
+bool controller_only() { return g_controller_only.load(); }
+#endif
 static overlay::DeviceGates<SDL_JoystickID> g_gates;  // update(): one per device, see overlay/release_gate.h
 static std::vector<SDL_JoystickID> g_order;  // connect order: the oldest still present is dominant
 static std::set<SDL_JoystickID> g_rumble_controllers;  // the ones that have a rumble motor
@@ -391,6 +395,30 @@ static bool overlay_event(const SDL_Event& event){
  default:return false;
  }
 }
+#ifdef PMCS_CNFP01
+// Route before window shortcuts, mouse bindings and GamePad touch handling.
+// The open overlay owns desktop input exclusively. Never pass it to the game.
+bool route_desktop_event(const SDL_Event& event) {
+ if (!controller_only()) return false;
+ switch (event.type) {
+ case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP:
+  if (!overlay::is_open()) {
+   const auto code=event.key.scancode;
+   if (code!=SDL_SCANCODE_F1 && code!=SDL_SCANCODE_ESCAPE) return true;
+   const int action=input_map::shortcut_for_key(input_map::current(),keycode(code),overlay_mods(event.key.mod));
+   if (action!=input_map::kSettings) return true;
+  }
+  overlay_event(event);
+  return true;
+ case SDL_EVENT_TEXT_INPUT: case SDL_EVENT_TEXT_EDITING:
+ case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP:
+ case SDL_EVENT_MOUSE_MOTION: case SDL_EVENT_MOUSE_WHEEL:
+  if (overlay::is_open()) overlay_event(event);
+  return true;
+ default: return false;
+ }
+}
+#endif
 static PadState keyboard_state(bool host){bool keys[256];for(int i=0;i<256;i++)keys[i]=(host&&g_keys[i])||g_script_keys[i];return g_mouse_bindings.read(input_map::current(), host && mods::mouse_bindings_on() && !overlay::captures() && !g_done, keys, screenshot::key_down, !mods::mouse_wheel_owned());}
 // ---- rumble -----------------------------------------------------------------------------------
 // The game's requests (VPADControlMotor / WPADControlMotor in runtime/src/hle) are kept by
@@ -812,6 +840,12 @@ static void open_controller(SDL_JoystickID id){
  }
 #endif
  if(auto* pad=SDL_OpenGamepad(id)){g_controllers[id]=pad;g_order.push_back(id);
+#ifdef PMCS_CNFP01
+  if (!g_controller_only.exchange(true)) {
+   release_keys();
+   mods::mouse_release();
+  }
+#endif
   // every connected device is listed: the host combines all of them (strongest input wins), so a
   // second device (e.g. Steam Input's virtual pad next to the physical one) shows up in bug reports
   const char* name=SDL_GetGamepadName(pad);
@@ -867,6 +901,9 @@ static void close_controller(SDL_JoystickID id){
   if(auto s=g_sensor_only.find(id);s!=g_sensor_only.end()){SDL_CloseGamepad(s->second);g_sensor_only.erase(s);LOG("[gyro] Steam Deck: built-in controller (sensors only) closed: id %u",(unsigned)id);}
   auto i=g_controllers.find(id);if(i!=g_controllers.end()){SDL_CloseGamepad(i->second);g_controllers.erase(i);LOG("[input] controller disconnected: id %u",(unsigned)id);}
   std::erase(g_order,id);
+#ifdef PMCS_CNFP01
+  g_controller_only.store(!g_controllers.empty());
+#endif
   g_rumble_controllers.erase(id);g_rumble_sent.erase(id);g_accel.erase(id);g_start_gates.erase(id);g_ident.erase(id);g_offer_pending.erase(id);
   g_sensor_seen.erase(id);g_sensor_kick.erase(id);}
  motion::controller_gone(id);
@@ -1630,7 +1667,12 @@ PadState read() {
             if (frame >= p.from && frame <= p.to)
                 for (int c : p.codes) if (c < 256) g_script_keys[c] = true;
     }
-    PadState k = keyboard_state(!no_host), s = g_pad;
+#ifdef PMCS_CNFP01
+    const bool desktop = !controller_only();
+#else
+    constexpr bool desktop = true;
+#endif
+    PadState k = desktop ? keyboard_state(!no_host) : PadState{}, s = g_pad;
     if (no_host) s = PadState{};
     // debug: WWHD_TEST_PAD_GAME=1 also plays WWHD_TEST_PAD's held inputs into the game as one controller with
     // the shared bindings (scripted controller runs; WWHD_TEST_PAD alone reaches only the overlay)
@@ -1654,9 +1696,9 @@ PadState read() {
     input_map::merge_buttons(s, k);  // buttons, virtual inputs, the menu buttons (issue #858)
     if (k.lx || k.ly) { s.lx = k.lx; s.ly = k.ly; }
     if (k.rx || k.ry) { s.rx = k.rx; s.ry = k.ry; }
-    s.touch = g_touch;
-    s.tx = g_tx;
-    s.ty = g_ty;
+    s.touch = desktop && g_touch;
+    s.tx = desktop ? g_tx : 0;
+    s.ty = desktop ? g_ty : 0;
     test_input::queue().apply_touch(s, render::frame_count());  // the world editor's touch (MCP play-testing)
     s.virt |= g_touch_virt.load(std::memory_order_relaxed);  // the on-screen Jump / Moon jump buttons
     input_map::apply_slow_walk(s, input_map::slow_walk_share());  // issue #626: held, the stick walks slowly

@@ -8,7 +8,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
-#include <zlib.h>
+#include "cache_zlib.h"
 #ifndef XXH_INLINE_ALL
 #define XXH_INLINE_ALL
 #endif

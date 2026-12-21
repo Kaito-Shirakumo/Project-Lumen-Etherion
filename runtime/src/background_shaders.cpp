@@ -20,8 +20,15 @@ uint64_t g_budgetFrame = ~uint64_t{0}, g_budgetSpent = 0;  // render thread
 uint64_t g_skipFrame = ~uint64_t{0};
 }
 
+#ifdef PMCS_CNFP01
+// "all" warms every known pipeline and requires exact draws on a miss.
+// Keep zero for exact mode: prebuilt SDK callers use level()!=0 for skipping.
+const char* level_name(Level l) { return l == kLevelFast ? "fast" : "all"; }
+const char* level_value(Level l) { return level_name(l); }
+#else
 const char* level_name(Level l) { return l == kLevelFast ? "fast" : "off"; }
 const char* level_value(Level l) { return l == kLevelFast ? "fast" : "0"; }
+#endif
 Level parse_level(const char* v) { return v && !strcmp(v, "fast") ? kLevelFast : kLevelOff; }
 const char* env_override() {
     static const char* const e = getenv("WWHD_BG_SHADERS");
@@ -44,6 +51,12 @@ void start(Level saved) {
     g_requested = saved < kLevels ? saved : kLevelOff;
     if (env_override() && !strcmp(env_override(), "safe"))
         LOG("[shaders] WWHD_BG_SHADERS=safe: the Safe level was removed; using 0 (Off)");
+#ifdef PMCS_CNFP01
+    if (!enabled()) {
+        LOG("[shaders] shader compile all (%s); exact draws on cache misses", source().c_str());
+        return;
+    }
+#endif
     LOG("[shaders] shader compile %s (%s); wait budget %.1f ms per frame", level_name(level()), source().c_str(),
         wait_budget_ms());
 }

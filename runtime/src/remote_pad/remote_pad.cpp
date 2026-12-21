@@ -62,7 +62,7 @@ std::string host_name() {
         return s;
     }
 #endif
-    return "Wind Waker HD";
+    return "Paper Mario: Color Splash";
 }
 
 void on_input(const Input& in) {

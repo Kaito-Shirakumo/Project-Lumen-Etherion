@@ -30,7 +30,7 @@ enum Item { kItemDeadzone, kItemInvert, kItemInvertX, kItemRumble, kItemPhone, k
 struct Layout { ImVec2 min[kItemCount], max[kItemCount]; bool drawn[kItemCount] = {}; };
 
 constexpr const char* kHint =
-    "Raise if your stick can't reach full deflection, e.g. the Wind Waker baton's directions don't register.";
+    "Raise if your stick can't reach full deflection.";
 
 // Returns the Changed bits; `v` holds the new values.
 inline unsigned draw(Values& v, Layout* layout = nullptr) {
@@ -56,8 +56,8 @@ inline unsigned draw(Values& v, Layout* layout = nullptr) {
     flow::next(flow::check("Invert camera up/down"), gap);
     if (ImGui::Checkbox("Invert camera up/down", &v.invert_camera_y)) changed |= kInvert;
     mark(kItemInvert);
-    tip("Camera only, including first-person views and item aiming (bow, hookshot, telescope, Picto Box) and the "
-        "mouse camera. The Wind Waker baton and other right-stick controls are not inverted.");
+    tip("Camera only, including the "
+        "mouse camera. Other right-stick controls are not inverted.");
     // Invert camera left/right, short beside up/down so the dead zone .. reset line still fits a 1240 px
     // window with wider fonts (DejaVu Sans on Linux). The decomp build until its camera carries the points for
     // the X reads (mods/camera.cpp invert_camera_x_available): greyed out with a note, the saved value kept
@@ -70,7 +70,7 @@ inline unsigned draw(Values& v, Layout* layout = nullptr) {
     mark(kItemInvertX);
     tip(v.invert_x_available
             ? "Invert camera left/right: the camera, first-person views, item aiming and the mouse camera turn the "
-              "other way. The Wind Waker baton and other right-stick controls are not inverted."
+              "other way. Other right-stick controls are not inverted."
             : "Invert camera left/right: Recompiled version only for now, this decomp build's camera does not apply it "
               "yet. Your setting is kept.");
     // issue #35: a way to keep the controller motors still (saved; WWHD_RUMBLE=0 starts with it off)

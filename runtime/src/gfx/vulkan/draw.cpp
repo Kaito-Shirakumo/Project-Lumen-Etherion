@@ -19,6 +19,7 @@
 #include "backend.h"
 #ifdef PMCS_CNFP01
 #include "../../pmcs_query.h"
+#include "../../pmcs_stage.h"
 #endif
 #include "gfx/vulkan/draw_thread_locks.h"
 #include "dynres.h"
@@ -2233,8 +2234,10 @@ void report_feedback_stats() {
       (unsigned long long)t.compressed,(unsigned long long)t.saturated);
   feedbackStats={};previousFrame=R.frame;
 }
-VkImageView feedback_view(Surface *source, const uint32_t *textureWords,
-                          bool vertex, uint32_t unit, FeedbackStatsProbe* probe) {
+static VkImageView stage_texture_view(Surface*, const uint32_t*, const vk::Shader*, uint32_t);
+VkImageView feedback_view(Surface *source, const uint32_t *tex,
+                          const vk::Shader* sh, uint32_t unit, FeedbackStatsProbe* probe) {
+  const bool vertex = sh->vertex;
   if(probe) {
     const bool duplicate=probe->observe(*source);
     const uint64_t texels=feedback_texels(*source);
@@ -2372,7 +2375,7 @@ VkImageView feedback_view(Surface *source, const uint32_t *textureWords,
                    VK_PIPELINE_STAGE_VERTEX_SHADER_BIT |
                        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                    VK_ACCESS_SHADER_READ_BIT);
-  VkImageView view = sampled_texture_view(copy, textureWords);
+  VkImageView view = stage_texture_view(copy, tex, sh, unit);
   destroy_surface_image(&temporary); // Temporary snapshots remain fence-retired.
   return view;
 }
@@ -3469,6 +3472,89 @@ static uint32_t bound_sampler_slot(const uint32_t* r, const vk::Shader* sh, uint
   }
   return slot;
 }
+#ifdef PMCS_CNFP01
+// B2 SeaWave maps share distinctive first BC1 blocks across sizes.
+// Lightmaps, shader variants and mask slots vary across areas. Read the
+// bound base anew so reusing an allocation cannot reuse its old material.
+static bool pmcs_shore_mask(const uint32_t* tex, uint32_t unit) {
+  if (!unit || (tex[1] >> 26) != 0x31 || tex[2] > 0xffffffu) return false;
+  const unsigned size = (tex[0] >> 19) + 1;
+  if ((tex[1] & 8191) + 1 != size || (size != 8 && size != 32 && size != 128 && size != 256))
+    return false;
+  // Match surfaces.cpp: macro-tiled pointers encode pipe/bank selection
+  // in bits 8..10. Micro-tiled images need those address bits intact.
+  const unsigned tileMode = (tex[0] >> 3) & 15;
+  const uint32_t addr = (tex[2] << 8) & (tileMode >= 4 ? ~0x700u : ~0u);
+  if (addr < mem::kMem2Start || addr > mem::kMem2End - 8) return false;
+  const uint32_t colors = ld32(addr), indices = ld32(addr + 4);
+  if (size != 8) return colors == 0xb5647454 && indices == 0xffffffff; // BeachB
+  if (colors == 0xa662a662 && indices == 0) return true; // SeaFestival BeachC
+  // MOBJ_JK_Water* shares these 8x8 sRGB BC1 bases across the
+  // temples. Only their scalar modulation layers need replication.
+  if (indices == 0xffffffff)
+    return colors == 0x171cf51b || colors == 0x77443534; // SplashA, WaterA/B
+  if (indices != 0xaaaaaaaa) return false;
+  switch (colors) {
+    case 0x6d3a2c2a: case 0x7d9e9d9e: // Hole, Wave
+    case 0xf674f574:                  // SplashB / WaterC
+    case 0xf61bd513: case 0x5724772c: // WaterSurfaceA/B
+    case 0xfb24bb14: case 0xbf35df35: // WaterA/B
+      return true;
+    case 0x07730863: case 0x8662845a: // BeachC
+    case 0xa410a510:                 // WaterEdge
+    case 0x27112501: case 0x46190509: // SeaWave_Base / Sub
+    case 0x67192511: case 0x521b511b: // Wavelet
+      return true;
+    case 0x88116709: // BeachA also has a dedicated 256x256 conical map.
+      return (tex[unit * 7] >> 19) + 1 == 512;
+    default: return false;
+  }
+}
+
+// Fld_TN uses sRGB BC1 for the water colour (PS0) and lightmap (PS5).
+// Its two paper modulation maps (PS1/PS4) are scalar BC4 but have RGBA
+// selectors. Vulkan returns (R,0,0,1), removing green and blue. Match the
+// material pair, not a heap address or the shared paper shader alone.
+static bool pmcs_water_material(const uint32_t* tex) {
+  auto square = [](const uint32_t* t, uint32_t format) -> unsigned {
+    const unsigned size = (t[0] >> 19) + 1;
+    return (t[1] >> 26) == format && (t[1] & 8191) + 1 == size ? size : 0;
+  };
+  if (square(tex + 7, 0x34) != 512 || square(tex + 4 * 7, 0x34) != 512 ||
+      (tex[4] & 0x0fff0800u) != 0x06880800u)
+    return false;
+  const unsigned light = square(tex + 5 * 7, 0x31);
+  const unsigned base = square(tex, 0x31);
+  switch (base) {
+    case 8:   return light == 500 || light == 966 || light == 999; // upper/lower blue, yellow
+    case 32:  return light == 485 || light == 863 || light == 845; // waterfall, blue/red waterways
+    case 128: return light == 512; // harbour
+    case 782: return light == 782; // yellow waterway
+    default:  return false;
+  }
+}
+#endif
+
+static VkImageView stage_texture_view(Surface* s, const uint32_t* tex, const vk::Shader* sh, uint32_t unit) {
+  const auto* words = tex + unit * 7;
+#ifdef PMCS_CNFP01
+  // Only repair BC4 sampled as RGB(A) or RGB1. Preserve intentional
+  // scalar selectors and every multi-channel colour/normal/foam texture.
+  const unsigned selectors = (words[4] >> 16) & 0xfff;
+  if (!sh->vertex && (words[1] >> 26) == 0x34 && (selectors == 0x688 || selectors == 0xa88) &&
+      (pmcs_shore_mask(tex, unit) ||
+       ((unit == 1 || unit == 4) && sh->dec->baseHash == 0xd37ba37936ea338dULL && pmcs_water_material(tex)))) {
+    // Keep the opaque water draw, so the previous TV image cannot show
+    // through. Change only this view, never guest registers or other users.
+    uint32_t scalar[7];
+    memcpy(scalar, words, sizeof(scalar));
+    scalar[4] = (scalar[4] & ~0x0fff0000u) | (0xa00u << 16); // R,R,R,ONE
+    return sampled_texture_view(s, scalar);
+  }
+#endif
+  return sampled_texture_view(s, words);
+}
+
 // A sampled texture of a stage (both paths): lookup, AO substitution and the write-tracking check.
 // substituted: the private AO image replaced the guest texture.
 Surface* resolve_texture(const uint32_t* r, vk::Shader* sh, uint32_t unit, bool* substituted = nullptr) {
@@ -4219,8 +4305,8 @@ StageResources bind_stage(const uint32_t *r, vk::Shader *sh,
       memcpy(supportUniforms.data() + scaleOffset, scale, sizeof scale);
     }
     VkImageView sampledView =
-        aliases ? feedback_view(s, r + texbase + unit * 7, sh->vertex, unit, feedbackProbe)
-                : sampled_texture_view(s, r + texbase + unit * 7);
+        aliases ? feedback_view(s, r + texbase, sh, unit, feedbackProbe)
+                : stage_texture_view(s, r + texbase, sh, unit);
     if (!aliases)
       sample_transition(s,
                         narrow_barriers()
@@ -4479,7 +4565,7 @@ bool replay_stage(const StageReplay& in, const uint32_t* r, vk::Shader* sh, floa
                            ? (sh->vertex ? VK_PIPELINE_STAGE_VERTEX_SHADER_BIT : VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)
                            : (VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT),
                        VK_ACCESS_SHADER_READ_BIT);
-      images[t.write] = {resolve_sampler(r, sh, t.unit, s), sampled_texture_view(s, r + texbase + t.unit * 7),
+      images[t.write] = {resolve_sampler(r, sh, t.unit, s), stage_texture_view(s, r + texbase, sh, t.unit),
                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     }
     out.set = stage_descriptor_set(sh->vertex, in.layout, writes.data(), in.writeCount);
@@ -4549,7 +4635,7 @@ bool verify_continued(const uint32_t* r, uint32_t prim, bool partial = false, bo
         const auto& e = cs.textures[n++];
         Surface* s = resolve_texture(r, sh, unit);
         const bool aliases = aliases_target(s, t.colors, t.depth);
-        VkImageView view = aliases ? VK_NULL_HANDLE : sampled_texture_view(s, r + texbase + unit * 7);
+        VkImageView view = aliases ? VK_NULL_HANDLE : stage_texture_view(s, r + texbase, sh, unit);
         VkSampler smp = resolve_sampler(r, sh, unit, s);
         if (e.unit != unit || e.binding != binding || e.surface != s || aliases || view != e.view || smp != e.sampler) {
           kind = 6;
@@ -5316,26 +5402,6 @@ void draw(const uint32_t *r, uint32_t prim, uint32_t count, uint32_t indexType,
                              (vs && !vs->ready() ? vs->error
                               : ps               ? ps->error
                                                  : "missing shader"));
-#ifdef PMCS_CNFP01
-  // The canal already has a blue surface and foam. Its second material
-  // draws an opaque red cover on this backend. Match the constant BC1
-  // blocks of that material, independent of heap address and stencil ID.
-  // Leave the normal GX2 component selectors and other map draws intact.
-  if (ps->dec && ps->dec->baseHash == 0xd37ba37936ea338dULL) {
-    const auto* t = r + REGADDR::SQ_TEX_RESOURCE_WORD0_N_PS;
-    if ((t[1] >> 26) == 0x31 && (t[0] >> 19) == 7 && (t[1] & 8191) == 7 &&
-        ((t[4] >> 16) & 511) == 0x88) {
-      const uint32_t tile = t[2] << 8;
-      if (tile >= mem::kMem2Start && tile <= mem::kMem2End - 16 &&
-          ld32(tile) == 0x33443234 && ld32(tile+4) == 0xaaaaaaaa &&
-          ld32(tile+8) == 0x33443234 && ld32(tile+12) == 0xaaaaaaaa) {
-        static std::once_flag first;
-        std::call_once(first,[]{ LOG("[pmcs] preserved canal surface under BC1 cover"); });
-        return;
-      }
-    }
-  }
-#endif
   // Both eyes use the same sun-cascade atlas, rendered from the light's view.
   // All camera-space passes, including the shadow mask, still draw twice.
   if(viewIndependent)
@@ -6074,6 +6140,18 @@ void draw(const uint32_t *r, uint32_t prim, uint32_t count, uint32_t indexType,
     cap->viewport = vp;
     cap->scissor = sc;
     cap->raster = !reuseRaster;
+  }
+#endif
+#ifdef PMCS_CNFP01
+  // The tower submits the same geometry twice (e4dcaa4139b1185d depth,
+  // d37ba37936ea338d material) with LEQUAL and no GX2 polygon offset.
+  // Allow two D24 steps at the far plane for differences in interpolated Z.
+  // Apply after raster capture so replay never accumulates the adjustment.
+  if (depth && ps && ps->dec && ps->dec->baseHash == 0xd37ba37936ea338dULL &&
+      pmcs::towerInterior.load(std::memory_order_relaxed) &&
+      r[REGADDR::DB_DEPTH_CONTROL] == 0x49708737 &&
+      !(r[REGADDR::PA_SU_SC_MODE_CNTL] & 0x1800) && vp.maxDepth > vp.minDepth) {
+    vp.maxDepth -= (vp.maxDepth - vp.minDepth) * 0x1p-23f;
   }
 #endif
   // Bitwise comparison preserves distinct signed zeros and exact float state.

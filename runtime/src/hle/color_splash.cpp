@@ -262,14 +262,13 @@ HLE(gx2, GX2GetSurfaceSwizzle) { ret(c,(ld32(arg(c,0)+0x34)>>8)&7); }
 HLE(gx2, GX2GetSystemTVScanMode) { ret(c,3); }
 HLE(gx2, GX2GetSystemTVAspectRatio) { ret(c,1); }
 HLE(gx2, GX2DebugTagUserStringVA) {
-    if (arg(c,1) && (g_trace_hle || !pmcs::boot_tv.load(std::memory_order_relaxed))) {
+    if (arg(c,1) && (g_trace_hle || !pmcs::scan_ready.load(std::memory_order_relaxed))) {
         if (arg(c,2) && mem::read_cstr(arg(c,1)) == "draw scene:%s") {
             uint32_t va = arg(c,2);
             uint32_t name = ld32(ld32(va+8)+4*ld8(va));
             static thread_local std::unordered_map<std::string,bool> scenes;
             auto current = name ? mem::read_cstr(name) : "";
-            if (current == "boot_tv" && !pmcs::boot_tv.exchange(true))
-                LOG("[pmcs] boot_tv reached, enabling scan output");
+            if (current == "scene_menu_drc_2d") pmcs::menu_drawn = true;
             if (g_trace_hle && scenes.emplace(current,true).second) {
                 TRACE("[scene] %s",current.c_str());
             }

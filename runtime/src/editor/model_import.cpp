@@ -617,7 +617,7 @@ bool fix_inner(std::span<const uint8_t> input, Result& out) {
     // ---- the new file: one visible mesh, maybe one collision mesh, plain triangles
     Value d;
     d["asset"]["version"] = "2.0";
-    d["asset"]["generator"] = "Wind Waker HD world editor (model import)";
+    d["asset"]["generator"] = "Paper Mario: Color Splash world editor (model import)";
     std::vector<uint8_t> bin;
     Value& views = d["bufferViews"];
     views.type = Value::Array;
