@@ -1,4 +1,4 @@
-# Project-Lumen-Etherion — Paper Mario: Color Splash Recompiled (One-Screen Widescreen 16:9 240Hz Edition v1.0.0)
+# Project-Lumen-Etherion — Paper Mario: Color Splash Recompiled (One-Screen Widescreen 16:9 4K 240Hz Edition v1.0.0)
 
 A native Windows x64 static recompilation port of **Paper Mario: Color Splash** (Wii U), created in my free time out of boredom with the assistance of **ChatGPT Codex**, and based directly on [**ZeldaWWHDRecomp**](https://github.com "ZeldaWWHDRecomp GitHub").
 https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp
