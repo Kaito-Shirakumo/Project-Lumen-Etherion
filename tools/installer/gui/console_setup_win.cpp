@@ -91,7 +91,7 @@ bool have_bundled_python(const std::string& pkg) {
     return GetFileAttributesW(wide(bundled_python(pkg)).c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
-int console_setup(const std::string& pkg, const std::vector<std::string>& args) {
+int console_setup(const std::string& pkg, const std::vector<std::string>& args, const std::string& script) {
     // This program is a GUI program: it has no console of its own. Output redirected by the caller (a pipe or
     // a file) is used as it is; otherwise setup.py talks to the console window of the .bat that started it.
     HANDLE in = given(STD_INPUT_HANDLE), out = given(STD_OUTPUT_HANDLE), errh = given(STD_ERROR_HANDLE);
@@ -117,7 +117,7 @@ int console_setup(const std::string& pkg, const std::vector<std::string>& args) 
 
     SetEnvironmentVariableW(L"PYTHONDONTWRITEBYTECODE", L"1");
     // -X utf8: its files, pipes and children's output in UTF-8, not the ANSI code page (issue #969)
-    std::wstring cmd = quote_arg(wide(python)) + L" -X utf8 " + quote_arg(wide(pkg + "tools\\installer\\setup.py"));
+    std::wstring cmd = quote_arg(wide(python)) + L" -X utf8 " + quote_arg(wide(pkg + "tools\\installer\\" + script));
     for (auto& a : args) cmd += L" " + quote_arg(wide(a));
     STARTUPINFOW si = {};
     si.cb = sizeof si;
