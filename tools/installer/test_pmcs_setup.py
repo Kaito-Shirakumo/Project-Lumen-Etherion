@@ -1,15 +1,16 @@
 """Run with python tools/installer/test_pmcs_setup.py."""
 import hashlib
+import json
 from pathlib import Path
 import tempfile
 import shutil
 import uuid
 import unittest
 
-from pmcs_setup import validate
+from pmcs_setup import EXE, install, prepare, validate
 
 
-class LoadiineTests(unittest.TestCase):
+class LoadiineCase(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.gettempdir()) / ("pmcs-test-" + uuid.uuid4().hex)
         self.root.mkdir()
@@ -24,6 +25,8 @@ class LoadiineTests(unittest.TestCase):
     def metadata(self, tid):
         (self.root / "meta/meta.xml").write_text(f"<menu><title_id>{tid}</title_id></menu>")
 
+
+class LoadiineTests(LoadiineCase):
     def test_loadiine_paths(self):
         for tid in ("000500001F600B00", "00050000101F6000", "00050000101F5F00"):
             self.metadata(tid.lower())
@@ -51,6 +54,67 @@ class LoadiineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate(self.root, self.digest)
             hidden.rename(part)
+
+
+class PrepareTests(LoadiineCase):
+    """The setup without a window (recomplauncher.json)."""
+
+    def setUp(self):
+        super().setUp()
+        self.pkg, self.data = self.root / "release", self.root / "data"
+        package = self.pkg / "sdk/pmcs"
+        (package / "bin").mkdir(parents=True)
+        (package / EXE).write_bytes(b"runtime")
+        (package / "bin/pmcs-v1.exe").write_bytes(b"older")
+        (package / "bin/portable.txt").write_text("portable")
+        (package / "rpx.sha256").write_text(self.digest)
+        (self.pkg / "sdk/manifest.json").write_text(json.dumps(dict(version="v1")))
+        self.lines = []
+
+    def prepare(self, game=None):
+        self.lines.clear()
+        return prepare(self.pkg, self.data, game or self.root, self.lines.append)
+
+    def test_prepare(self):
+        self.assertEqual(self.prepare(), 0)
+        self.assertEqual(self.lines[-1], "progress 1 Ready to play")
+        self.assertTrue((self.data / EXE).is_file())
+        self.assertFalse((self.data / "bin/pmcs-v1.exe").exists())
+        before = (self.data / "install.json").read_text()
+        self.assertEqual(self.prepare(), 0)
+        self.assertEqual(self.lines[-1], "progress 1 Already set up")
+        # the setup window writes the same
+        install(self.pkg / "sdk/pmcs", self.data, self.root.resolve(), "000500001F600B00", "v1")
+        self.assertEqual((self.data / "install.json").read_text(), before)
+
+    def test_new_release(self):
+        self.prepare()
+        (self.data / "save").mkdir()
+        (self.data / "save/data00.bin").write_bytes(b"save")
+        (self.pkg / "sdk/pmcs" / EXE).write_bytes(b"newer runtime")
+        self.assertEqual(self.prepare(), 0)
+        self.assertEqual(self.lines[-1], "progress 1 Ready to play")
+        self.assertEqual((self.data / EXE).read_bytes(), b"newer runtime")
+        self.assertEqual((self.data / "save/data00.bin").read_bytes(), b"save")
+
+    def test_stopped_setup(self):
+        self.prepare()
+        (self.data / "install.json").unlink()
+        leftover = self.data / "bin" / (uuid.uuid4().hex + ".tmp")
+        leftover.write_bytes(b"half")
+        (self.data / "bin/notes.tmp").write_bytes(b"not ours")
+        self.assertEqual(self.prepare(), 0)
+        self.assertFalse(leftover.exists())
+        self.assertTrue((self.data / "bin/notes.tmp").exists())
+        self.assertTrue((self.data / "install.json").is_file())
+
+    def test_wrong_copy(self):
+        (self.root / "code/main.rpx").write_bytes(b"another region")
+        self.assertNotEqual(self.prepare(), 0)
+        self.assertTrue(self.lines[-1].startswith("wrong-input game "))
+        self.assertNotEqual(self.prepare(self.root / "nothing"), 0)
+        self.assertTrue(self.lines[-1].startswith("wrong-input game "))
+        self.assertFalse((self.data / "install.json").exists())
 
 
 if __name__ == "__main__":

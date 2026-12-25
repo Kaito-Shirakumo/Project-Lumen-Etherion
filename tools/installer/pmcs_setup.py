@@ -1,9 +1,11 @@
 """Loadiine validation and installation for the local PMCS Windows build."""
+import argparse
 import filecmp
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import uuid
@@ -57,8 +59,8 @@ def publish(dest, source=None, state=None):
         stage.unlink(missing_ok=True)
 
 
-def install(package, data, game, title_id, version):
-    # Publish install.json last. Leave saves, settings and live shader caches alone.
+def pending(package, data):
+    """The release files that data does not have yet, as (source, destination)."""
     for source in package.rglob("*"):
         if not source.is_file() or source == package / "rpx.sha256":
             continue
@@ -67,11 +69,17 @@ def install(package, data, game, title_id, version):
         if source.match("pmcs-v*.exe") and source != package / EXE:
             continue
         dest = data / source.relative_to(package)
-        dest.parent.mkdir(parents=True, exist_ok=True)
         if dest.exists() and (dest.samefile(source) or filecmp.cmp(dest, source, shallow=False)):
             continue
         if dest.exists() and dest.name.endswith(".recipes") and dest.stat().st_size >= source.stat().st_size:
             continue
+        yield source, dest
+
+
+def install(package, data, game, title_id, version):
+    # Publish install.json last. Leave saves, settings and live shader caches alone.
+    for source, dest in pending(package, data):
+        dest.parent.mkdir(parents=True, exist_ok=True)
         publish(dest, source=source)
     state = dict(version=version, exe=EXE, game_dir=str(game), title_id=title_id)
     publish(data / "install.json", state=state)
@@ -123,3 +131,97 @@ def wizard(pkg, data, emit):
             reply.update(ok=False, problem="invalid", message=str(error))
         emit(reply)
     return 0
+
+
+def lock(path):
+    """Hold path until this process ends, however it ends. None: another setup has it."""
+    file = open(path, "a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            file.seek(0)
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        file.close()
+        return None
+    return file
+
+
+def remove_leftovers(package, data):
+    """The unfinished copies of a setup that was stopped (publish)."""
+    folders = {data} | {data / p.relative_to(package) for p in package.rglob("*") if p.is_dir()}
+    for folder in folders:
+        for path in folder.glob("*.tmp"):
+            if re.fullmatch(r"[0-9a-f]{32}\.tmp", path.name):
+                path.unlink()
+
+
+def prepare(pkg, data, path, say=print):
+    """The setup without a window (recomplauncher.json): "progress <0-1> <text>" lines, 0 when the game is ready."""
+    pkg, data = Path(pkg), Path(data).resolve()
+    package = pkg / "sdk/pmcs"
+    held = None
+    try:
+        version = json.loads((pkg / "sdk/manifest.json").read_text(encoding="utf-8"))["version"]
+        digest = (package / "rpx.sha256").read_text().strip()
+        if not (package / EXE).is_file():
+            raise ValueError(f"Missing {EXE} in sdk/pmcs. Unzip the release again.")
+        say("progress 0.05 Checking your game")
+        try:
+            game, title_id = validate(path, digest)
+        except ET.ParseError:
+            say("wrong-input game The game's meta.xml or app.xml cannot be read. Dump the game again.")
+            return 1
+        except (OSError, ValueError) as error:
+            say(f"wrong-input game {error} You need the European release (CNFP01).")
+            return 1
+        data.mkdir(parents=True, exist_ok=True)
+        held = lock(data / "prepare.lock")
+        if held is None:
+            say("The setup is already running.")
+            return 1
+        remove_leftovers(package, data)
+        todo = list(pending(package, data))
+        state = dict(version=version, exe=EXE, game_dir=str(game), title_id=title_id)
+        try:
+            current = json.loads((data / "install.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            current = None
+        if not todo and current == state:
+            say("progress 1 Already set up")
+            return 0
+        # without install.json a setup that is stopped from here on never looks finished
+        (data / "install.json").unlink(missing_ok=True)
+        for i, (source, dest) in enumerate(todo):
+            say(f"progress {0.1 + 0.85 * i / len(todo):.2f} Copying {dest.name}")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            publish(dest, source=source)
+        publish(data / "install.json", state=state)
+        say("progress 1 Ready to play")
+        return 0
+    except PermissionError as error:
+        say(f"Cannot write {error.filename2 or error.filename}. Close the game if it is running, then set it up again.")
+        return 1
+    except (OSError, ValueError, KeyError) as error:
+        say(f"Setup stopped: {error}")
+        return 1
+    finally:
+        if held:
+            held.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--prepare", action="store_true", required=True)
+    parser.add_argument("--game", required=True, help="the extracted game folder (code, content, meta)")
+    parser.add_argument("--data-dir", required=True)
+    args = parser.parse_args()
+    return prepare(Path(__file__).resolve().parents[2], args.data_dir, args.game,
+                   lambda line: print(line, flush=True))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

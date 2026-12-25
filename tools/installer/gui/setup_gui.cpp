@@ -352,6 +352,11 @@ static bool run_quick(const std::vector<std::string>& args) { return run_code(ar
 // starting the built game
 
 static std::string g_exe, g_game_dir, g_data_dir;  // set when the game is ready to start
+// RecompLauncher (recomplauncher.json): it starts and updates this program, and passes the folder for everything the game writes
+static bool under_recomplauncher() {
+    const char* e = SDL_getenv("RECOMPLAUNCHER");
+    return e && !strcmp(e, "1");
+}
 #if defined(_WIN32) && defined(PMCS_CNFP01)
 static std::wstring session_log;
 static void launcher_log(const char* line, bool start=false) {
@@ -361,6 +366,15 @@ static void launcher_log(const char* line, bool start=false) {
         if (!n || n>=32768) return;
         session_log.assign(exe,n);
         session_log.resize(session_log.find_last_of(L"\\/")+1);
+        // under RecompLauncher the log goes with the rest of what the game writes
+        DWORD d=GetEnvironmentVariableW(L"RECOMPLAUNCHER_DATA",exe,32768);
+        if (d && d<32768) {
+            session_log.assign(exe,d);
+            CreateDirectoryW(session_log.c_str(),nullptr);
+            session_log+=L"\\logs";
+            CreateDirectoryW(session_log.c_str(),nullptr);
+            session_log+=L"\\";
+        }
         session_log+=L"latest.log";
     }
     if (FILE* f=_wfopen(session_log.c_str(),start ? L"wb" : L"ab")) {
@@ -377,6 +391,7 @@ static std::vector<std::string> g_game_args;         // game options from this p
 
 // Replaces this process with the game (macOS, Linux; the Dock keeps showing "Paper Mario Color Splash Recompiled") or starts
 // it and returns (Windows). The game runs in the data folder (its crash logs go to data/captures).
+static int g_launch_code = 0;  // the game's exit code when this program waited for it (Windows, RecompLauncher)
 static bool launch_game() {
     std::string save = g_data_dir + "/save";
     std::vector<std::string> args = {g_exe, "--game", g_game_dir, "--save", save};
@@ -403,6 +418,13 @@ static bool launch_game() {
         return false;
     }
     CloseHandle(pi.hThread);
+    // RecompLauncher counts play time and backs up the save when the program it started ends: stay until the game does
+    if (under_recomplauncher()) {
+        DWORD code = 0;
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        GetExitCodeProcess(pi.hProcess, &code);
+        g_launch_code = (int)code;
+    }
     CloseHandle(pi.hProcess);
     return true;
 #else
@@ -1687,7 +1709,7 @@ static void fail_no_package(const PackageSearch& r) {
 // (portable.txt in the release folder); otherwise the per-user folder of earlier releases, the same
 // rule as setup.py default_data_dir()/legacy_data_dir() (this program cannot call it, so the platform
 // fallbacks are spelled out again). An AppImage has no portable.txt (its mount is read-only,
-// issue #55), so it lands in the per-user folder. --data-dir overrides both.
+// issue #55), so it lands in the per-user folder. RECOMPLAUNCHER_DATA overrides both, --data-dir everything.
 // check it can be written before anything starts, so a read-only place (a disk image, a read-only drive or
 // share, a folder of another user) is reported as such and not as a failure halfway through the setup.
 static bool pkg_is_portable(const std::string& pkg) {
@@ -1702,6 +1724,7 @@ static std::string data_dir_of(const std::string& pkg, const std::vector<std::st
         if (s == "--data-dir" && i + 1 < passthru.size() && !passthru[i + 1].empty()) return passthru[i + 1];
         if (s.rfind("--data-dir=", 0) == 0 && s.size() > strlen("--data-dir=")) return s.substr(strlen("--data-dir="));
     }
+    if (const char* e = SDL_getenv("RECOMPLAUNCHER_DATA"); e && *e) return e;  // set by the launcher; wins over portable.txt
     if (pkg_is_portable(pkg)) return pkg + "data-pmcs";
 #if defined(__APPLE__)
     const char* home = SDL_getenv("HOME");
@@ -1920,7 +1943,7 @@ static void save_shot(SDL_Renderer* r, const std::string& name) {
 }
 
 // The game in this folder is built for this release and its game files are there: start it directly.
-static bool game_ready(const std::string& pkg, const std::vector<std::string>& passthru) {
+static bool game_ready(const std::string& pkg, const std::vector<std::string>& passthru, const std::string& game_arg) {
     SDL_PathInfo info;
     std::string data = data_dir_of(pkg, passthru);
     J st, man;
@@ -1932,7 +1955,7 @@ static bool game_ready(const std::string& pkg, const std::vector<std::string>& p
         bool abs = !p.empty() && (p[0] == '/' || p[0] == '\\' || (p.size() > 1 && p[1] == ':'));
         return p.empty() || abs ? p : data + "/" + p;
     };
-    std::string exe = resolve(st.str("exe")), game = resolve(st.str("game_dir"));
+    std::string exe = resolve(st.str("exe")), game = game_arg.empty() ? resolve(st.str("game_dir")) : game_arg;
     if (exe.empty() || game.empty() || !SDL_GetPathInfo(exe.c_str(), &info) ||
         !SDL_GetPathInfo((game + "/content").c_str(), &info) || info.type != SDL_PATHTYPE_DIRECTORY ||
         !SDL_GetPathInfo((game + "/meta/meta.xml").c_str(), &info) ||
@@ -1953,6 +1976,17 @@ static void begin_setup() {
 }
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    // recomplauncher.json: the setup without a window (tools/installer/pmcs_setup.py prepare)
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--")) break;
+        if (strcmp(argv[i], "--prepare")) continue;
+        std::string pkg = find_package().pkg;
+        std::vector<std::string> args(argv + 1, argv + argc);
+        args.push_back("--data-dir=" + data_dir_of(pkg, args));
+        return console_setup(pkg, args, "pmcs_setup.py");
+    }
+#endif
 #if defined(_WIN32) && defined(PMCS_CNFP01)
     launcher_log("Paper Mario: Color Splash Recompiled",true);
 #endif
@@ -1962,6 +1996,7 @@ int main(int argc, char** argv) {
     }
 #endif
     std::string automate;
+    std::string game_arg;  // --game PATH or --game=PATH: play from this folder instead of the one chosen in the setup
     bool want_setup = false;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -1969,6 +2004,8 @@ int main(int argc, char** argv) {
         else if (a == "--screenshots" && i + 1 < argc) A.shots_dir = argv[++i];
         else if (a == "--self-test") A.self_test = true;
         else if (a == "--setup") want_setup = true;
+        else if (a == "--game" && i + 1 < argc) game_arg = argv[++i];
+        else if (a.rfind("--game=", 0) == 0) game_arg = a.substr(strlen("--game="));
         else if (a.rfind("-psn_", 0) == 0) continue;  // macOS Finder's process serial number
         else if (a == "--") {  // the rest is for the game, as it is
             A.passthru.insert(A.passthru.end(), argv + i, argv + argc);
@@ -1996,7 +2033,7 @@ int main(int argc, char** argv) {
     // prepared already: start the game right away, no window of our own (Shift / --setup: the setup)
     if (!want_setup && automate.empty() && !A.self_test && !shift_held()) {
         std::string pkg = find_package().pkg;
-        if (!pkg.empty() && game_ready(pkg, A.passthru) && launch_game()) return 0;
+        if (!pkg.empty() && game_ready(pkg, A.passthru, game_arg) && launch_game()) return g_launch_code;
     }
 
     SDL_SetHint(SDL_HINT_APP_NAME, "Paper Mario Color Splash Recompiled");
