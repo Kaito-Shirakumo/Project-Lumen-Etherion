@@ -1,0 +1,84 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Paper Mario: Color Splash Recompiled",
+  "repo": "Kaito-Shirakumo/Project-Lumen-Etherion",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Paper Mario: Color Splash folder, European release (code, content and meta)",
+      "help": "Your own dump, extracted. The game plays from this folder, so keep it where it is.",
+      "formats": [{ "type": "folder" }],
+      "check": { "file": "code/main.rpx" }
+    }
+  ],
+  "prepare": {
+    "program": ["Paper Mario Color Splash Recompiled.exe"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "Checking your copy and setting up the game",
+    "done": ["{data}/install.json"]
+  },
+  "start": {
+    "program": ["Paper Mario Color Splash Recompiled.exe"],
+    "args": ["--game={input:game}"]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/user/settings.ini" }]
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Window",
+      "help": "How the game starts. F11 or Alt+Enter switches while you play.",
+      "choices": [
+        { "label": "Windowed", "set": { "tvFullScreen": "0" } },
+        { "label": "Full screen", "set": { "tvFullScreen": "1" } }
+      ],
+      "defaults": { "tvFullScreen": "0" }
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "help": "What the game draws at. 720p is the console's own.",
+      "choices": [
+        { "label": "720p", "set": { "resScale": "1" } },
+        { "label": "1080p", "set": { "resScale": "1.5" } },
+        { "label": "1440p", "set": { "resScale": "2" } },
+        { "label": "4K", "set": { "resScale": "3" } }
+      ],
+      "defaults": { "resScale": "1" }
+    },
+    {
+      "id": "framerate",
+      "label": "Frame Rate",
+      "help": "Above 30, the pictures in between are blended. The game itself always runs at 30.",
+      "choices": [
+        { "label": "Your display's rate", "set": { "pmcsOutputFps": "0" } },
+        { "label": "30", "set": { "pmcsOutputFps": "30" } },
+        { "label": "40", "set": { "pmcsOutputFps": "40" } },
+        { "label": "60", "set": { "pmcsOutputFps": "60" } },
+        { "label": "90", "set": { "pmcsOutputFps": "90" } },
+        { "label": "120", "set": { "pmcsOutputFps": "120" } },
+        { "label": "240", "set": { "pmcsOutputFps": "240" } }
+      ],
+      "defaults": { "pmcsOutputFps": "0" }
+    },
+    {
+      "id": "intro",
+      "label": "Intro Movie",
+      "choices": [
+        { "label": "Play", "set": { "skipIntroMovie": "0" } },
+        { "label": "Skip", "set": { "skipIntroMovie": "1" } }
+      ],
+      "defaults": { "skipIntroMovie": "0" }
+    }
+  ],
+  "saves": ["{data}/save", "{data}/user/settings.ini", "{data}/user/controls.json"],
+  "folders": {
+    "logs": [{ "path": "{data}/logs" }]
+  }
+}
