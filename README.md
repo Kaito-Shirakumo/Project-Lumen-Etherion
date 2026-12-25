@@ -23,6 +23,13 @@ https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp
 3. In the setup wizard, select your own extracted Loadiine folder of **Paper Mario: Color Splash** (containing `code`, `content`, and `meta`).
 4. Press **`F1`** anytime in-game to open the settings overlay (Graphics, Audio, Controls, Save States).
 
+## RecompLauncher and the command line
+`recomplauncher.json` lets [RecompLauncher](https://recomplauncher.com) set up and start the game. Put it at the top of every release zip, next to `Paper Mario Color Splash Recompiled.exe`. It uses two arguments, which also work without the launcher:
+* `--prepare --game=<folder>` sets the game up without a window. It prints `progress <0-1> <text>` lines and exits with 0 when the game is ready.
+* `--game=<folder>` plays from that Loadiine folder once the game is set up.
+
+When `RECOMPLAUNCHER_DATA` is set, the game, saves, settings and logs go in that folder instead of `data-pmcs`.
+
 ## Credits & Upstream Sources
 * **Base Project:** [**ZeldaWWHDRecomp**](https://github.com "ZeldaWWHDRecomp GitHub") — All core Wii U HLE services, GX2-to-Vulkan translation, audio mixing, frame interpolation, and launcher/ImGui architecture originate from the Wind Waker HD Recompilation project.
 * **AI Assistance:** Adapted, debugged, and polished with **ChatGPT Codex**.
