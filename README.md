@@ -1,4 +1,4 @@
-# Project-Lumen-Etherion — Paper Mario: Color Splash Recompiled (One-Screen Widescreen 16:9 4K 240Hz Edition v1.0.0)
+# Project-Lumen-Etherion — Paper Mario: Color Splash Recompiled (One-Screen Widescreen 16:9 4K 240Hz Edition)
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
