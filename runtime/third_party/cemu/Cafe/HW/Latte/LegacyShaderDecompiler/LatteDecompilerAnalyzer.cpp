@@ -610,14 +610,16 @@ namespace LatteDecompiler
 		// check if uniform vars block has at least one variable
 		_initHasUniformVarBlock(decompilerContext);
 
-		if (decompilerContext->shaderType == LatteConst::ShaderType::Pixel)
+		// The GLSL emitter emits uf_tex%dScale for every stage that samples with
+		// texel coordinates (not just pixel shaders), so every such stage needs a
+		// uniform var block. Without one, glslang rejects the generated source with
+		// "non-opaque uniforms outside a block" (e.g. a vertex shader doing an
+		// offset texture fetch in PMCS shaders).
+		for (sint32 t = 0; t < LATTE_NUM_MAX_TEX_UNITS; t++)
 		{
-			for (sint32 t = 0; t < LATTE_NUM_MAX_TEX_UNITS; t++)
-			{
-				if (decompilerContext->analyzer.texUnitUsesTexelCoordinates.test(t) == false)
-					continue;
-				decompilerContext->hasUniformVarBlock = true; // uf_tex%dScale
-			}
+			if (decompilerContext->analyzer.texUnitUsesTexelCoordinates.test(t) == false)
+				continue;
+			decompilerContext->hasUniformVarBlock = true; // uf_tex%dScale
 		}
 		if (decompilerContext->analyzer.texUnitUsesLodBias.any())
 			decompilerContext->hasUniformVarBlock = true; // WWHD: uf_tex%dLodBias
