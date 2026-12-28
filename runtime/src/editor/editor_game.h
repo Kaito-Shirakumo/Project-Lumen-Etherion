@@ -1,7 +1,7 @@
 // World editor: the running game's side of the command layer (docs/mod-editor.md).
 //
 //   - the session: the active mods' packages (registered while they load), run from the overlay's Editor
-//     area, from a test script (WWHD_EDITOR_SCRIPT) and later from a tool interface; one lock;
+//     area, from a test script (PMCS_EDITOR_SCRIPT) and later from a tool interface; one lock;
 //   - the game thread (logic_service, once per logic pass): live actor updates, the fly camera, the
 //     test-mode story snapshot, mod record resets;
 //   - warps and test states go through the save-state service (savestate.h: the frame boundary);
@@ -9,7 +9,7 @@
 //     camera with dCamera_c's own set call once per logic pass (1/30 s), so the 60/120 fps
 //     interpolation draws it smoothly.
 //
-// Only in the editor launch mode: the game started with --editor (WWHD_EDITOR=1 or WWHD_EDITOR_MODE=1 in
+// Only in the editor launch mode: the game started with --editor (PMCS_EDITOR=1 or PMCS_EDITOR_MODE=1 in
 // scripted runs). A normal launch has no editor at all.
 #pragma once
 #include <functional>

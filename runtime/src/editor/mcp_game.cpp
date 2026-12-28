@@ -295,17 +295,17 @@ void user_picked(const std::string& path) {
 }
 
 void start_for_tests() {
-    const char* port = std::getenv("WWHD_TEST_EDITOR_MCP");
-    const char* token = std::getenv("WWHD_TEST_EDITOR_MCP_TOKEN");
+    const char* port = std::getenv("PMCS_TEST_EDITOR_MCP");
+    const char* token = std::getenv("PMCS_TEST_EDITOR_MCP_TOKEN");
     if (!port || !*port || !available()) return;
     std::lock_guard<std::mutex> lk(g_mu);
     if (g_server.running()) return;
     const std::string t = token ? token : "";
     if (t.size() != 64 || t.find_first_not_of("0123456789abcdef") != std::string::npos) {
-        LOG("[editor] WWHD_TEST_EDITOR_MCP: WWHD_TEST_EDITOR_MCP_TOKEN must be 64 hex digits; the interface stays off");
+        LOG("[editor] PMCS_TEST_EDITOR_MCP: PMCS_TEST_EDITOR_MCP_TOKEN must be 64 hex digits; the interface stays off");
         return;
     }
-    if (const char* a = std::getenv("WWHD_TEST_EDITOR_MCP_ANSWER"))
+    if (const char* a = std::getenv("PMCS_TEST_EDITOR_MCP_ANSWER"))
         g_test_answer = std::string(a) == "allow" ? 1 : std::string(a) == "session" ? 2 : std::string(a) == "deny" ? -1 : 0;
     std::string why;
     if (!start(t, std::atoi(port), why)) {
@@ -316,7 +316,7 @@ void start_for_tests() {
 }
 
 #else
-// built without the interface (-DWWHD_EDITOR_MCP=OFF) or Android: nothing listens, the switch is not shown
+// built without the interface (-DPMCS_EDITOR_MCP=OFF) or Android: nothing listens, the switch is not shown
 bool available() { return false; }
 bool set_on(bool on, std::string& why) { return on ? (why = "this build has no MCP interface", false) : true; }
 Status status() { return {}; }
@@ -324,7 +324,7 @@ std::string status_line() { return "MCP: off"; }
 std::string client_command(const Status&) { return {}; }
 std::string desktop_config(const Status&) { return {}; }
 bool renew_token(std::string& why) { return why = "this build has no MCP interface", false; }
-// --mcp where nothing can listen (Android, or built with -DWWHD_EDITOR_MCP=OFF): it only says so
+// --mcp where nothing can listen (Android, or built with -DPMCS_EDITOR_MCP=OFF): it only says so
 void launch(bool mcp) {
     if (mcp) LOG("[editor] --mcp: this build has no Claude / MCP access (not on Android, or built without it)");
 }

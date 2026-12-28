@@ -88,7 +88,7 @@ std::shared_ptr<Server> server() {
 }  // namespace
 
 void start_from_env() {
-    const char* e = getenv("WWHD_REMOTE_PAD");
+    const char* e = getenv("PMCS_REMOTE_PAD");
     if (!e || !*e || !strcmp(e, "0")) return;
     const long want = strtol(e, nullptr, 10);
     std::lock_guard lk(g_mu);
@@ -170,7 +170,7 @@ void start_locked(uint16_t port) {
     g_server->set_text(g_text);
     g_server->set_boot_image(g_boot_image);
     log_msg("[remote pad] waiting for the iPhone GamePad on UDP port %u (%s)", (unsigned)g_server->port(),
-            g_env ? "WWHD_REMOTE_PAD" : "Settings > Controls > iPhone GamePad");
+            g_env ? "PMCS_REMOTE_PAD" : "Settings > Controls > iPhone GamePad");
 #ifdef __APPLE__
     // Registration needs no reply processing: mDNSResponder keeps the record while the ref is open.
     const DNSServiceErrorType err = DNSServiceRegister(&g_bonjour, 0, 0, name.c_str(), kBonjourType, nullptr, nullptr,

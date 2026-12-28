@@ -54,7 +54,7 @@ void stop(Cpu* c, uint32_t actor) {
     st32(actor + kPathRun, 0);  // no route: it stands (its Wait counts nothing down without one)
     set_mode(c, actor, kWaitMode);
 }
-bool trace() { static const bool on = std::getenv("WWHD_RESIDENT_ROUTE_TRACE") != nullptr; return on; }
+bool trace() { static const bool on = std::getenv("PMCS_RESIDENT_ROUTE_TRACE") != nullptr; return on; }
 
 // The game's walk steers toward its point by the npc data's turning step (400 a step): a walker as slow
 // as the borrowed walks (36 units a second) then circles wide past a corner and the stuck guard takes it
@@ -154,7 +154,7 @@ void walk(Cpu* c) {
     if (!ld32(actor + kPathRun)) return;
     if (trace()) {
         static unsigned steps[route::kSlots];
-        static const unsigned every = std::getenv("WWHD_RESIDENT_ROUTE_TRACE")[0] == '2' ? 1 : 30;
+        static const unsigned every = std::getenv("PMCS_RESIDENT_ROUTE_TRACE")[0] == '2' ? 1 : 30;
         if (++steps[slot] % every == 1 || every == 1)
             LOG("[resident_route] slot %d: at %.1f,%.1f,%.1f yaw %04X steer %d/%d point %u %s speed %.2f/%.2f mode %u link %u/%u timer %d", slot, f(actor + kCurrent), f(actor + kCurrent + 4), f(actor + kCurrent + 8), ld16(actor + 0x322), int(int16_t(ld16(actor + kTurnSpeed))), int(int16_t(ld16(actor + kTurnSpeed + 2))),
                 ld8(actor + kPathIndex), ld8(actor + kPathForward) ? "forward" : "back", f(actor + kSpeedF), f(actor + kTargetSpeed), mode, ld8(actor + kSeesLink), ld8(actor + kLinkClose),

@@ -4,14 +4,14 @@
 // latch), the golden rings, hiding the game's own button cluster while the context buttons show, and the
 // export of the game's action words, item icons and Link's poses (link_poses.h) for the Android side.
 //
-// Options (settings.ini; tests: the WWHD_* variable named with each, which also keeps it from being saved):
-//   touchContextButtons (WWHD_CONTEXT_BUTTONS)  on: the touch controls show only what does something now
-//   touchItemTap (WWHD_ITEM_TAP), touchAimOnly (WWHD_AIM_ONLY), touchAutoPutAway (WWHD_AUTO_PUT_AWAY)
-//   touchZlLatch (WWHD_ZL_LATCH)                0 off, 1 let go after a defeat (default), 2 next target
+// Options (settings.ini; tests: the PMCS_* variable named with each, which also keeps it from being saved):
+//   touchContextButtons (PMCS_CONTEXT_BUTTONS)  on: the touch controls show only what does something now
+//   touchItemTap (PMCS_ITEM_TAP), touchAimOnly (PMCS_AIM_ONLY), touchAutoPutAway (PMCS_AUTO_PUT_AWAY)
+//   touchZlLatch (PMCS_ZL_LATCH)                0 off, 1 let go after a defeat (default), 2 next target
 // All on by default; they act only while the player plays by touch (a controller gets the game's buttons).
 // Each applies at once.
-// Tests on the Mac: WWHD_TOUCH_PLAY=1 plays as if by touch with the on-screen controls shown (the pad's
-// input, e.g. WWHD_TEST_VIRTUAL_PAD, counts as the touch pad's). WWHD_TOUCHPLAY_LOG=1 logs the latches,
+// Tests on the Mac: PMCS_TOUCH_PLAY=1 plays as if by touch with the on-screen controls shown (the pad's
+// input, e.g. PMCS_TEST_VIRTUAL_PAD, counts as the touch pad's). PMCS_TOUCHPLAY_LOG=1 logs the latches,
 // put-aways, golden rings and the context buttons on each change ("[touchplay] ...").
 //
 // Idea from the GreenNaugahyde Android fork (GreenNaugahyde/ZeldaWWHDRecompAndroid, MPL-2.0),
@@ -55,14 +55,14 @@ using namespace playctx;
 
 bool log_on() {
     static const bool on = [] {
-        const char* e = getenv("WWHD_TOUCHPLAY_LOG");
+        const char* e = getenv("PMCS_TOUCHPLAY_LOG");
         return e && *e && *e != '0';
     }();
     return on;
 }
 bool test_touch() {
     static const bool on = [] {
-        const char* e = getenv("WWHD_TOUCH_PLAY");
+        const char* e = getenv("PMCS_TOUCH_PLAY");
         return e && *e && *e != '0';
     }();
     return on;
@@ -90,11 +90,11 @@ struct Option {
         if (!getenv(env)) hostui::set(key, std::to_string(v));
     }
 };
-Option g_context{"WWHD_CONTEXT_BUTTONS", "touchContextButtons", 1, 1};
-Option g_item_tap{"WWHD_ITEM_TAP", "touchItemTap", 1, 1};
-Option g_aim_only{"WWHD_AIM_ONLY", "touchAimOnly", 1, 1};
-Option g_put_away{"WWHD_AUTO_PUT_AWAY", "touchAutoPutAway", 1, 1};
-Option g_zl{"WWHD_ZL_LATCH", "touchZlLatch", touchplay::kLatchLetGo, touchplay::kLatchNext};
+Option g_context{"PMCS_CONTEXT_BUTTONS", "touchContextButtons", 1, 1};
+Option g_item_tap{"PMCS_ITEM_TAP", "touchItemTap", 1, 1};
+Option g_aim_only{"PMCS_AIM_ONLY", "touchAimOnly", 1, 1};
+Option g_put_away{"PMCS_AUTO_PUT_AWAY", "touchAutoPutAway", 1, 1};
+Option g_zl{"PMCS_ZL_LATCH", "touchZlLatch", touchplay::kLatchLetGo, touchplay::kLatchNext};
 
 touchplay::Options play_options() {
     touchplay::Options o;
@@ -368,10 +368,10 @@ int context_touch_assets(const std::string& dir) {
     return 0;
 }
 
-// tests on the Mac: WWHD_CONTEXT_ASSETS=<dir> exports once the game opened its pack (interp.cpp's frame
+// tests on the Mac: PMCS_CONTEXT_ASSETS=<dir> exports once the game opened its pack (interp.cpp's frame
 // boundary calls this; it returns at once otherwise)
 void context_touch_service() {
-    static const char* dir = getenv("WWHD_CONTEXT_ASSETS");
+    static const char* dir = getenv("PMCS_CONTEXT_ASSETS");
     static bool done = false;
     if (!dir || !*dir || done) return;
     static uint64_t last = 0;

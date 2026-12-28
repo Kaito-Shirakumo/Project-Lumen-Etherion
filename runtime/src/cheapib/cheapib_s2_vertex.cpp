@@ -1,4 +1,4 @@
-// cheapib stage 2, CPU-written vertex sites (WWHD_CHEAPIB_S2 bit 64; decomp build, fast mode). See cheapib_s2.h.
+// cheapib stage 2, CPU-written vertex sites (PMCS_CHEAPIB_S2 bit 64; decomp build, fast mode). See cheapib_s2.h.
 //
 // A replayed in-between calls the logic pass's lists again: their draws bind the vertex buffer the logic pass's site
 // filled, and the render thread reads its bytes from guest memory when it executes them. So the site's bytes for a

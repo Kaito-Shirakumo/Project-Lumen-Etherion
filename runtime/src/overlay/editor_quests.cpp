@@ -62,9 +62,9 @@ struct QuestUi {
     std::string select_after;           // select this node once the graph has it
     char new_title[96] = {};
     bool while_playing = true;          // the graph stays over the game while playing
-    std::string test_connect;           // test aid: a connection drag shown (WWHD_TEST_EDITOR_CONNECT=from>to@first-last frame)
+    std::string test_connect;           // test aid: a connection drag shown (PMCS_TEST_EDITOR_CONNECT=from>to@first-last frame)
     uint64_t test_from = 0, test_to = ~0ull;
-    std::string want_quest, want_node;  // test aid: shown once the quest exists (WWHD_TEST_EDITOR_QUEST=quest[:node])
+    std::string want_quest, want_node;  // test aid: shown once the quest exists (PMCS_TEST_EDITOR_QUEST=quest[:node])
     char search[96] = {};
     Value hits;
     std::string hits_for;
@@ -1094,13 +1094,13 @@ void show_quest(const std::string& quest, const std::string& field) {
 
 void quest_editor(const Value& m) {
     static bool test_aids = [] {
-        if (const char* e = std::getenv("WWHD_TEST_EDITOR_QUEST")) {  // quest[:node] (pictures)
+        if (const char* e = std::getenv("PMCS_TEST_EDITOR_QUEST")) {  // quest[:node] (pictures)
             const std::string v = e;
             const size_t colon = v.find(':');
             Q.want_quest = v.substr(0, colon);
             if (colon != std::string::npos) Q.want_node = v.substr(colon + 1);
         }
-        if (const char* e = std::getenv("WWHD_TEST_EDITOR_CONNECT")) {
+        if (const char* e = std::getenv("PMCS_TEST_EDITOR_CONNECT")) {
             std::string v = e;
             if (const size_t at = v.find('@'); at != std::string::npos) {
                 Q.test_from = std::strtoull(v.c_str() + at + 1, nullptr, 10);

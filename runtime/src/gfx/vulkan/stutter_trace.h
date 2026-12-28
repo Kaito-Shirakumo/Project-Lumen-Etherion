@@ -22,7 +22,7 @@ inline uint64_t now() {
       std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 class Trace {
-  const char* path = std::getenv("WWHD_VK_STUTTER_TRACE");
+  const char* path = std::getenv("PMCS_VK_STUTTER_TRACE");
   std::mutex mutex;
   std::vector<Event> events;
   uint64_t dropped = 0;

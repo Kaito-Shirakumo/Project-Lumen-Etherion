@@ -1,5 +1,5 @@
-// Native J3D material descriptions, stage D1, render side: described draws (WWHD_NATIVE_J3D_DESC=2). Decomp build,
-// fast mode, cmake WWHD_NATIVE_DRAW=ON only; nothing here exists in any other build. The records and the command are
+// Native J3D material descriptions, stage D1, render side: described draws (PMCS_NATIVE_J3D_DESC=2). Decomp build,
+// fast mode, cmake PMCS_NATIVE_DRAW=ON only; nothing here exists in any other build. The records and the command are
 // gx2/native_j3d_desc.h (stage D0); in mode 2 the J3D site makes no GX2 call and OP_J3D_DESC_DRAW is the draw.
 // Code: native_draw/j3d_desc_draw.cpp (records -> items, the run's register effects, dispatch, counters) and
 // native_draw/j3d_desc_vk.h (included by gfx/vulkan/draw.cpp: the Vulkan states and the per-draw binds and draw).
@@ -16,7 +16,7 @@
 //   (item + blocks, in that order) is appended to the open run; before any other command that may read or write the
 //   register file (and at the end of every command chunk) the run is settled: each register written by the run gets
 //   the value of its last write in the run, through apply_regs, once (exact by construction: the run is replayed
-//   backwards, first-seen per register wins; WWHD_NATIVE_J3D_DESC_RUNCHECK=1 checks it against the sequential order).
+//   backwards, first-seen per register wins; PMCS_NATIVE_J3D_DESC_RUNCHECK=1 checks it against the sequential order).
 // Ambient words (registers the draw reads but J3D does not set: user decision 1, 2026-11-14, exact: (a)):
 //   - not written by any J3D item or block bind seen so far (the "J3D-written" set W): they change only by other
 //     commands, which end the run. They are interned as ambient classes (same registers, same values) and each class
@@ -26,10 +26,10 @@
 //     W only grows; a state re-splits its ambient words when it grew (g_wGen).
 // Fallback (the translated path, per draw, counted by reason): settle the run, apply the item's effect and the blocks
 //   through apply_regs, render::draw (captured: a new state).
-// WWHD_NATIVE_J3D_DESC_VERIFY=N (mode 2: default 0): every Nth draw that would be drawn from its state is drawn the
+// PMCS_NATIVE_J3D_DESC_VERIFY=N (mode 2: default 0): every Nth draw that would be drawn from its state is drawn the
 //   translated way instead and what it resolved is compared with the state (pipeline, programs, targets, raster,
 //   descriptor writes, textures, support bytes, vertex layout, index form, the state's stored register words).
-// WWHD_NATIVE_J3D_DESC_D1DEBUG=1: a fallback reason histogram every 300 frames.
+// PMCS_NATIVE_J3D_DESC_D1DEBUG=1: a fallback reason histogram every 300 frames.
 #pragma once
 #ifdef WWHD_NATIVE_DRAW
 #include "native_j3d_desc.h"
@@ -40,7 +40,7 @@ namespace native_draw::j3ddesc::d1 {
 
 using Apply = void (*)(uint32_t first, const uint32_t* v, uint32_t n);
 
-bool on();  // mode() == 2 and the render thread runs (WWHD_NO_RENDER_THREAD: the switch has no effect)
+bool on();  // mode() == 2 and the render thread runs (PMCS_NO_RENDER_THREAD: the switch has no effect)
 
 struct Item {
     const Desc* desc = nullptr;
@@ -105,9 +105,9 @@ enum Count : uint32_t {
     // fallback reasons
     fNoState, fNoPass, fRefusedState, fItemRefused, fSurfaces, fBinds, fAmbient, fVolatile, fTexture, fIndex,
     fOffset,
-    // (WWHD_NATIVE_J3D_DESC_D1TIMING=1) render-thread ns: described draws (whole), settles
+    // (PMCS_NATIVE_J3D_DESC_D1TIMING=1) render-thread ns: described draws (whole), settles
     tDrawNs, tSettleNs, cInvalidates, cLiveVertex, cVolatileWords, tInvalidateNs, pChecks, pTextures, pIndices, pSets, pRecord, pAfter, tVkNs,
-    // (WWHD_NATIVE_J3D_DESC_PASSBEGIN=1) described draws that began their pass; refusals: cloud settings, no targets, no
+    // (PMCS_NATIVE_J3D_DESC_PASSBEGIN=1) described draws that began their pass; refusals: cloud settings, no targets, no
     // state for the targets, a pass subset draw() could take
     cPassBegun, cPassBeginClouds, cPassBeginLookup, cPassBeginNoMatch, cPassBeginSubset,
     // (D1TIMING) us: the translated fallbacks (full draw), their state making and replacement
@@ -116,7 +116,7 @@ enum Count : uint32_t {
     cMemoHits, cMemoClassKept, cSupBuilt, cSupReused, cCounts
 };
 void count(Count c, uint64_t n = 1);
-void note(const char* why);  // (WWHD_NATIVE_J3D_DESC_D1DEBUG=1) a fallback reason
+void note(const char* why);  // (PMCS_NATIVE_J3D_DESC_D1DEBUG=1) a fallback reason
 void note_site(const char* why, const Item& it);  // (_D1DEBUG=2) the same per desc id, pass and env id
 bool debug_on();
 uint32_t verify_every();

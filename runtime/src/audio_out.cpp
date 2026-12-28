@@ -1,8 +1,8 @@
 #include "mods/fast_forward.h"
 #include "game_clock.h"
 // CoreAudio output (default output AudioUnit) pulling from a single-producer ring buffer.
-// WWHD_AUDIO_DUMP=file.wav additionally records everything pushed by the game.
-// WWHD_NO_AUDIO=1 skips opening the device (the mix still runs and can be dumped).
+// PMCS_AUDIO_DUMP=file.wav additionally records everything pushed by the game.
+// PMCS_NO_AUDIO=1 skips opening the device (the mix still runs and can be dumped).
 #include "audio_out.h"
 #include "audio_channels.h"
 #include "overlay/hostui.h"
@@ -14,6 +14,9 @@
 #include <CoreAudio/CoreAudio.h>
 #else
 #include <SDL3/SDL.h>
+#ifdef __SWITCH__
+#include "../../switch/platform.hpp"
+#endif
 #endif
 
 #include <atomic>
@@ -29,7 +32,11 @@
 namespace audio {
 namespace {
 
+#ifdef __SWITCH__
+constexpr int kCapacity = 1 << 13; // 171 ms at 48 kHz
+#else
 constexpr int kCapacity = 1 << 15; // frames (~680 ms)
+#endif
 constexpr int kTarget = kRate * 40 / 1000;
 
 int16_t g_ring[kCapacity * 6];
@@ -39,7 +46,11 @@ std::atomic<bool> g_flush{false}; // consumer skips everything queued
 #if defined(__APPLE__) && !defined(WWHD_SDL_HOST)
 AudioComponentInstance g_unit = nullptr;
 #else
+#ifdef __SWITCH__
+bool g_unit = false;
+#else
 SDL_AudioStream *g_unit = nullptr;
+#endif
 #endif
 
 std::atomic<uint64_t> g_underrun{0}, g_dropped{0};
@@ -165,13 +176,13 @@ void init() {
     std::call_once(g_start, [] {
         std::string saved;
         bool surround = hostui::get("audioSpeakers", saved) && saved == "surround";
-        if (const char *e = getenv("WWHD_AUDIO_SPEAKERS"))
+        if (const char *e = getenv("PMCS_AUDIO_SPEAKERS"))
             surround = !strcmp(e, "surround");
         g_requested = surround;
         g_channels = surround ? 6 : 2;
         // Silent output still renders the requested format, for offline dump verification.
         auto open_dump = [] {
-            if (const char *p = getenv("WWHD_AUDIO_DUMP")) {
+            if (const char *p = getenv("PMCS_AUDIO_DUMP")) {
                 g_dump = fopen(p, "wb");
                 if (g_dump) {
                     g_dump_enabled = true;
@@ -181,7 +192,7 @@ void init() {
                 }
             }
         };
-        // Master volume (issue #124): the saved setting, unless WWHD_AUDIO_VOLUME starts the
+        // Master volume (issue #124): the saved setting, unless PMCS_AUDIO_VOLUME starts the
         // session at a fixed value (e.g. silent tests of the real output path).
         {
             float gain = 1.0f;
@@ -193,7 +204,7 @@ void init() {
                 if (end != text && std::isfinite(percent))
                     gain = std::clamp(percent, 0.0f, 100.0f) / 100.0f;
             }
-            if (const char *v = getenv("WWHD_AUDIO_VOLUME")) {
+            if (const char *v = getenv("PMCS_AUDIO_VOLUME")) {
                 const float env = float(atof(v));
                 gain = std::isfinite(env) ? std::clamp(env, 0.0f, 1.0f) : 1.0f;
             }
@@ -208,14 +219,14 @@ void init() {
                 if (end != saved.c_str() && std::isfinite(percent))
                     g_gamepad_gain = std::clamp(percent, 0.0f, 100.0f) / 100.0f;
             }
-            if (const char* e = getenv("WWHD_AUDIO_GAMEPAD_SOUNDS")) g_gamepad_sounds = strcmp(e, "0") != 0;
-            if (const char* e = getenv("WWHD_AUDIO_GAMEPAD_VOLUME")) {
+            if (const char* e = getenv("PMCS_AUDIO_GAMEPAD_SOUNDS")) g_gamepad_sounds = strcmp(e, "0") != 0;
+            if (const char* e = getenv("PMCS_AUDIO_GAMEPAD_VOLUME")) {
                 char* end = nullptr;
                 float gain = std::strtof(e, &end);
                 g_gamepad_gain = end != e && std::isfinite(gain) ? std::clamp(gain, 0.0f, 1.0f) : 1.0f;
             }
         }
-        if (getenv("WWHD_NO_AUDIO")) {
+        if (getenv("PMCS_NO_AUDIO")) {
             open_dump();
             return;
         }
@@ -303,7 +314,7 @@ void init() {
         }
         AURenderCallbackStruct cb{render, nullptr};
         AudioUnitSetProperty(g_unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &cb, sizeof cb);
-        // debug: WWHD_AUDIO_VOLUME=0..1 scales the device volume (e.g. silent tests of the real output path)
+        // debug: PMCS_AUDIO_VOLUME=0..1 scales the device volume (e.g. silent tests of the real output path)
         // Master gain is applied to the common producer mix, including guest PCM.
         auto start = [] { return AudioUnitInitialize(g_unit) == noErr && AudioOutputUnitStart(g_unit) == noErr; };
         bool started = start();
@@ -332,6 +343,11 @@ void init() {
                                            kAudioObjectPropertyElementMain};
         AudioObjectAddPropertyListener(kAudioObjectSystemObject, &changed, output_changed, nullptr);
         LOG("[audio] CoreAudio output started (48 kHz, %d channels)", g_channels.load());
+#elif defined(__SWITCH__)
+        if (g_channels==6) fallback();
+        open_dump();
+        g_unit=pmcs::sd::start_audio(pull);
+        if (!g_unit) LOG("[audio] audout initialization failed");
 #else
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
             LOG("[audio] SDL audio initialization: %s", SDL_GetError());
@@ -493,18 +509,18 @@ float master_volume() {
     return g_gain.load();
 }
 bool master_volume_from_env() {
-    return getenv("WWHD_AUDIO_VOLUME") != nullptr;
+    return getenv("PMCS_AUDIO_VOLUME") != nullptr;
 }
 void set_master_volume(float gain, bool save) {
     g_gain = std::isfinite(gain) ? std::clamp(gain, 0.0f, 1.0f) : 1.0f;
-    // like the graphics options: a value WWHD_AUDIO_VOLUME chose for this start is not saved
+    // like the graphics options: a value PMCS_AUDIO_VOLUME chose for this start is not saved
     if (save && !master_volume_from_env())
         hostui::set("audioVolume", std::to_string(int(std::lround(g_gain.load() * 100.0f))));
 }
 bool gamepad_sounds() { return g_gamepad_sounds.load(); }
 float gamepad_sounds_volume() { return g_gamepad_gain.load(); }
-bool gamepad_sounds_from_env() { return getenv("WWHD_AUDIO_GAMEPAD_SOUNDS") != nullptr; }
-bool gamepad_sounds_volume_from_env() { return getenv("WWHD_AUDIO_GAMEPAD_VOLUME") != nullptr; }
+bool gamepad_sounds_from_env() { return getenv("PMCS_AUDIO_GAMEPAD_SOUNDS") != nullptr; }
+bool gamepad_sounds_volume_from_env() { return getenv("PMCS_AUDIO_GAMEPAD_VOLUME") != nullptr; }
 void set_gamepad_sounds(bool enabled) {
     g_gamepad_sounds = enabled;
     if (!gamepad_sounds_from_env()) hostui::set("audioGamepadSounds", enabled ? "1" : "0");

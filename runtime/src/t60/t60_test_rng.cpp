@@ -1,20 +1,20 @@
-// Test aid of the true 60 pairs (decomp build only; default off): WWHD_TEST_RNG_CONST makes the game's random numbers
+// Test aid of the true 60 pairs (decomp build only; default off): PMCS_TEST_RNG_CONST makes the game's random numbers
 // (cM_rnd / cM_rndF / cM_rndFX, the hooks in interp_fx.cpp) independent of how many draws ran before. After a converted
 // process moves a draw onto another step, the Wichmann-Hill seeds of a 30-vs-N pair split and every later
 // AI decision draws other values: the fights diverge and a strict pair gate ends at the first RNG difference. With this
 // mode a decision's value depends only on the mode (and the 30 Hz frame / call site), never on the draw count, so a
 // converted enemy's fight stays strictly comparable for the whole route. Both runs of a pair must use the same value.
-//   WWHD_TEST_RNG_CONST=F         every draw returns the fraction F (0 <= F < 1): cM_rnd F, cM_rndF(m) F*m,
+//   PMCS_TEST_RNG_CONST=F         every draw returns the fraction F (0 <= F < 1): cM_rnd F, cM_rndF(m) F*m,
 //                                 cM_rndFX(m) 2 (F - 0.5) m (the original float operations)
-//   WWHD_TEST_RNG_CONST=frame:S   the fraction hashed from S and the 30 Hz scenario frame: one value per frame, so the AI
+//   PMCS_TEST_RNG_CONST=frame:S   the fraction hashed from S and the 30 Hz scenario frame: one value per frame, so the AI
 //                                 is not frozen into one branch for the whole route
-//   WWHD_TEST_RNG_CONST=site:S    hashed from S, the 30 Hz scenario frame, the function and the guest call site (lr; for
+//   PMCS_TEST_RNG_CONST=site:S    hashed from S, the 30 Hz scenario frame, the function and the guest call site (lr; for
 //                                 native decompiled callers the lr can be stale, then several sites share a value)
 // The scenario frame counts from the scenario origin (test_aids::origin_step, the origin compare60 and the pair tools
 // use): the two runs of a pair reach the origin at different absolute steps (e.g. A 3508, B 3506), so a hash of the run's
 // own wwhd_t60_frame gave each run other values. Before the origin is set the absolute frame is used.
-// The seeds are not advanced (the original functions are not entered): WWHD_RNG_TRACE's seed columns stay constant.
-//   WWHD_TEST_RNG_KEYED=S         (takes precedence over WWHD_TEST_RNG_CONST) each draw is hashed from S,
+// The seeds are not advanced (the original functions are not entered): PMCS_RNG_TRACE's seed columns stay constant.
+//   PMCS_TEST_RNG_KEYED=S         (takes precedence over PMCS_TEST_RNG_CONST) each draw is hashed from S,
 //                                 the 30 Hz scenario frame, the process whose execute draws (its process id, read from
 //                                 wwhd_t60_exec_proc, the guest address the decomp's fpcEx_Execute sets; heap addresses
 //                                 can differ between the runs; no process outside an execute) and its draw index within
@@ -24,11 +24,11 @@
 //                                 that draws a different number of times per frame than at 30 Hz (or in another order)
 //                                 gets other values from that draw on: a real difference the pair shows.
 //                                 From the scenario origin on; before it the game's own draws (both runs alike there).
-//   WWHD_TEST_RNG_KEYED_MODE=frame  (the default) the key above; its 30 Hz frame counts from the last draw-counter restart
+//   PMCS_TEST_RNG_KEYED_MODE=frame  (the default) the key above; its 30 Hz frame counts from the last draw-counter restart
 //                                 (below) and a load epoch, not from the scenario origin (t60_test_rng_key.h, 2026-11-18:
 //                                 a warp's load took 22 record steps in A and 21 in B with equal game clocks, so every keyed
 //                                 draw after it was one frame apart: false failures)
-//   WWHD_TEST_RNG_KEYED_MODE=seq    no frame number: each draw is hashed
+//   PMCS_TEST_RNG_KEYED_MODE=seq    no frame number: each draw is hashed
 //                                 from S, the process id, the draw's stream (the function and its bound max, e.g. a
 //                                 lighting flicker's cM_rndF(1) apart from a wait timer's cM_rndF(60)) and its index in
 //                                 that stream since the scenario origin. An event that legitimately happens one frame
@@ -41,13 +41,13 @@
 //                                 that stream's later values are used).
 //                                 The mode is logged at the first draw call ("[t60] test rng keyed mode: ..."); compare60
 //                                 and the pair tools print it.
-//                                 The draw counters restart wherever WWHD_TEST_FIXED_SEED re-seeds the original generator
+//                                 The draw counters restart wherever PMCS_TEST_FIXED_SEED re-seeds the original generator
 //                                 (savestate.cpp apply_fixed_seed: first gameplay frame, every loading frame of a portable
 //                                 load / stage change / test warp and the first frame after it, a full state load, the
 //                                 origin reseed): the two runs of a pair boot and load in a different number of steps,
 //                                 so counters carried over from before the load gave the first draws after it other
 //                                 values (q6bk: the Fishman's createInit draw picked another hiding tag, 17700 units away).
-//   WWHD_TEST_RNG_KEYED_LOG=path  (debug, keyed mode only) one line per keyed draw: logic step, wwhd_t60_frame, origin,
+//   PMCS_TEST_RNG_KEYED_LOG=path  (debug, keyed mode only) one line per keyed draw: logic step, wwhd_t60_frame, origin,
 //                                 frame key, process, draw index, function, value; and a "restart" line per counter
 //                                 restart (which key part made the Fishman's swim timer differ)
 //                                 Draws on a hold pass outside an execute (interp::hold_pass and not wwhd_t60_exec_logic:
@@ -84,24 +84,24 @@ struct Cfg {
     uint64_t seed = 0;
     KeyedMode keyed = kKeyFrame;
     Cfg() {
-        const char* k = getenv("WWHD_TEST_RNG_KEYED");
+        const char* k = getenv("PMCS_TEST_RNG_KEYED");
         if (k && *k) {
             mode = kKeyed, seed = strtoull(k, nullptr, 0);
-            const char* km = getenv("WWHD_TEST_RNG_KEYED_MODE");
+            const char* km = getenv("PMCS_TEST_RNG_KEYED_MODE");
             if (km && !strcmp(km, "seq")) keyed = kKeySeq;
             else if (km && *km && strcmp(km, "frame"))
-                log_msg("[t60] WWHD_TEST_RNG_KEYED_MODE=%s: not frame or seq, frame used", km);
-            log_msg("[t60] test rng keyed mode: %s seed %llu drawstream %d massstream %d", keyed == kKeySeq ? "seq" : "frame", (unsigned long long)seed, getenv("WWHD_TEST_RNG_DRAWSTREAM") && getenv("WWHD_TEST_RNG_DRAWSTREAM")[0] == '0' ? 0 : 1, getenv("WWHD_TEST_RNG_MASSSTREAM") && getenv("WWHD_TEST_RNG_MASSSTREAM")[0] == '0' ? 0 : 1);
+                log_msg("[t60] PMCS_TEST_RNG_KEYED_MODE=%s: not frame or seq, frame used", km);
+            log_msg("[t60] test rng keyed mode: %s seed %llu drawstream %d massstream %d", keyed == kKeySeq ? "seq" : "frame", (unsigned long long)seed, getenv("PMCS_TEST_RNG_DRAWSTREAM") && getenv("PMCS_TEST_RNG_DRAWSTREAM")[0] == '0' ? 0 : 1, getenv("PMCS_TEST_RNG_MASSSTREAM") && getenv("PMCS_TEST_RNG_MASSSTREAM")[0] == '0' ? 0 : 1);
             return;
         }
-        const char* e = getenv("WWHD_TEST_RNG_CONST");
+        const char* e = getenv("PMCS_TEST_RNG_CONST");
         if (!e || !*e) return;
         if (!strncmp(e, "frame:", 6)) mode = kFrame, seed = strtoull(e + 6, nullptr, 0);
         else if (!strncmp(e, "site:", 5)) mode = kSite, seed = strtoull(e + 5, nullptr, 0);
         else {
             const double f = strtod(e, nullptr);
             if (!(f >= 0 && f < 1)) {
-                log_msg("[t60] WWHD_TEST_RNG_CONST=%s: not a fraction in [0, 1), ignored", e);
+                log_msg("[t60] PMCS_TEST_RNG_CONST=%s: not a fraction in [0, 1), ignored", e);
                 return;
             }
             mode = kConst, frac = (float)f;
@@ -133,7 +133,7 @@ struct DrawCount {
 std::unordered_map<uint32_t, DrawCount> g_draws;
 std::unordered_map<uint32_t, DrawCount> g_hold_draws;  // hold passes' draws (never the logic index)
 FILE* keyed_log() {
-    static FILE* f = getenv("WWHD_TEST_RNG_KEYED_LOG") ? fopen(getenv("WWHD_TEST_RNG_KEYED_LOG"), "w") : nullptr;
+    static FILE* f = getenv("PMCS_TEST_RNG_KEYED_LOG") ? fopen(getenv("PMCS_TEST_RNG_KEYED_LOG"), "w") : nullptr;
     return f;
 }
 uint32_t draw_index(uint32_t proc, uint64_t frame, bool hold) {
@@ -186,8 +186,8 @@ bool t60_test_rng(char fn, uint32_t lr, float max, float* out) {
         // draws (a point light's flicker in settingTevStruct, ...) depend on how often and where the process was drawn
         // or culled, which differs between a 30-vs-N pair's pictures; on the logic stream they shifted a logic draw's
         // index (route ld: a seagull culled on B's frame pass at 430 / 431 drew 2 flicker values fewer; its sing gate at
-        // 805 then read another value and sang: two extra cries). WWHD_TEST_RNG_DRAWSTREAM=0: the old keying.
-        static const bool drawStream = [] { const char* e = getenv("WWHD_TEST_RNG_DRAWSTREAM"); return !(e && e[0] == '0'); }();
+        // 805 then read another value and sang: two extra cries). PMCS_TEST_RNG_DRAWSTREAM=0: the old keying.
+        static const bool drawStream = [] { const char* e = getenv("PMCS_TEST_RNG_DRAWSTREAM"); return !(e && e[0] == '0'); }();
         const bool hold = (interp::hold_pass() && !wwhd_t60_exec_logic && !interp::in_execute()) ||
                           (drawStream && wwhd_t60_exec_draw && !wwhd_t60_exec_logic);
         const uint64_t htag = hold ? 0x8000000000000000ull : 0;
@@ -202,8 +202,8 @@ bool t60_test_rng(char fn, uint32_t lr, float max, float* out) {
             // list, and on the executing process's shared cM_rndF(1) stream it shifted that process's logic draws (long3
             // seg 6, l3K2g13: the Darknut's mass tie-breaks A 44 / B 42 by f5200 moved tn_finishAttack's 50/50 draw at
             // f5310 to index 664 / 662, 0.331 / 0.947: A ran, B attacked again, and its hit landed only in A).
-            // WWHD_TEST_RNG_MASSSTREAM=0: the old keying.
-            static const bool massStream = [] { const char* e = getenv("WWHD_TEST_RNG_MASSSTREAM"); return !(e && e[0] == '0'); }();
+            // PMCS_TEST_RNG_MASSSTREAM=0: the old keying.
+            static const bool massStream = [] { const char* e = getenv("PMCS_TEST_RNG_MASSSTREAM"); return !(e && e[0] == '0'); }();
             static const uint32_t massLo = GC(0x02516C14u), massHi = GC(0x02516D48u);  // (this build's addresses)
             if (massStream && lr >= massLo && lr < massHi) stream |= 0x4D41000000000000ull; /* 'MA' */
             idx = seq_index(key, stream, hold);
@@ -225,9 +225,9 @@ bool t60_test_rng(char fn, uint32_t lr, float max, float* out) {
     static bool logged = false;
     if (!logged) {
         logged = true;
-        log_msg("[t60] WWHD_TEST_RNG_%s=%s: test random numbers on (mode %d), first draw frame %u",
+        log_msg("[t60] PMCS_TEST_RNG_%s=%s: test random numbers on (mode %d), first draw frame %u",
                 c.mode == kKeyed ? "KEYED" : "CONST",
-                getenv(c.mode == kKeyed ? "WWHD_TEST_RNG_KEYED" : "WWHD_TEST_RNG_CONST"), (int)c.mode, wwhd_t60_frame);
+                getenv(c.mode == kKeyed ? "PMCS_TEST_RNG_KEYED" : "PMCS_TEST_RNG_CONST"), (int)c.mode, wwhd_t60_frame);
     }
     return true;
 }

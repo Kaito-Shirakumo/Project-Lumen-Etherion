@@ -12,14 +12,14 @@
 //   step with g_dt = 1/N) or it runs exactly as in the 30 Hz game on the tick30 step, and a whole 30 Hz frame is either
 //   at N or at 1 (the fallback), never mixed.
 //
-// Switches (environment): WWHD_T60_STEPS=N (steps per 30 Hz frame: 1 default, 2, 3, 4; frame interpolation is switched on
-// at 30 N fps); WWHD_T60_AT_STEP=k (N from the k-th 30 Hz step on, 1 before); WWHD_T60_TEST_CONVERT=all|PROFNAME[,...]
+// Switches (environment): PMCS_T60_STEPS=N (steps per 30 Hz frame: 1 default, 2, 3, 4; frame interpolation is switched on
+// at 30 N fps); PMCS_T60_AT_STEP=k (N from the k-th 30 Hz step on, 1 before); PMCS_T60_TEST_CONVERT=all|PROFNAME[,...]
 // (tests: those processes count as converted although they are not, so they run every step: proves the gate, plays
 // them N times too fast; a comma list converts several together, e.g. "168,0x1DC" Link and the camera: riders and
-// carriers, readers and the read, switch together); WWHD_T60_TEST_CONVERT_FROM=seconds (scenario time, WWHD_TEST_*:
+// carriers, readers and the read, switch together); PMCS_T60_TEST_CONVERT_FROM=seconds (scenario time, PMCS_TEST_*:
 // the test conversion starts with the first 30 Hz frame at or after it; before, those processes run unconverted, as in
-// the 30 Hz game: a pair can reach a place at 30 Hz in both runs and compare N steps from there); WWHD_T60_STEPLOG=path (one line per logic step: `step full dt`, step = the 30 Hz frame the
-// step ends, full = it is the tick30 step); WWHD_T60_TRACE=path (one line per pass: pass, 30 Hz step, tick30, sub, N,
+// the 30 Hz game: a pair can reach a place at 30 Hz in both runs and compare N steps from there); PMCS_T60_STEPLOG=path (one line per logic step: `step full dt`, step = the 30 Hz frame the
+// step ends, full = it is the tick30 step); PMCS_T60_TRACE=path (one line per pass: pass, 30 Hz step, tick30, sub, N,
 // the fallback flag).
 #include "t60/t60.h"
 
@@ -32,9 +32,9 @@
 
 #include "runtime.h"
 
-// test aid WWHD_T60_EVLOG (softlock sweep) (t60_evlog.cpp sets it when the env var is set; the t60_test unit test links without it)
+// test aid PMCS_T60_EVLOG (softlock sweep) (t60_evlog.cpp sets it when the env var is set; the t60_test unit test links without it)
 void (*t60_evlog_step)(unsigned long long frame, int tick, int sub) = nullptr;
-// test aid WWHD_EVENT_TIMELINE (test_aids.cpp sets it when the env var is set): called as each 30 Hz frame's first logic step
+// test aid PMCS_EVENT_TIMELINE (test_aids.cpp sets it when the env var is set): called as each 30 Hz frame's first logic step
 // begins (its event-end save-info dumps at the 30 Hz frame boundary)
 void (*t60_frame_first_hook)() = nullptr;
 #define T60_EXPORT extern "C" __attribute__((visibility("default")))
@@ -51,24 +51,24 @@ T60_EXPORT int wwhd_t60_world60 = 0;
 // runs on the frame's first step (decomp f_pc_t60.h); the play scene then sets wwhd_t60_world60 on that step, so the flag
 // is cleared when the frame's first step begins (after the decision for the frame), not on its logic pass. ON by default
 // (the intended production form; off, scene-level systems like the attention lock run after Link's
-// first step); WWHD_T60_SCENE_FIRST=0 turns it off.
+// first step); PMCS_T60_SCENE_FIRST=0 turns it off.
 int t60_scene_first_from_env(const char* e) { return e ? atoi(e) : 1; }
-T60_EXPORT int wwhd_t60_scene_first = t60_scene_first_from_env(getenv("WWHD_T60_SCENE_FIRST"));
-// Events (decomp d_event_t60.h): WWHD_T60_EVENTS60 lifts the 30 Hz fallback for events and messages.
+T60_EXPORT int wwhd_t60_scene_first = t60_scene_first_from_env(getenv("PMCS_T60_SCENE_FIRST"));
+// Events (decomp d_event_t60.h): PMCS_T60_EVENTS60 lifts the 30 Hz fallback for events and messages.
 // Default 1 (cutscenes and talks at true 60 too; softlock sweep on FG
-// with EVENTS60=1: kalle / et / molg no softlock, end saves equal); WWHD_T60_EVENTS60=0 restores the fallback.
-T60_EXPORT int wwhd_t60_events60 = getenv("WWHD_T60_EVENTS60") ? atoi(getenv("WWHD_T60_EVENTS60")) : 1;
+// with EVENTS60=1: kalle / et / molg no softlock, end saves equal); PMCS_T60_EVENTS60=0 restores the fallback.
+T60_EXPORT int wwhd_t60_events60 = getenv("PMCS_T60_EVENTS60") ? atoi(getenv("PMCS_T60_EVENTS60")) : 1;
 // Cutscene timeline (decomp JST_timeline_t60.h): the cutscene timeline's evaluate-only pass on the frame's later steps;
-// WWHD_T60_JST=0 turns it off (the 30 Hz timeline values hold over the frame: the control arm)
-T60_EXPORT int wwhd_t60_jst = getenv("WWHD_T60_JST") ? atoi(getenv("WWHD_T60_JST")) : 1;
+// PMCS_T60_JST=0 turns it off (the 30 Hz timeline values hold over the frame: the control arm)
+T60_EXPORT int wwhd_t60_jst = getenv("PMCS_T60_JST") ? atoi(getenv("PMCS_T60_JST")) : 1;
 T60_EXPORT int wwhd_t60_test_convert = 0;
-// the profiles of WWHD_T60_TEST_CONVERT (0-terminated; wwhd_t60_test_convert -1: all)
+// the profiles of PMCS_T60_TEST_CONVERT (0-terminated; wwhd_t60_test_convert -1: all)
 static int g_test_convert_list[9] = {0};
-// WWHD_T60_TEST_CONVERT_FROM: the scenario time the test conversion starts (< 0: from the start); the scenario's time
+// PMCS_T60_TEST_CONVERT_FROM: the scenario time the test conversion starts (< 0: from the start); the scenario's time
 // (input_sdl apply_scenario, -1 before its origin) and the conversion of the running frame, latched at its first step
-static const double g_convert_from = getenv("WWHD_T60_TEST_CONVERT_FROM") ? atof(getenv("WWHD_T60_TEST_CONVERT_FROM")) : -1.0;
+static const double g_convert_from = getenv("PMCS_T60_TEST_CONVERT_FROM") ? atof(getenv("PMCS_T60_TEST_CONVERT_FROM")) : -1.0;
 static double g_scenario_time = -1.0;
-static bool g_convert_on = !getenv("WWHD_T60_TEST_CONVERT_FROM");
+static bool g_convert_on = !getenv("PMCS_T60_TEST_CONVERT_FROM");
 T60_EXPORT float wwhd_t60_ran = -1.0f;
 T60_EXPORT T60Pad wwhd_t60_pad = {0, 0, {0, 0, 0, 0}};
 // True 60 fps input: the decompiled sead::ControllerManager::calc reads the GamePad on
@@ -101,13 +101,13 @@ T60_EXPORT int wwhd_t60_in_step_word(uint32_t state, uint32_t offset, uint32_t* 
 // Step counter (true60.h t60_step_counter): +1 per logic step (fapGm_Execute); here so that every game unit reads one counter
 T60_EXPORT uint32_t wwhd_t60_step_counter = 0;
 T60_EXPORT uint32_t wwhd_t60_frame = 0;
-// test aid WWHD_TEST_RNG_KEYED (t60_test_rng.cpp): the process whose execute runs (its guest address) (decomp f_pc_executor.cpp
+// test aid PMCS_TEST_RNG_KEYED (t60_test_rng.cpp): the process whose execute runs (its guest address) (decomp f_pc_executor.cpp
 // fpcEx_Execute sets it around fpcBs_Execute in the game build; 0 outside an execute)
 T60_EXPORT uint32_t wwhd_t60_exec_proc = 0;
-// test aid WWHD_TEST_RNG_KEYED: 1 inside an execute (decomp fpcEx_Execute T60_EXEC_LOGIC), else 0
+// test aid PMCS_TEST_RNG_KEYED: 1 inside an execute (decomp fpcEx_Execute T60_EXEC_LOGIC), else 0
 T60_EXPORT uint32_t wwhd_t60_exec_logic = 0;
 T60_EXPORT uint32_t wwhd_t60_exec_draw = 0;  // (the strict RNG-pair rule tooling, RNG-DRAWSTREAM) inside a draw method (f_pc_draw.cpp)
-// test aid WWHD_TEST_PROC_ID_BASE (savestate.cpp; decomp fpcBs_MakeOfId takes it once)
+// test aid PMCS_TEST_PROC_ID_BASE (savestate.cpp; decomp fpcBs_MakeOfId takes it once)
 T60_EXPORT uint32_t wwhd_test_proc_id_base = 0;
 // Integer smoothing (decomp true60.h): the c_lib integer-smoothing table's use, set by the game; logged by pass_begin when it grows
 T60_EXPORT uint32_t wwhd_t60_ismooth_peak = 0;
@@ -165,7 +165,7 @@ int t60_parse_convert_list(const char* e, int* out, int max) {
             if (n < max)
                 out[n++] = (int)v;
             else
-                LOG("[t60] WWHD_T60_TEST_CONVERT: more than %d profiles, %ld left out", max, v);
+                LOG("[t60] PMCS_T60_TEST_CONVERT: more than %d profiles, %ld left out", max, v);
         }
         p = end;
         while (*p == ',' || *p == ' ') p++;
@@ -173,12 +173,12 @@ int t60_parse_convert_list(const char* e, int* out, int max) {
     out[n] = 0;
     return out[0];
 }
-// WWHD_T60_TEST_UNCONVERT (tests only, no-conversion controls): a comma list of profile names (decimal or 0x hex, at most
-// 8) that count as NOT converted, the game's default list (decomp true60.h kT60Converted) and WWHD_T60_TEST_CONVERT
+// PMCS_T60_TEST_UNCONVERT (tests only, no-conversion controls): a comma list of profile names (decimal or 0x hex, at most
+// 8) that count as NOT converted, the game's default list (decomp true60.h kT60Converted) and PMCS_T60_TEST_CONVERT
 // included; read once at start; unset or empty: nothing excluded (normal play never sets it)
 static int g_test_unconvert_list[9] = {0};
 static int test_unconvert_from_env() {
-    const char* e = getenv("WWHD_T60_TEST_UNCONVERT");
+    const char* e = getenv("PMCS_T60_TEST_UNCONVERT");
     if (!e || !*e) return 0;
     return t60_parse_convert_list(e, g_test_unconvert_list, 8);  // (logged on the first step: no LOG at static init)
 }
@@ -223,10 +223,10 @@ void log_convert_list(int convert) {
 // the steps per 30 Hz frame a choice can have: 1 (30 Hz), 2 (60 fps), 3 (90 fps), 4 (120 fps)
 bool valid_n(int n) { return n >= 1 && n <= 4; }
 int env_n() {
-    const char* e = getenv("WWHD_T60_STEPS");
+    const char* e = getenv("PMCS_T60_STEPS");
     int n = e ? atoi(e) : 1;
     if (!valid_n(n)) {
-        if (e) LOG("[t60] WWHD_T60_STEPS=%s: steps per 30 Hz frame must be 1, 2, 3 or 4; 1", e);
+        if (e) LOG("[t60] PMCS_T60_STEPS=%s: steps per 30 Hz frame must be 1, 2, 3 or 4; 1", e);
         n = 1;
     }
     return n;
@@ -236,13 +236,13 @@ int g_selected = env_n();
 std::atomic<int> g_requested{0};
 // every logic step run so far, the true-60 steps before a frame's tick30 step included (steps_run: the overlay's rate)
 std::atomic<uint64_t> g_steps_run{0};
-// test aid (2026-11-24): WWHD_T60_AT_ORIGIN=d: N from the scenario origin + d steps on (the run's own
+// test aid (2026-11-24): PMCS_T60_AT_ORIGIN=d: N from the scenario origin + d steps on (the run's own
 // origin, test_aids::set_origin_step), 30 Hz before it. For pairs whose B must switch in at the same offset from its own
-// origin in every run (WWHD_T60_AT_STEP is A's origin; B's own origin lands 0..4 steps off it). Without the variable:
-// WWHD_T60_AT_STEP as before.
-const char* const g_at_origin = getenv("WWHD_T60_AT_ORIGIN");
-uint64_t g_at_step = g_at_origin ? ~0ull : getenv("WWHD_T60_AT_STEP") ? strtoull(getenv("WWHD_T60_AT_STEP"), nullptr, 10) : 0;
-uint64_t g_frames = 0;   // logic passes so far (WWHD_T60_AT_STEP)
+// origin in every run (PMCS_T60_AT_STEP is A's origin; B's own origin lands 0..4 steps off it). Without the variable:
+// PMCS_T60_AT_STEP as before.
+const char* const g_at_origin = getenv("PMCS_T60_AT_ORIGIN");
+uint64_t g_at_step = g_at_origin ? ~0ull : getenv("PMCS_T60_AT_STEP") ? strtoull(getenv("PMCS_T60_AT_STEP"), nullptr, 10) : 0;
+uint64_t g_frames = 0;   // logic passes so far (PMCS_T60_AT_STEP)
 int g_build_n = 1;       // N of the 30 Hz frame whose steps run now: it ends with the next logic pass
 int g_spacing = 1;       // passes per step of that frame
 bool g_sub = false;      // the current pass is a step before the tick30 step
@@ -254,13 +254,13 @@ uint64_t g_passes = 0;
 enum Why { kRunning, kNotSelected, kNoPasses, kFallback } g_why = kNotSelected;
 uint32_t g_latched = 0;  // presses seen by in-between polls, for the next live read
 uint32_t g_raw_prev = 0;
-FILE* g_trace = getenv("WWHD_T60_TRACE") ? fopen(getenv("WWHD_T60_TRACE"), "w") : nullptr;
-FILE* g_steplog = getenv("WWHD_T60_STEPLOG") ? fopen(getenv("WWHD_T60_STEPLOG"), "w") : nullptr;
+FILE* g_trace = getenv("PMCS_T60_TRACE") ? fopen(getenv("PMCS_T60_TRACE"), "w") : nullptr;
+FILE* g_steplog = getenv("PMCS_T60_STEPLOG") ? fopen(getenv("PMCS_T60_STEPLOG"), "w") : nullptr;
 
-// WWHD_T60_TEST_CONVERT: "all" -> -1; else a comma list of profile names (decimal or 0x hex, at most 8) into
+// PMCS_T60_TEST_CONVERT: "all" -> -1; else a comma list of profile names (decimal or 0x hex, at most 8) into
 // g_test_convert_list; returns the first (0: none)
 int test_convert() {
-    const char* e = getenv("WWHD_T60_TEST_CONVERT");
+    const char* e = getenv("PMCS_T60_TEST_CONVERT");
     if (!e || !*e) return 0;
     if (!strcmp(e, "all")) return -1;
     return parse_convert_list(e, g_test_convert_list, 8);
@@ -297,7 +297,7 @@ int requested_n() {
     return r ? r : g_selected;
 }
 bool n_from_env() {
-    static const bool set = getenv("WWHD_T60_STEPS") != nullptr;
+    static const bool set = getenv("PMCS_T60_STEPS") != nullptr;
     return set;
 }
 void load_saved_n(int n) {
@@ -307,8 +307,8 @@ void load_saved_n(int n) {
 }
 
 void pass_begin(bool interp_on, bool hold, int phase, int passes, uint64_t logic_steps) {
-    static const int convert = (LOG("[t60] decomp build timebase: WWHD_T60_STEPS=%d SCENE_FIRST=%d EVENTS60=%d", g_selected, wwhd_t60_scene_first, wwhd_t60_events60), test_convert());
-    static const bool conv_logged = (getenv("WWHD_T60_TEST_CONVERT_FROM") ? 0 : (log_convert_list(convert), 0), true);  // (compare60's strict gates)
+    static const int convert = (LOG("[t60] decomp build timebase: PMCS_T60_STEPS=%d SCENE_FIRST=%d EVENTS60=%d", g_selected, wwhd_t60_scene_first, wwhd_t60_events60), test_convert());
+    static const bool conv_logged = (getenv("PMCS_T60_TEST_CONVERT_FROM") ? 0 : (log_convert_list(convert), 0), true);  // (compare60's strict gates)
     (void)conv_logged;
     {  // integer-smoothing table use: each new peak (grown by more than an eighth), each overflow count doubling
         static uint32_t peak_logged = 0, over_logged = 0;
@@ -324,7 +324,7 @@ void pass_begin(bool interp_on, bool hold, int phase, int passes, uint64_t logic
     }
     g_passes++;
     wwhd_t60_dt = 1.0f;
-    // (g_convert_on is false only with WWHD_T60_TEST_CONVERT_FROM before its time: kT60TestWindowClosed, so that the
+    // (g_convert_on is false only with PMCS_T60_TEST_CONVERT_FROM before its time: kT60TestWindowClosed, so that the
     // decomp's t60_converted holds the default conversion list too and both runs of a pair run alike at 30 Hz until then)
     wwhd_t60_test_convert = g_convert_on ? convert : kT60TestWindowClosed;
     static bool unconvert_logged = false;
@@ -359,7 +359,7 @@ void pass_begin(bool interp_on, bool hold, int phase, int passes, uint64_t logic
                 // runs converted from its first step on)
                 g_convert_on = true;
                 wwhd_t60_test_convert = convert;
-                LOG("[t60] WWHD_T60_TEST_CONVERT_FROM: test conversion on from scenario time %.3f s", g_scenario_time);
+                LOG("[t60] PMCS_T60_TEST_CONVERT_FROM: test conversion on from scenario time %.3f s", g_scenario_time);
                 log_convert_list(convert);
             }
             const int want = fit_n(selected_n(), passes);
@@ -438,7 +438,7 @@ double next_pass_step_offset(bool interp_on, bool hold_next, int next_phase, int
     }
     return (double)(next_phase / spacing - 1) / n;
 }
-// WWHD_T60_AT_STEP=k: before the k-th 30 Hz step the run is a 30 Hz run, frame interpolation included (switched on at
+// PMCS_T60_AT_STEP=k: before the k-th 30 Hz step the run is a 30 Hz run, frame interpolation included (switched on at
 // 30 N fps from step k; before, a whole N 4 boot ran its title / file-select presses at 120 fps passes and did not start
 // the game in time: a test pair)
 bool paced_per_frame() { return selected_n() > 1; }
@@ -464,7 +464,7 @@ uint32_t game_buttons(uint32_t hold) {
     g_latched = 0;
     return out;
 }
-void at_origin(uint64_t origin_step) {  // (test aid: WWHD_T60_AT_ORIGIN; no-op without it)
+void at_origin(uint64_t origin_step) {  // (test aid: PMCS_T60_AT_ORIGIN; no-op without it)
     if (g_at_origin) g_at_step = origin_step + strtoull(g_at_origin, nullptr, 10);
 }
 }  // namespace t60

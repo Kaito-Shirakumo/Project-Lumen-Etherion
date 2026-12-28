@@ -32,7 +32,7 @@ void entry(Cpu*c,uint32_t address){
                 const uint32_t target=ld32(vt+0x2C);
                 if(target<mem::kMem2Start&&!(target&3)&&dispatch::lookup(target)){
                     std::lock_guard guard(lock);packets[packet]={captured_model,target};
-                    if(!installed.contains(target)&&pending.insert(target).second)LOG("[mod_actor_shadow] discovered callback=%08X; supply startup WWHD_MOD_ACTOR_SHADOW_DRAW_FUNCTIONS for geometry proof",target);
+                    if(!installed.contains(target)&&pending.insert(target).second)LOG("[mod_actor_shadow] discovered callback=%08X; supply startup PMCS_MOD_ACTOR_SHADOW_DRAW_FUNCTIONS for geometry proof",target);
                 }
             }
         }
@@ -63,11 +63,11 @@ void packet_draw(Cpu*c){
 }
 void configure(void(*original)(Cpu*,uint32_t),uint32_t(*)(Cpu*,uint32_t,std::initializer_list<uint32_t>)){forward=original;}
 bool install(const Owner&owner,const Replace&replace){
-    const char* env=std::getenv("WWHD_MOD_ACTOR_SHADOW_PROOF");
+    const char* env=std::getenv("PMCS_MOD_ACTOR_SHADOW_PROOF");
     if(!env||std::strcmp(env,"1")||!forward)return false;
     if(active)return true;
     std::vector<uint32_t> callbacks;
-    if(const char* list=std::getenv("WWHD_MOD_ACTOR_SHADOW_DRAW_FUNCTIONS")){
+    if(const char* list=std::getenv("PMCS_MOD_ACTOR_SHADOW_DRAW_FUNCTIONS")){
         const char* at=list;
         while(*at){
             char* end=nullptr;errno=0;const unsigned long parsed=std::strtoul(at,&end,16);

@@ -1,11 +1,11 @@
 // Defaults of the Vulkan renderer on phones and the Steam Deck, where the render thread limits the frame rate (every
-// build with cmake WWHD_VK_SMOOTH, cmake/VkSmooth.cmake: the normal build and the decomp build): graphics recorded on
+// build with cmake PMCS_VK_SMOOTH, cmake/VkSmooth.cmake: the normal build and the decomp build): graphics recorded on
 // a second thread with multi-threaded recording (record_worker.h, record_mt.h), 8 submission slots, the late TV
 // present acknowledgment (present_ack.h), submission pool resets on a reset thread (pool_reset.h) and, with the
 // setting "Smooth frame pacing" (on by default), display pacing (display_timing.h); on the Steam Deck also even frame
-// pacing, as on Android (interp.cpp). Each environment variable still wins (WWHD_VK_RECORD_WORKER, WWHD_VK_RECORD_MT,
-// WWHD_VK_SUBMISSION_POOL, WWHD_VK_LATE_PRESENT_ACK, WWHD_VK_ASYNC_POOL_RESET, WWHD_VK_DISPLAY_PACING,
-// WWHD_INTERP_EVEN_PACING); every other device keeps the old defaults (desktop: nothing here is on).
+// pacing, as on Android (interp.cpp). Each environment variable still wins (PMCS_VK_RECORD_WORKER, PMCS_VK_RECORD_MT,
+// PMCS_VK_SUBMISSION_POOL, PMCS_VK_LATE_PRESENT_ACK, PMCS_VK_ASYNC_POOL_RESET, PMCS_VK_DISPLAY_PACING,
+// PMCS_INTERP_EVEN_PACING); every other device keeps the old defaults (desktop: nothing here is on).
 // The Steam Deck has both halves (again since 2026-11-19: its start crash with the worker, issue #178, came from
 // gamescope's WSI layer, and display timings are read safely since 33b1f17a1).
 // The two halves have their own constants in smooth_defaults.cpp (kWorkerHalf: second-thread recording; the pacing
@@ -24,21 +24,21 @@ bool device();           // Android or the Steam Deck
 // parameters keep it testable on any host (smooth_defaults_test.cpp)
 bool worker_half_for(bool android, bool deck);
 bool record_worker();    // Graphics > Advanced "Record graphics on a second thread" when the player never chose
-unsigned record_mt();    // WWHD_VK_RECORD_MT when it is not set (0: off)
-unsigned submission_slots();  // WWHD_VK_SUBMISSION_POOL when neither variable is set (0: the old default)
+unsigned record_mt();    // PMCS_VK_RECORD_MT when it is not set (0: off)
+unsigned submission_slots();  // PMCS_VK_SUBMISSION_POOL when neither variable is set (0: the old default)
 bool late_present_ack();
 bool smooth_pacing_setting();  // Graphics > Advanced "Smooth frame pacing" (hostui key vkSmoothPacing, default on)
-int display_pacing();    // WWHD_VK_DISPLAY_PACING when it is not set: 11 (pacing + one more image + bounded latency) or 0
+int display_pacing();    // PMCS_VK_DISPLAY_PACING when it is not set: 11 (pacing + one more image + bounded latency) or 0
 bool even_pacing();      // even frame pacing's default on this device (Android already on)
-// WWHD_VSYNC_HOT_WAIT_US when it is not set (hot_wait.h): 8000 with the worker half (Android, the Steam Deck) and frame interpolation on
+// PMCS_VSYNC_HOT_WAIT_US when it is not set (hot_wait.h): 8000 with the worker half (Android, the Steam Deck) and frame interpolation on
 // (40-240 fps), else 0; at 30 fps (THIRTY_FPS: interp::mode() 0) also 0: spinning gave no pacing gain there (Xiaomi 14,
 // 2026-11-14, lava: 1 % low 20.7 instead of 21.3 fps, p99 48.3 instead of 47.0 ms) and the phone warmed faster
 // (+0.04 C/min lava, about +0.1 C/min cliff)
 int vsync_hot_wait_us(bool thirty_fps);
-// the limit GX2WaitForVsync applies (gx2_core.cpp, per wait): ENV, the value of WWHD_VSYNC_HOT_WAIT_US (null or empty:
+// the limit GX2WaitForVsync applies (gx2_core.cpp, per wait): ENV, the value of PMCS_VSYNC_HOT_WAIT_US (null or empty:
 // not set; negative: 0), when set, in every mode; else vsync_hot_wait_us(thirty_fps)
 int64_t vsync_hot_wait_applied_us(const char* env, bool thirty_fps);
-// WWHD_VK_ASYNC_POOL_RESET when it is not set: the decomp build's fast mode keeps its reset thread on every device (as
+// PMCS_VK_ASYNC_POOL_RESET when it is not set: the decomp build's fast mode keeps its reset thread on every device (as
 // measured there); the other builds use it on phones and the Steam Deck only (inline: a constant in the fast mode)
 inline int async_pool_reset() {
 #ifdef WWHD_DECOMP_FAST

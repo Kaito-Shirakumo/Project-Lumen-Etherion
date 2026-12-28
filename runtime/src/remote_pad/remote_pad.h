@@ -7,7 +7,7 @@
 //   - it shows the GamePad screen: the renderer encodes the picture it draws for the GamePad window
 //     (gfx/remote_video.mm, Metal) and sends it here.
 //
-// Off by default: Settings > Controls > iPhone GamePad (saved as "remotePad"), or WWHD_REMOTE_PAD=1
+// Off by default: Settings > Controls > iPhone GamePad (saved as "remotePad"), or PMCS_REMOTE_PAD=1
 // (or =<port>), which keeps it on whatever the setting says. While on, the game listens on UDP port 26770
 // (remote_pad::kDefaultPort) and advertises itself over Bonjour so the phone finds it. A phone must be
 // paired first: Settings opens with a code to type on the phone (pairing.h).
@@ -23,12 +23,12 @@
 
 namespace remote_pad {
 
-void start_from_env();  // once at startup (input::init); does nothing unless WWHD_REMOTE_PAD is set
+void start_from_env();  // once at startup (input::init); does nothing unless PMCS_REMOTE_PAD is set
 void stop();
 
 // ---- Settings > Controls > iPhone GamePad ----
-void set_enabled(bool on);   // the setting: listen or stop (WWHD_REMOTE_PAD keeps it listening)
-bool enabled();              // the setting, or WWHD_REMOTE_PAD
+void set_enabled(bool on);   // the setting: listen or stop (PMCS_REMOTE_PAD keeps it listening)
+bool enabled();              // the setting, or PMCS_REMOTE_PAD
 bool env_forced();
 void set_host_supported();   // the host reads the phone (gfx/input.mm): Settings offers the option
 bool host_supported();

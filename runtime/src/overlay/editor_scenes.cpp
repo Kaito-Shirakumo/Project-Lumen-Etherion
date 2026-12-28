@@ -1727,13 +1727,13 @@ bool demo_picture(double& frame, std::string& lane, int& key) {
 }
 void scene_editor(const Value& m) {
     static bool test_aids = [] {
-        if (std::getenv("WWHD_TEST_EDITOR_SCENE_SETTINGS")) C.open_settings = true;
-        if (const char* e = std::getenv("WWHD_TEST_EDITOR_DEMO_KEY")) {  // lane:frame, the selected demo key (pictures)
+        if (std::getenv("PMCS_TEST_EDITOR_SCENE_SETTINGS")) C.open_settings = true;
+        if (const char* e = std::getenv("PMCS_TEST_EDITOR_DEMO_KEY")) {  // lane:frame, the selected demo key (pictures)
             const std::string v = e;
             const size_t a = v.rfind(':');
             if (a != std::string::npos) C.d_lane = v.substr(0, a), C.d_key = std::atoi(v.c_str() + a + 1);
         }
-        if (const char* e = std::getenv("WWHD_TEST_EDITOR_SCENE")) {  // scene[:step[:scrub frames[:point]]] (pictures)
+        if (const char* e = std::getenv("PMCS_TEST_EDITOR_SCENE")) {  // scene[:step[:scrub frames[:point]]] (pictures)
             const std::string v = e;
             size_t a = v.find(':');
             C.want_scene = v.substr(0, a);
@@ -1750,12 +1750,12 @@ void scene_editor(const Value& m) {
         return true;
     }();
     (void)test_aids;
-    // test aid (pictures): WWHD_TEST_EDITOR_DEMO_PICKERS=frame:what[=search][@actor][+carried][#joint],... from that TV frame on
+    // test aid (pictures): PMCS_TEST_EDITOR_DEMO_PICKERS=frame:what[=search][@actor][+carried][#joint],... from that TV frame on
     // shows a picker of the demo inspector: an event kind ("sounds", "attach", ...), "actor0".."actor3"
     // (What it is) or "added" (the hint after Add actor, for @actor)
     static std::vector<std::pair<uint64_t, std::string>> pickers = [] {
         std::vector<std::pair<uint64_t, std::string>> v;
-        if (const char* e = std::getenv("WWHD_TEST_EDITOR_DEMO_PICKERS")) {
+        if (const char* e = std::getenv("PMCS_TEST_EDITOR_DEMO_PICKERS")) {
             const std::string all = e;
             for (size_t a = 0; a < all.size();) {
                 size_t b = all.find(',', a);

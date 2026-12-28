@@ -92,7 +92,7 @@ int64_t start_bias(const char* env, bool fixed_seed, int64_t host_ostime, uint64
     char* end = nullptr;
     const long long unix_seconds = std::strtoll(env, &end, 10);
     if (end == env || *end || unix_seconds < kUnixTo2000) {
-        if (why) *why = "WWHD_OS_TIME: not a number of seconds since 1970 (from 2000 on) or \"host\"; using the host clock";
+        if (why) *why = "PMCS_OS_TIME: not a number of seconds since 1970 (from 2000 on) or \"host\"; using the host clock";
         return host;
     }
     return (int64_t(unix_seconds) - kUnixTo2000) * kTicksPerSec;

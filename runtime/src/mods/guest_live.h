@@ -131,7 +131,7 @@ private:
 // the TV picture's rules (a Touch of their own). The GamePad has one finger, read with the controller (PadState touch,
 // tx/ty 0..1 from the top left), wherever it shows: a GamePad window, a phone, One screen mode.
 constexpr float kGamepadWidth = 854, kGamepadHeight = 480;
-constexpr uint32_t kGamepadFlag = 0x100;  // WWHD_TOUCH_GAMEPAD: in a claim's slot, and in the kind of its events
+constexpr uint32_t kGamepadFlag = 0x100;  // PMCS_TOUCH_GAMEPAD: in a claim's slot, and in the kind of its events
 struct PadFinger {
     bool down = false, claimed = false;
     float x = 0, y = 0;

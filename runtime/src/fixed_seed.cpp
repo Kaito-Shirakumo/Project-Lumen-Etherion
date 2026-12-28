@@ -1,4 +1,4 @@
-// WWHD_TEST_FIXED_SEED: the switch and the scripted-frame anchor (fixed_seed.h). The guest writes
+// PMCS_TEST_FIXED_SEED: the switch and the scripted-frame anchor (fixed_seed.h). The guest writes
 // are in savestate.cpp (ss::service, at frame boundaries).
 #include "fixed_seed.h"
 
@@ -13,12 +13,12 @@ std::atomic<uint64_t (*)()> g_steps{nullptr};
 }
 
 bool enabled() {
-    static const bool on = enabled_value(getenv("WWHD_TEST_FIXED_SEED"));
+    static const bool on = enabled_value(getenv("PMCS_TEST_FIXED_SEED"));
     return on;
 }
 
 bool step_clock() {
-    static const bool on = enabled() && enabled_value(getenv("WWHD_TEST_STEP_CLOCK"));
+    static const bool on = enabled() && enabled_value(getenv("PMCS_TEST_STEP_CLOCK"));
     return on;
 }
 

@@ -47,6 +47,7 @@
 #include "console_setup_win.h"
 #else
 #include <sys/stat.h>
+#include <filesystem>
 #include <unistd.h>
 #endif
 #ifdef __APPLE__
@@ -340,7 +341,7 @@ static int run_code(const std::vector<std::string>& args) {
     SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
     SDL_Process* p = SDL_CreateProcessWithProperties(props);
     SDL_DestroyProperties(props);
-    if (!p) return false;
+    if (!p) return -1;
     int code = -1;
     SDL_WaitProcess(p, true, &code);
     SDL_DestroyProcess(p);
@@ -1238,6 +1239,9 @@ static void screen_welcome() {
     page_header("Welcome", "Paper Mario Color Splash Recompiled, native PC port " + A.version);
     ImGui::TextWrapped("Choose your extracted Paper Mario: Color Splash folder. The game files stay in place.");
     muted("Setup installs the local recompiled version in " + A.data_dir + " and keeps existing saves and settings.");
+#if defined(__linux__) && defined(PMCS_CNFP01)
+    muted("The first setup compiles the game locally. This may take several minutes.");
+#endif
     int b = footer({"Quit", "Continue"}, 1);
     if (b == 0) A.exit_code = 0;
     if (b == 1) go(Screen::Source);
@@ -1643,9 +1647,14 @@ static PackageSearch find_package() {
         r.start = original.substr(0, original.find_last_of('/') + 1);  // the folder containing the app
     }
 #endif
-    r.checked = r.start + "tools/installer/setup.py";
+#if defined(__linux__) && defined(PMCS_CNFP01)
+    const char* script = "tools/installer/pmcs_setup.py";
+#else
+    const char* script = "tools/installer/setup.py";
+#endif
+    r.checked = r.start + script;
     for (int up = 0; up < 5; up++) {
-        std::string candidate = base + "tools/installer/setup.py";
+        std::string candidate = base + script;
         SDL_PathInfo info;
         if (SDL_GetPathInfo(candidate.c_str(), &info)) return r.pkg = base, r;
         if (base == r.start) {  // why it is not next to the app (the place it belongs)
@@ -1717,7 +1726,7 @@ static bool pkg_is_portable(const std::string& pkg) {
     return !pkg.empty() && SDL_GetPathInfo((pkg + "portable.txt").c_str(), &info);
 }
 
-static std::string data_dir_of(const std::string& pkg, const std::vector<std::string>& passthru) {
+static std::string selected_data_dir(const std::string& pkg, const std::vector<std::string>& passthru) {
     for (size_t i = 0; i < passthru.size(); i++) {
         const std::string& s = passthru[i];
         if (s == "--") break;  // game options
@@ -1725,7 +1734,9 @@ static std::string data_dir_of(const std::string& pkg, const std::vector<std::st
         if (s.rfind("--data-dir=", 0) == 0 && s.size() > strlen("--data-dir=")) return s.substr(strlen("--data-dir="));
     }
     if (const char* e = SDL_getenv("RECOMPLAUNCHER_DATA"); e && *e) return e;  // set by the launcher; wins over portable.txt
+#if !defined(__linux__)
     if (pkg_is_portable(pkg)) return pkg + "data-pmcs";
+#endif
 #if defined(__APPLE__)
     const char* home = SDL_getenv("HOME");
     return std::string(home ? home : ".") + "/Library/Application Support/wwhd";
@@ -1736,11 +1747,18 @@ static std::string data_dir_of(const std::string& pkg, const std::vector<std::st
     const char* profile = SDL_getenv("USERPROFILE");  // what expanduser("~") reads here
     return std::string(profile ? profile : ".") + "\\AppData\\Local\\PMCS";
 #else
-    const char* xdg = SDL_getenv("XDG_DATA_HOME");
-    if (xdg && *xdg) return std::string(xdg) + "/wwhd";
     const char* home = SDL_getenv("HOME");
-    return std::string(home ? home : ".") + "/.local/share/wwhd";
+    return std::string(home ? home : ".") + "/Paper Mario Color Splash Recompiled";
 #endif
+}
+
+static std::string data_dir_of(const std::string& pkg, const std::vector<std::string>& passthru) {
+    auto dir = selected_data_dir(pkg, passthru);
+#if defined(__linux__) && defined(PMCS_CNFP01)
+    // The setup child starts in the read-only AppDir, the game in the data directory.
+    dir = std::filesystem::absolute(dir).string();
+#endif
+    return dir;
 }
 
 static bool check_writable(const std::string& data) {
@@ -1790,7 +1808,7 @@ static std::string fatal_log_file() {
     return std::string(t ? t : ".") + "\\Paper Mario Color Splash Recompiled setup.log";
 #else
     const char* t = SDL_getenv("TMPDIR");
-    return std::string(t && *t ? t : "/tmp") + "/wind-waker-hd-setup.log";
+    return std::string(t && *t ? t : "/tmp") + "/pmcs-setup.log";
 #endif
 }
 
@@ -1850,10 +1868,17 @@ static void start_child() {
     SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "PYTHONDONTWRITEBYTECODE", "1", true);
     SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "PYTHONUTF8", "1", true);
 #else
+#ifdef PMCS_CNFP01
+    args = {A.pkg + "python/bin/python3", "-B", A.pkg + "tools/installer/pmcs_setup.py",
+            "--data-dir=" + data_dir_of(A.pkg, A.passthru)};
+#else
     args = {"/bin/sh", A.pkg + "tools/setup-in-terminal.sh"};
 #endif
+#endif
     args.push_back("--gui-protocol");
+#if !defined(__linux__) || !defined(PMCS_CNFP01)
     for (auto& a : A.passthru) args.push_back(a);
+#endif
     go(Screen::Starting);
     if (!A.child.start(args, A.pkg)) {
         std::string err = SDL_GetError();
@@ -1961,6 +1986,9 @@ static bool game_ready(const std::string& pkg, const std::vector<std::string>& p
         !SDL_GetPathInfo((game + "/meta/meta.xml").c_str(), &info) ||
         !SDL_GetPathInfo((game + "/code/main.rpx").c_str(), &info))
         return false;
+#if defined(__linux__) && defined(PMCS_CNFP01)
+    if (!SDL_GetPathInfo((data + "/bin/libpmcs-guest.so").c_str(), &info)) return false;
+#endif
     g_exe = exe, g_game_dir = game, g_data_dir = data;
     return true;
 }
@@ -1976,7 +2004,7 @@ static void begin_setup() {
 }
 
 int main(int argc, char** argv) {
-#ifdef _WIN32
+#if defined(_WIN32) || (defined(__linux__) && defined(PMCS_CNFP01))
     // recomplauncher.json: the setup without a window (tools/installer/pmcs_setup.py prepare)
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--")) break;
@@ -1984,7 +2012,18 @@ int main(int argc, char** argv) {
         std::string pkg = find_package().pkg;
         std::vector<std::string> args(argv + 1, argv + argc);
         args.push_back("--data-dir=" + data_dir_of(pkg, args));
+#ifdef _WIN32
         return console_setup(pkg, args, "pmcs_setup.py");
+#else
+        if (pkg.empty()) return 1;
+        args.insert(args.begin(), {pkg + "python/bin/python3", "-B", pkg + "tools/installer/pmcs_setup.py"});
+        std::vector<char*> cmd;
+        for (auto& arg : args) cmd.push_back(arg.data());
+        cmd.push_back(nullptr);
+        execv(cmd.front(), cmd.data());
+        perror("PMCS setup");
+        return 1;
+#endif
     }
 #endif
 #if defined(_WIN32) && defined(PMCS_CNFP01)
@@ -2033,6 +2072,20 @@ int main(int argc, char** argv) {
     // prepared already: start the game right away, no window of our own (Shift / --setup: the setup)
     if (!want_setup && automate.empty() && !A.self_test && !shift_held()) {
         std::string pkg = find_package().pkg;
+#if defined(__linux__) && defined(PMCS_CNFP01)
+        if (!game_arg.empty() && !pkg.empty()) {
+            game_arg = std::filesystem::absolute(game_arg).string();
+            // An explicit new dump must pass the same validation as the folder picker.
+            if (!game_ready(pkg, A.passthru, "") || g_game_dir != game_arg) {
+                if (!run_quick({pkg + "python/bin/python3", "-B", pkg + "tools/installer/pmcs_setup.py",
+                                "--prepare", "--game=" + game_arg, "--data-dir=" + data_dir_of(pkg, A.passthru)})) {
+                    SDL_Log("Could not prepare %s. Run --prepare --game=PATH for details.", game_arg.c_str());
+                    return 1;
+                }
+                game_arg.clear();  // use the normalized root returned by validation
+            }
+        }
+#endif
         if (!pkg.empty() && game_ready(pkg, A.passthru, game_arg) && launch_game()) return g_launch_code;
     }
 

@@ -1,4 +1,4 @@
-// The keyed test RNG's frame key (WWHD_TEST_RNG_KEYED_MODE=frame; t60/t60_test_rng.cpp), header-only for t60_test.
+// The keyed test RNG's frame key (PMCS_TEST_RNG_KEYED_MODE=frame; t60/t60_test_rng.cpp), header-only for t60_test.
 // The key counts 30 Hz frames from the last draw-counter restart (savestate.cpp apply_fixed_seed: every loading frame of
 // a load / stage change / test warp, the first frame after it, the origin reseed), not from the scenario origin: the
 // two runs of a pair can spend a different number of record steps in a load (e.g. a warp's load 22 frames in A, 21 in

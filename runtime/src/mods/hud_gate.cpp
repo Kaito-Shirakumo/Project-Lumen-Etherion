@@ -10,9 +10,9 @@
 //   menu     dMenu_flag (savestate.cpp), the in-game UI's state machine in one of its menu states
 //            (the GamePad auto picture-in-picture's table, gfx/auto_pip.h), the menu routed to the
 //            GamePad (routing 2) or one of the item menu's bag windows open (gamepad_ui_state.cpp)
-// Test aid: WWHD_TEST_HUD_TRACE=1 logs each change of the three signals.
-// Test aid: WWHD_TEST_MENU_FOCUS_TRACE=1 logs each change of the menu event manager's focus (issue #336).
-// Test aid: WWHD_TEST_MENU_FOCUS_FORCE=<logic step>:<element hex> puts the menu's focus on that element (#336 stop-gap check).
+// Test aid: PMCS_TEST_HUD_TRACE=1 logs each change of the three signals.
+// Test aid: PMCS_TEST_MENU_FOCUS_TRACE=1 logs each change of the menu event manager's focus (issue #336).
+// Test aid: PMCS_TEST_MENU_FOCUS_FORCE=<logic step>:<element hex> puts the menu's focus on that element (#336 stop-gap check).
 #include "mods.h"
 #include "climb.h"
 #include "hud_visibility.h"
@@ -141,7 +141,7 @@ static void menu_cursor_watch(Cpu* c) {
     static menu_cursor::Watch watch;
     static menu_cursor::Restore restore;
     static uint32_t last_good = 0;  // the element the focus was last on in this opening, linked
-    static const bool trace = getenv("WWHD_TEST_MENU_FOCUS_TRACE") != nullptr;  // test aid: every focus change
+    static const bool trace = getenv("PMCS_TEST_MENU_FOCUS_TRACE") != nullptr;  // test aid: every focus change
     static std::string traced;
     const uint32_t scene = ld32(kIngameUi);
     bool menu = false;
@@ -151,12 +151,12 @@ static void menu_cursor_watch(Cpu* c) {
         menu = descriptor == GD(0x1049ECB0);  // l_ingameMenuState
     }
     const uint32_t options = ld32(GD(0x101F8378)), events = ld32(GD(0x101F4FF0)), mgr = ld32(GD(0x101F5A44));
-    // test aid: WWHD_TEST_MENU_FOCUS_FORCE=<logic step>:<element hex> puts the focus on that element (an unlinked
+    // test aid: PMCS_TEST_MENU_FOCUS_FORCE=<logic step>:<element hex> puts the focus on that element (an unlinked
     // chart-grid cell gives the #336 state) through the game's setter, once, at that step with the item menu up
     static uint64_t force_step = 0;
     static uint32_t force_element = 0;
     static const bool force = [] {
-        const char* e = getenv("WWHD_TEST_MENU_FOCUS_FORCE");
+        const char* e = getenv("PMCS_TEST_MENU_FOCUS_FORCE");
         return e && sscanf(e, "%llu:%x", (unsigned long long*)&force_step, &force_element) == 2;
     }();
     if (force && menu && c && force_step && interp::logic_steps() >= force_step && object(events, 0xE4)) {
@@ -269,7 +269,7 @@ void hud_service(Cpu* c) {
     // nothing to fade unless one of the HUD mods is on: no guest reads otherwise
     if (!move_speed() && !climb_enabled()) { g_alpha.store(1.f, std::memory_order_relaxed); return; }
     const GameUi ui = read_game_ui();
-    static const bool trace = getenv("WWHD_TEST_HUD_TRACE") != nullptr;
+    static const bool trace = getenv("PMCS_TEST_HUD_TRACE") != nullptr;
     if (trace) {
         static int previous = -1;
         const int bits = int(ui.event) | int(ui.message) << 1 | int(ui.menu) << 2;
@@ -289,7 +289,7 @@ float game_ui_hud_alpha() { return g_alpha.load(std::memory_order_relaxed); }
 // frames between two steps show them between the step before and this one (hud_drawn, called by
 // interp.cpp after each pass is drawn, with its fraction). The guest HUD lists blend their elements
 // the same way (guest_hud.h blend_lists). A value that changed since that pass (or jumped by more than
-// half) is shown as it is. debug: WWHD_INTERP_MOD_HUD=0
+// half) is shown as it is. debug: PMCS_INTERP_MOD_HUD=0
 namespace {
 struct HudBlend {
     uint64_t step = ~0ull;
@@ -313,7 +313,7 @@ HudBlend g_climb_stamina, g_climb_alpha, g_move_stamina, g_move_alpha;
 }  // namespace
 
 void hud_drawn(float t, uint64_t step, bool interpolating) {
-    static const bool off = getenv("WWHD_INTERP_MOD_HUD") && !atoi(getenv("WWHD_INTERP_MOD_HUD"));
+    static const bool off = getenv("PMCS_INTERP_MOD_HUD") && !atoi(getenv("PMCS_INTERP_MOD_HUD"));
     const bool blend = interpolating && !off && t < 1.f;
     guestmods::hud::store().set_fraction(blend ? t : 1.f);
     const ClimbHud c = climb_hud();

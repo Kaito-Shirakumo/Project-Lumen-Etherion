@@ -47,13 +47,13 @@ enum Op : uint32_t {
     // cloud research prototype (cloud_proto.cpp): brackets drawVrkumo's draws; payload: snapshot seq
     OP_CLOUDS_BEGIN,
     OP_CLOUDS_END,
-    // debug (WWHD_VK_PIPELINE_WHO): the drawing code's context id for the next draws (host-only, never recorded)
+    // debug (PMCS_VK_PIPELINE_WHO): the drawing code's context id for the next draws (host-only, never recorded)
     OP_DEBUG_CONTEXT,
     // host-only, never recorded: the uniform blocks of the next display-list call as submitted
     // (submitted_uniforms.h; payload: Snapshot* as two words, 0: none from here on)
     OP_SUBMITTED_UNIFORMS,
     OP_GAMEPAD_BACKDROP, // exact background Picture::DrawSelf scope: begin (1) / end (0)
-    // 60 fps (generated, framegen.h; emitted only while WWHD_FRAMEGEN=1):
+    // 60 fps (generated, framegen.h; emitted only while PMCS_FRAMEGEN=1):
     // host-only, never recorded: the 3D camera of the frame being drawn (framegen::kCameraWords words)
     OP_FRAMEGEN_CAMERA,
     // a layout root pane is about to be drawn into the target bound now (aspect.cpp hook_02877100, as
@@ -61,7 +61,7 @@ enum Op : uint32_t {
     // Emitted while 60 fps (generated) runs or FXAA smooths the scene before the HUD (hud_layout.h)
     OP_HUD_LAYOUT,
     OP_COUNT,
-    // native draw packets (native_draw.h): emitted and executed only by WWHD_NATIVE_DRAW=ON builds (decomp build, fast
+    // native draw packets (native_draw.h): emitted and executed only by PMCS_NATIVE_DRAW=ON builds (decomp build, fast
     // mode); declared in every build, after OP_COUNT, so that no other value or OP_COUNT changes. Recorded like any command:
     OP_PACKET_DEFINE = 0x40,  // native_draw::Packet (kPacketWords): a site's packet for this pass
     OP_PACKET_DRAW = 0x41,    // packet id, kind, the instance's blocks and vertex input (native_draw.h): one instance
@@ -80,7 +80,7 @@ enum Op : uint32_t {
     OP_CHEAPIB_VTX = 0x51,
 };
 
-// debug draw provenance (WWHD_VK_PIPELINE_WHO): a provider (set by dsweep.cpp) describes the guest code issuing a
+// debug draw provenance (PMCS_VK_PIPELINE_WHO): a provider (set by dsweep.cpp) describes the guest code issuing a
 // draw or display-list call; the render thread knows the description of the draw it executes
 extern std::string (*g_draw_context_provider)();
 std::string current_draw_context();

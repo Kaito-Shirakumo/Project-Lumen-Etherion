@@ -1,13 +1,13 @@
 // Story layouts (local only, WIP): several animations in one animation set, e.g. a button's state
 // animations (Normal / Select / Press) next to the layout's fade. Used by story_lyt_proto.cpp when
-// WWHD_STORY_LYT_ANIMS is set; without it the prototype keeps its one-animation set.
+// PMCS_STORY_LYT_ANIMS is set; without it the prototype keeps its one-animation set.
 //
-//   WWHD_STORY_LYT_ANIMS="InAll@G_All_00:0,Normal@G_Btn_00:1,Select@G_Btn_00:1,Press@G_Btn_00:1"
+//   PMCS_STORY_LYT_ANIMS="InAll@G_All_00:0,Normal@G_Btn_00:1,Select@G_Btn_00:1,Press@G_Btn_00:1"
 //       animation entries in order: <animation>@<group>:<slot>. Entry i plays anim/<layout>_<animation>.bflan
 //       on the group's panes; animations of one slot replace each other (the button's states share one).
-//   WWHD_STORY_LYT_STATES="Select:40,Press:20,Normal:40" (testing): plays these entries one after the
+//   PMCS_STORY_LYT_STATES="Select:40,Press:20,Normal:40" (testing): plays these entries one after the
 //       other, each for the given number of item-screen draws, and starts over.
-//   WWHD_STORY_LYT_PLAY="Grow" (testing): entries played once when the layout is first drawn (looping ones
+//   PMCS_STORY_LYT_PLAY="Grow" (testing): entries played once when the layout is first drawn (looping ones
 //       keep playing).
 // The calls are the animation set's own (hd_ui_02004A3C): bindGroup(set, entry, animation, group) and
 // play(set, entry, slot, rate), as the game's buttons use them (hdBasicButton_c plays its Select /
@@ -51,23 +51,23 @@ std::vector<std::string> split(const std::string& s, char sep) {
 void parse() {
     if (g_parsed) return;
     g_parsed = true;
-    if (const char* v = getenv("WWHD_STORY_LYT_ANIMS")) {
+    if (const char* v = getenv("PMCS_STORY_LYT_ANIMS")) {
         for (const auto& item : split(v, ',')) {
             Entry e;
             size_t at = item.find('@'), colon = item.rfind(':');
-            if (at == std::string::npos) { LOG("[story-lyt] WWHD_STORY_LYT_ANIMS: '%s' needs <animation>@<group>", item.c_str()); continue; }
+            if (at == std::string::npos) { LOG("[story-lyt] PMCS_STORY_LYT_ANIMS: '%s' needs <animation>@<group>", item.c_str()); continue; }
             e.anim = item.substr(0, at);
             e.group = item.substr(at + 1, (colon == std::string::npos || colon < at ? item.size() : colon) - at - 1);
             if (colon != std::string::npos && colon > at) e.slot = uint32_t(atoi(item.c_str() + colon + 1));
             g_entries.push_back(e);
         }
     }
-    if (const char* v = getenv("WWHD_STORY_LYT_PLAY")) {
+    if (const char* v = getenv("PMCS_STORY_LYT_PLAY")) {
         for (const auto& name : split(v, ','))
             for (uint32_t i = 0; i < g_entries.size(); i++)
                 if (g_entries[i].anim == name) g_once.push_back(i);
     }
-    if (const char* v = getenv("WWHD_STORY_LYT_STATES")) {
+    if (const char* v = getenv("PMCS_STORY_LYT_STATES")) {
         for (const auto& item : split(v, ',')) {
             size_t colon = item.find(':');
             const std::string name = item.substr(0, colon);

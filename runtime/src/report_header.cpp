@@ -20,18 +20,18 @@
 #include <sys/sysctl.h>
 #elif defined(__ANDROID__)
 #include <sys/system_properties.h>
-#else
+#elif !defined(__SWITCH__)
 #include <sys/utsname.h>
 #endif
 
 namespace reporthdr {
 
 const char* const kVulkanCpuPaths[kVulkanCpuPathCount] = {
-    "WWHD_VK_REUSE_UNIFORM_SNAPSHOTS", "WWHD_VK_REUSE_FEEDBACK_IMAGES", "WWHD_VK_SKIP_REDUNDANT_BINDS",
-    "WWHD_VK_DESCRIPTOR_RANKS",        "WWHD_VK_PIPELINE_LOOKASIDE",    "WWHD_VK_SHADER_ADDRESS_MEMO",
-    "WWHD_VK_FETCH_MEMO",              "WWHD_VK_SPECIALIZE_INDICES",    "WWHD_VK_SHADER_STATE_MEMO",
-    "WWHD_VK_SKIP_VERTEX_BINDS",       "WWHD_VK_SAMPLER_MEMO",          "WWHD_VK_SPARSE_HASH_MEMO",
-    "WWHD_VK_SHADER_KEY_DIRTY",        "WWHD_VK_REUSE_VERTEX_SNAPSHOTS", "WWHD_VK_VERTEX_HISTORY_REUSE"};
+    "PMCS_VK_REUSE_UNIFORM_SNAPSHOTS", "PMCS_VK_REUSE_FEEDBACK_IMAGES", "PMCS_VK_SKIP_REDUNDANT_BINDS",
+    "PMCS_VK_DESCRIPTOR_RANKS",        "PMCS_VK_PIPELINE_LOOKASIDE",    "PMCS_VK_SHADER_ADDRESS_MEMO",
+    "PMCS_VK_FETCH_MEMO",              "PMCS_VK_SPECIALIZE_INDICES",    "PMCS_VK_SHADER_STATE_MEMO",
+    "PMCS_VK_SKIP_VERTEX_BINDS",       "PMCS_VK_SAMPLER_MEMO",          "PMCS_VK_SPARSE_HASH_MEMO",
+    "PMCS_VK_SHADER_KEY_DIRTY",        "PMCS_VK_REUSE_VERTEX_SNAPSHOTS", "PMCS_VK_VERTEX_HISTORY_REUSE"};
 
 std::string vk_version(uint32_t v) {
     // VK_API_VERSION_MAJOR / MINOR / PATCH (the variant, top 3 bits, is 0 for Vulkan)
@@ -144,6 +144,8 @@ std::string os_description() {
     if (sdk[0]) s += std::string(" (API ") + sdk + ")";
     if (model[0]) s += std::string(", ") + (maker[0] ? std::string(maker) + " " : std::string()) + model;
     return s;
+#elif defined(__SWITCH__)
+    return "Nintendo Switch / Horizon";
 #else
     std::string name;
     for (const char* path : {"/etc/os-release", "/usr/lib/os-release"}) {
@@ -173,7 +175,7 @@ std::vector<std::string> vulkan_overrides(GetEnv env) {
         else if (strcmp(v, "1") != 0) out.push_back(std::string(name) + "=" + v);
     }
     // on unless set to a value that reads as 0 (gx2_core.cpp lazy_draw_done, backend.cpp async_present)
-    for (const char* name : {"WWHD_VK_LAZY_DRAW_DONE", "WWHD_VK_ASYNC_PRESENT"}) {
+    for (const char* name : {"PMCS_VK_LAZY_DRAW_DONE", "PMCS_VK_ASYNC_PRESENT"}) {
         const char* v = env(name);
         if (v && atoi(v) == 0) out.push_back(std::string(name) + "=" + v);
     }
@@ -195,7 +197,7 @@ std::string display_line(const Display& d) {
     char buf[96];
     snprintf(buf, sizeof buf, "display: %d Hz", d.hz);
     std::string s = buf;
-    if (d.overridden) s += " (set by WWHD_DISPLAY_HZ)";
+    if (d.overridden) s += " (set by PMCS_DISPLAY_HZ)";
     else if (d.requestedHz == 0) s += " (requested: system choice)";
     else if (d.requestedHz > 0) {
         snprintf(buf, sizeof buf, " (requested %d Hz%s)", d.requestedHz,

@@ -34,12 +34,12 @@ std::string current_stage() {
 void shop_ship_service() {
     const std::string stage = current_stage();
     if (!shop_ship::ship_stage(stage)) return;
-    // test aid: WWHD_TEST_SHIP=room[:id[:x:z]] stands for the ship entered from the sea (its sea room, its id in that
-    // room, its position), once per stay in a ship (a shop reached by WWHD_TEST_WARP_AT has none); room -1 is the
+    // test aid: PMCS_TEST_SHIP=room[:id[:x:z]] stands for the ship entered from the sea (its sea room, its id in that
+    // room, its position), once per stay in a ship (a shop reached by PMCS_TEST_WARP_AT has none); room -1 is the
     // invalid stored room the halt reports had
     static bool tested = false;
     static std::string tested_in;
-    if (const char* e = getenv("WWHD_TEST_SHIP"); e && !(tested && tested_in == stage)) {
+    if (const char* e = getenv("PMCS_TEST_SHIP"); e && !(tested && tested_in == stage)) {
         int room = 0, id = 0;
         float x = 0, z = 0;
         const int n = sscanf(e, "%d:%d:%f:%f", &room, &id, &x, &z);
@@ -52,8 +52,8 @@ void shop_ship_service() {
         }
         tested = true, tested_in = stage;
     }
-    // test only: WWHD_SHIP_REPAIR=0 keeps the stored room as it is (the halt on the way out, as before)
-    static const bool off = getenv("WWHD_SHIP_REPAIR") && !strcmp(getenv("WWHD_SHIP_REPAIR"), "0");
+    // test only: PMCS_SHIP_REPAIR=0 keeps the stored room as it is (the halt on the way out, as before)
+    static const bool off = getenv("PMCS_SHIP_REPAIR") && !strcmp(getenv("PMCS_SHIP_REPAIR"), "0");
     if (off) return;
     uint8_t room = 0;
     const double x = ldf32(kPlay + kShipX), z = ldf32(kPlay + kShipZ);

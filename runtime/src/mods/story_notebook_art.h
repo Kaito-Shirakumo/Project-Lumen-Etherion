@@ -1,6 +1,6 @@
 // Page art that is not the game's: the notebook's parchment frame and its quest-row banner, painted
 // for the port (user artwork, loaded at run time from files outside the repository while its licence
-// is being settled: WWHD_NOTEBOOK_FRAME, WWHD_NOTEBOOK_BANNER). Pure code: the layout of the two
+// is being settled: PMCS_NOTEBOOK_FRAME, PMCS_NOTEBOOK_BANNER). Pure code: the layout of the two
 // pictures (where their plates, slots and medallion are, as shares of the picture), the clean-up
 // of their soft edges and the stretching of a row. Unit-tested in runtime/tools/story_notebook_test.cpp.
 #pragma once

@@ -31,7 +31,7 @@ inline bool start_setup(const std::string& id,const mods::catalogue::Step& step)
         else mods::packages::run_setup_tool(id,step.id,error,output);
         std::lock_guard guard(setup_worker.mutex);setup_worker.error=std::move(error);
         setup_worker.output=std::move(output);setup_worker.running=false;
-        if(getenv("WWHD_NO_HOST_INPUT")&&getenv("WWHD_MOD_MANAGER_DIR")&&getenv("WWHD_TEST_MOD_SETUP"))fprintf(stderr,"[setup test] worker %s %s %s\n",
+        if(getenv("PMCS_NO_HOST_INPUT")&&getenv("PMCS_MOD_MANAGER_DIR")&&getenv("PMCS_TEST_MOD_SETUP"))fprintf(stderr,"[setup test] worker %s %s %s\n",
             id.c_str(),step.id.c_str(),setup_worker.error.empty()?"ready":"failed");
     });
     return true;

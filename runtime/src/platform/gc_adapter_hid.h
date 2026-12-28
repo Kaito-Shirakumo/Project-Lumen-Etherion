@@ -100,7 +100,7 @@ void port_values(const Port& p, float* values);
 bool shadows(std::string_view gc_vendor_name, std::string_view gc_category, bool extended_profile,
              std::string_view adapter_product);
 
-// WWHD_HID_DUMP: one raw-value line per change at most every min_interval_ms, max_lines in all, so
+// PMCS_HID_DUMP: one raw-value line per change at most every min_interval_ms, max_lines in all, so
 // the log stays readable when a reporter sends it.
 struct DumpLimiter {
     uint64_t min_interval_ms = 50;

@@ -17,19 +17,19 @@ namespace {
 
 struct Value { const char* name; const char* value; };
 constexpr Value kSet[] = {
-    {"WWHD_CHEAPIB", "1"},
-    {"WWHD_CHEAPIB_S2", "0xFFF"},
-    {"WWHD_CHEAPIB_B1", "0"},  // B1 off (#745: its replayed Vulkan commands carried only the snapshot's blocks, so the
-                               // shadow prepass stayed a step behind; user 2026-12-01). WWHD_CHEAPIB_B1=1 turns it on.
-    {"WWHD_CHEAPIB_B1_SKIP", "1"},
-    {"WWHD_DRAWOFF", "2"},
-    {"WWHD_DRAWOFF_GPU_CAP", "1"},  // (drawoff/gpu_cap.h: no more in-betweens than the GPU draws in a step)
+    {"PMCS_CHEAPIB", "1"},
+    {"PMCS_CHEAPIB_S2", "0xFFF"},
+    {"PMCS_CHEAPIB_B1", "0"},  // B1 off (#745: its replayed Vulkan commands carried only the snapshot's blocks, so the
+                               // shadow prepass stayed a step behind; user 2026-12-01). PMCS_CHEAPIB_B1=1 turns it on.
+    {"PMCS_CHEAPIB_B1_SKIP", "1"},
+    {"PMCS_DRAWOFF", "2"},
+    {"PMCS_DRAWOFF_GPU_CAP", "1"},  // (drawoff/gpu_cap.h: no more in-betweens than the GPU draws in a step)
 };
 
 const char* g_reason = nullptr;
 
 bool read_chosen() {
-    if (const char* e = getenv("WWHD_RENDER_REPLAY")) return atoi(e) != 0;
+    if (const char* e = getenv("PMCS_RENDER_REPLAY")) return atoi(e) != 0;
     std::string value;
     return !hostui::get("renderReplay", value) || value != "0";  // default on (with the GPU cap, user 2026-11-20)
 }
@@ -45,7 +45,7 @@ bool read_active() {
     else if (on && !worker) g_reason = "Not active: needs \"Record graphics on a second thread\" (Advanced).";
     const bool v = on && vulkan && worker;
     LOG("[render replay] faster rendering (replays unchanged draws): %s%s%s", v ? "on" : "off",
-        getenv("WWHD_RENDER_REPLAY") ? " (WWHD_RENDER_REPLAY)" : (on ? "" : " (setting off)"),
+        getenv("PMCS_RENDER_REPLAY") ? " (PMCS_RENDER_REPLAY)" : (on ? "" : " (setting off)"),
         g_reason ? (vulkan ? " (no second-thread recording)" : " (not the Vulkan renderer)") : "");
     return v;
 }

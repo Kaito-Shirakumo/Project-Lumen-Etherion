@@ -13,7 +13,7 @@
 // drawn exactly as it was; between two steps (P > N, or a 30 Hz fallback frame where it ran on tick30 only) it is
 // blended like the world.
 //
-// ONE central switch: WWHD_T60_DRAW_ALIGN (default 1; 0 draws converted processes at their newest step). It goes off for
+// ONE central switch: PMCS_T60_DRAW_ALIGN (default 1; 0 draws converted processes at their newest step). It goes off for
 // good once everything is converted, and per scene earlier once everything visible there is converted (all_visible_converted(): the
 // world systems of dScnPly_Draw are converted and no unconverted process drew a model since the scene started; false
 // until the world systems are converted).
@@ -28,7 +28,7 @@ struct Cpu;
 namespace interp::camera { struct CamState; struct Shake; }
 
 namespace t60::draw {
-bool switch_on();                // WWHD_T60_DRAW_ALIGN (default on)
+bool switch_on();                // PMCS_T60_DRAW_ALIGN (default on)
 bool align_on();                 // the switch, N > 1 selected, and not all_visible_converted()
 bool all_visible_converted();    // the per-scene check (see above); false for now
 bool converted(uint32_t proc);   // the process is converted (the decompiled rate gate's table, test override included)
@@ -38,14 +38,14 @@ void note_execute(uint32_t proc);
 bool stepped_this_pass(uint32_t proc);  // a converted process that executed on this pass's step
 // Whole-form actors (decomp d/t60_whole.h through wwhd_t60_whole_picture): the execute of a whole-form actor on this pass's step
 // (a step before the tick30 step) was a picture step, no step of its own. Its model's matrices of this step are not kept
-// in its draw history (WWHD_T60_WHOLE_BLEND=0: kept, as before), so it is drawn between its frame ends: skeleton and base
+// in its draw history (PMCS_T60_WHOLE_BLEND=0: kept, as before), so it is drawn between its frame ends: skeleton and base
 // blended joint by joint like the interpolated world, with no per-actor picture hook. Draw only (no logic).
 void note_picture(uint32_t proc);
 bool picture_step(uint32_t proc);  // noted on this pass (same process id)
 // Link carried (decomp d/actor/d_a_player_carry_t60.h through wwhd_t60_link_carry): a whole-form carrier moved Link on
 // this pass's step by (dx, dy, dz) and dangle (Y, s16 units). model() draws his models with each frame's carry spread
 // over the frame (frac(t) * the frame's carry - the part he already got), as the interpolated world shows the carrier.
-// Draw only. WWHD_T60_LINK_CARRY=0: off.
+// Draw only. PMCS_T60_LINK_CARRY=0: off.
 void note_carry(uint32_t proc, float dx, float dy, float dz, int dangle);
 // game_hooks.cpp fpcM_Draw: the process whose draw runs (0: none)
 uint32_t draw_begin(uint32_t proc);   // returns the previous one, for draw_end
@@ -63,20 +63,20 @@ bool camera(uint32_t cam, const interp::camera::CamState& cur, const interp::cam
 // Draw words (decomp, through wwhd_t60_draw_words_begin / _end): a draw that is no J3DModel reads `n` guest words at
 // `ea` of converted process `owner`; begin puts the words of its step at the world time in their place (kind 0: whole
 // steps, 1: floats blended, 2: 3x4 matrices blended, 3: floats between frame ends) and returns true when it changed them, end puts the live words
-// back; owner 0: the process whose draw runs (3D lines). WWHD_T60_DRAW_WORDS=0: off. DRAWLOG: 'p' lines (drawn first point / translation, then 'new': the newest step's)
+// back; owner 0: the process whose draw runs (3D lines). PMCS_T60_DRAW_WORDS=0: off. DRAWLOG: 'p' lines (drawn first point / translation, then 'new': the newest step's)
 bool words_begin(uint32_t owner, uint32_t ea, uint32_t n, int kind);
 void words_end(uint32_t ea);
 bool words_owns(uint32_t proc);
 // The Z-target arrow (decomp d/d_attention_t60.h through wwhd_t60_draw_follow_*): a model placed at a converted owner's block
 // (the Z-target arrow at its target's attention position): the block at W, and the models drawn meanwhile as placed
-// (interp.cpp J3DModel::viewCalc). WWHD_T60_ATTN_FOLLOW=0: off
+// (interp.cpp J3DModel::viewCalc). PMCS_T60_ATTN_FOLLOW=0: off
 void follow_begin(uint32_t owner, uint32_t ea, uint32_t n, uint32_t anim);  // anim: a frame f32 (0: none)
 void follow_end();
 bool follow_exact();
 // the drawing process is the sky dome (Vrbox / Vrbox2): its models are placed at the drawn eye, drawn as placed
 bool sky_placed();  // a converted owner whose 3D lines the words history draws (interp_fx line_packet: no blend)
 
-// debug: WWHD_T60_DRAWLOG=path: one line per aligned draw: pass, kind (m model / c camera), owner process, world time,
+// debug: PMCS_T60_DRAWLOG=path: one line per aligned draw: pass, kind (m model / c camera), owner process, world time,
 // the stamps of the two steps it was drawn between (equal: drawn exactly at a step), the newest stamp, the fraction, and
 // the drawn root joint's translation (a camera: its eye)
 void pass_start(uint64_t pass);  // t60.cpp pass_begin

@@ -10,7 +10,7 @@
 // sound: the game's mix and output (TV, GamePad, both), the master volume, and in TV play the GamePad-only
 // sound option (#218) with its volume when the game sends the menu sounds to the GamePad.
 //
-// Option audioMenuSounds (settings.ini; WWHD_MENU_SOUNDS=0|1 for tests, not saved then): on by default.
+// Option audioMenuSounds (settings.ini; PMCS_MENU_SOUNDS=0|1 for tests, not saved then): on by default.
 // No sound while the window is in the background or the game's audio is muted (master volume 0).
 //
 // Idea from the GreenNaugahyde Android fork (GreenNaugahyde/ZeldaWWHDRecompAndroid, MPL-2.0), its

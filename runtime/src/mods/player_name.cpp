@@ -93,14 +93,14 @@ void ask() {
     if (!text_entry::start(r, done)) input::prompt_text(r.initial, kMaxLen, done);
 }
 
-// test aid: WWHD_TEST_PLAYER_NAME=name (UTF-8) renames the file being played once, as the settings page's prompt
-// does, as soon as a file is played, or from TV frame WWHD_TEST_PLAYER_NAME_FRAME on (after a save state's load)
+// test aid: PMCS_TEST_PLAYER_NAME=name (UTF-8) renames the file being played once, as the settings page's prompt
+// does, as soon as a file is played, or from TV frame PMCS_TEST_PLAYER_NAME_FRAME on (after a save state's load)
 // (scripted runs: the whole name of long_name.h)
 void test_rename() {
     static bool done = false;
-    const char* e = getenv("WWHD_TEST_PLAYER_NAME");
+    const char* e = getenv("PMCS_TEST_PLAYER_NAME");
     if (done || !e || !*e || !loaded()) return;
-    static const uint64_t from = [] { const char* f = getenv("WWHD_TEST_PLAYER_NAME_FRAME"); return f ? strtoull(f, nullptr, 10) : 0ull; }();
+    static const uint64_t from = [] { const char* f = getenv("PMCS_TEST_PLAYER_NAME_FRAME"); return f ? strtoull(f, nullptr, 10) : 0ull; }();
     if (render::frame_count() < from) return;
     done = true;
     std::u16string name;

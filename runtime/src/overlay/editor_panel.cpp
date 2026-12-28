@@ -885,11 +885,11 @@ void models_area(const Value& m) {
 }
 
 void import_area() {
-    // test aids (screenshots, scripted runs): WWHD_TEST_EDITOR_IMPORT=<.glb> fills in the file, WWHD_TEST_EDITOR_KIT=1
-    // ticks "Use the game's materials (kit)", WWHD_TEST_EDITOR_IMPORT_AT (below) presses Import
+    // test aids (screenshots, scripted runs): PMCS_TEST_EDITOR_IMPORT=<.glb> fills in the file, PMCS_TEST_EDITOR_KIT=1
+    // ticks "Use the game's materials (kit)", PMCS_TEST_EDITOR_IMPORT_AT (below) presses Import
     static const bool test_aids = [] {
-        if (const char* f = std::getenv("WWHD_TEST_EDITOR_IMPORT")) std::snprintf(U.import_path, sizeof U.import_path, "%s", f);
-        if (const char* k = std::getenv("WWHD_TEST_EDITOR_KIT")) U.kit.on = *k == '1';
+        if (const char* f = std::getenv("PMCS_TEST_EDITOR_IMPORT")) std::snprintf(U.import_path, sizeof U.import_path, "%s", f);
+        if (const char* k = std::getenv("PMCS_TEST_EDITOR_KIT")) U.kit.on = *k == '1';
         return true;
     }();
     (void)test_aids;
@@ -948,8 +948,8 @@ void import_area() {
             for (const auto& fix : i.get("import_fixes").array) wrapped(kWarn, fix.string());
             const bool ready = editor_kit_import::ready(U.kit, i);
             ImGui::BeginDisabled(!ready);
-            // test aid: WWHD_TEST_EDITOR_IMPORT_AT=<frame> presses Import once at that frame (when it may be pressed)
-            static const long press_at = std::getenv("WWHD_TEST_EDITOR_IMPORT_AT") ? std::atol(std::getenv("WWHD_TEST_EDITOR_IMPORT_AT")) : -1;
+            // test aid: PMCS_TEST_EDITOR_IMPORT_AT=<frame> presses Import once at that frame (when it may be pressed)
+            static const long press_at = std::getenv("PMCS_TEST_EDITOR_IMPORT_AT") ? std::atol(std::getenv("PMCS_TEST_EDITOR_IMPORT_AT")) : -1;
             static bool pressed = false;
             const bool test_press = press_at >= 0 && ready && !pressed && long(render::frame_count()) >= press_at;
             if (ImGui::Button("Import into the package") || (test_press && (pressed = true))) {
@@ -1459,15 +1459,15 @@ void register_tab() {
     tab.shown = [] { return editor::enabled(); };
     overlay::ext::add_tab(std::move(tab), "about");
     editor_shell::register_layers();
-    editor_mcp::start_for_tests();  // test runs only (WWHD_TEST_EDITOR_MCP)
+    editor_mcp::start_for_tests();  // test runs only (PMCS_TEST_EDITOR_MCP)
 }
 
 void draw() {
-    // test aids: WWHD_TEST_EDITOR_AREA=<0..10> and WWHD_TEST_EDITOR_ACTOR=<id> preselect (screenshots)
+    // test aids: PMCS_TEST_EDITOR_AREA=<0..10> and PMCS_TEST_EDITOR_ACTOR=<id> preselect (screenshots)
     static bool test_aids = [] {
-        if (const char* a = std::getenv("WWHD_TEST_EDITOR_AREA")) U.select_area = std::atoi(a);
-        if (const char* a = std::getenv("WWHD_TEST_EDITOR_ACTOR")) U.actor = a;
-        if (const char* a = std::getenv("WWHD_TEST_EDITOR_FIELD")) U.field = a;
+        if (const char* a = std::getenv("PMCS_TEST_EDITOR_AREA")) U.select_area = std::atoi(a);
+        if (const char* a = std::getenv("PMCS_TEST_EDITOR_ACTOR")) U.actor = a;
+        if (const char* a = std::getenv("PMCS_TEST_EDITOR_FIELD")) U.field = a;
         return true;
     }();
     (void)test_aids;

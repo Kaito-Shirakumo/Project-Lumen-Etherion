@@ -117,8 +117,8 @@ inline const char* device_name(DeviceClass d) { return d == kFanHandheld ? "hand
 inline DeviceClass to_device(int v) { return v == kFanHandheld ? kFanHandheld : kPhone; }
 inline Setting to_setting(int v) { return v == kRelaxed ? kRelaxed : v == kOff ? kOff : kNormal; }
 
-// Shared state: the device class from Java, the setting (WWHD_HEAT_GUARD wins over the saved one).
+// Shared state: the device class from Java, the setting (PMCS_HEAT_GUARD wins over the saved one).
 inline std::atomic<int> device{kPhone};
-inline std::atomic<int> choice{parse(std::getenv("WWHD_HEAT_GUARD"))};
-inline bool env_override() { return std::getenv("WWHD_HEAT_GUARD") != nullptr; }
+inline std::atomic<int> choice{parse(std::getenv("PMCS_HEAT_GUARD"))};
+inline bool env_override() { return std::getenv("PMCS_HEAT_GUARD") != nullptr; }
 }  // namespace heat_guard

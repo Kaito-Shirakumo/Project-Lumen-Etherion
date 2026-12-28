@@ -1,5 +1,5 @@
 // cheapib b1, cheaper bookkeeping (decomp fast build; included by cheapib_b1.h inside namespace cheapib::b1).
-// Switch WWHD_CHEAPIB_B1_FAST (mask, default 31; 0 = the code before these steps, every path as it was):
+// Switch PMCS_CHEAPIB_B1_FAST (mask, default 31; 0 = the code before these steps, every path as it was):
 //   1  one snapshot lookup per entry (Snapshot::find_held: the bytes and their held size from find's cache, instead of
 //      find + block_size's binary search); b1_src's / b1_note_upload's pointer -> block uses locate_cached (the last
 //      block hit first)
@@ -18,7 +18,7 @@
 
 uint32_t fast_mask() {
     static const uint32_t m = [] {
-        const char* e = getenv("WWHD_CHEAPIB_B1_FAST");
+        const char* e = getenv("PMCS_CHEAPIB_B1_FAST");
         const uint32_t v = e ? uint32_t(strtoul(e, nullptr, 0)) : 31u;
         LOG("[cheapib] b1 fast: mask %u (1 one snapshot lookup, 2 flat replay tables, 4 recycled segments, 8 flat kept "
             "lists, 16 lean appends)", v);
@@ -27,10 +27,10 @@ uint32_t fast_mask() {
     return m;
 }
 inline bool fast(uint32_t bit) { return (fast_mask() & bit) != 0; }
-// WWHD_CHEAPIB_B1_FAST_VERIFY=1 (debug, Mac): every fast lookup also runs the old path and compares (counted and logged
+// PMCS_CHEAPIB_B1_FAST_VERIFY=1 (debug, Mac): every fast lookup also runs the old path and compares (counted and logged
 // in the b1 report: "[cheapib] b1 fast verify: N compared, M differ")
 bool fast_verify() {
-    static const bool v = getenv("WWHD_CHEAPIB_B1_FAST_VERIFY") && atoi(getenv("WWHD_CHEAPIB_B1_FAST_VERIFY"));
+    static const bool v = getenv("PMCS_CHEAPIB_B1_FAST_VERIFY") && atoi(getenv("PMCS_CHEAPIB_B1_FAST_VERIFY"));
     return v;
 }
 uint64_t g_fvChecks = 0, g_fvBad = 0;

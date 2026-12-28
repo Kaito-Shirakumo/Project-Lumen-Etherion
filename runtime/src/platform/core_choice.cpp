@@ -109,13 +109,13 @@ void apply_locked(Shared& s, bool on) {
 }  // namespace
 
 bool env_override() {
-    static const bool set = getenv("WWHD_AVOID_FASTEST_CORES") != nullptr;
+    static const bool set = getenv("PMCS_AVOID_FASTEST_CORES") != nullptr;
     return set;
 }
 bool chosen() {
     int v = g_chosen.load();
     if (v < 0) {
-        const char* e = getenv("WWHD_AVOID_FASTEST_CORES");
+        const char* e = getenv("PMCS_AVOID_FASTEST_CORES");
         g_chosen = v = e && atoi(e) != 0;
     }
     return v != 0;

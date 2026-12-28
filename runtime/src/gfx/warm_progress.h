@@ -2,7 +2,7 @@
 // Progress of `wwhd --warm-shaders` for whoever runs it:
 //  - setup (tools/installer/shader_prebuild.py) reads "WWHD-PROGRESS <done> <total> <detail>"
 //    lines on stdout;
-//  - Android's ShaderPrepareActivity polls WWHD_WARM_PROGRESS_FILE, which holds the latest
+//  - Android's ShaderPrepareActivity polls PMCS_WARM_PROGRESS_FILE, which holds the latest
 //    "<done> <total> <detail>" line (replaced atomically).
 // At most ~10 reports per second; only the warm paths call it, never normal play.
 #include <chrono>
@@ -32,7 +32,7 @@ inline void report(size_t done, size_t total, const std::string& what, bool forc
                              count(done) + " of " + count(total) + " " + what;
     std::printf("WWHD-PROGRESS %s\n", line.c_str());
     std::fflush(stdout);
-    if (const char* path = std::getenv("WWHD_WARM_PROGRESS_FILE"); path && *path) {
+    if (const char* path = std::getenv("PMCS_WARM_PROGRESS_FILE"); path && *path) {
         const std::string temporary = std::string(path) + ".new";
         if (FILE* file = std::fopen(temporary.c_str(), "w")) {
             const bool written = std::fprintf(file, "%s\n", line.c_str()) > 0;

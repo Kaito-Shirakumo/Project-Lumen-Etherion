@@ -12,7 +12,7 @@
 namespace gfxvk {
 constexpr uint32_t kVendorIntel = 0x8086;
 
-// WWHD_VK_ATTACHMENT_VIEW_USAGE: "1" always, "0" never; unset (or anything else): Intel GPUs only
+// PMCS_VK_ATTACHMENT_VIEW_USAGE: "1" always, "0" never; unset (or anything else): Intel GPUs only
 inline bool attachment_view_usage_wanted(uint32_t vendorID, const char* env) {
     if (env && !std::strcmp(env, "1")) return true;
     if (env && !std::strcmp(env, "0")) return false;

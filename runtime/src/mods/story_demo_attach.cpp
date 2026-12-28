@@ -226,7 +226,7 @@ void update(Cpu* c, const Context& x, const demo_scene::Demo& d, uint32_t frame,
             const float dx = fl(cs + 8) - fl(model + 0xC8 + 12), dy = fl(cs + 12) - fl(model + 0xC8 + 28), dz = fl(cs + 16) - fl(model + 0xC8 + 44);
             if (std::isfinite(dx) && std::isfinite(dy) && std::isfinite(dz) && std::fabs(dx) + std::fabs(dy) + std::fabs(dz) < 2000.f) { j[3] += dx; j[7] += dy; j[11] += dz; }
         }
-        if (std::getenv("WWHD_DEMO_TRACE") && frame % 30 == 0)
+        if (std::getenv("PMCS_DEMO_TRACE") && frame % 30 == 0)
             LOG("[demo] carry %s: was at %.0f,%.0f,%.0f; carrier at %.0f,%.0f,%.0f joint at %.0f,%.0f,%.0f", a.actor.c_str(), fl(carried + 0x314), fl(carried + 0x318), fl(carried + 0x31C),
                 fl(carrier + 0x314), fl(carrier + 0x318), fl(carrier + 0x31C), j[3], j[7], j[11]);
         float p[3];
@@ -238,7 +238,7 @@ void update(Cpu* c, const Context& x, const demo_scene::Demo& d, uint32_t frame,
         for (int k = 0; k < 3; ++k) st16(slot + 0x20 + uint32_t(k) * 2, uint16_t(r[k]));
         st16(slot + 4, uint16_t(ld16(slot + 4) | 0x0A));  // translation and rotation enabled
         if (ld32(e + IsLink)) st8(carried + kLinkHeldMode, kHeld);
-        if (std::getenv("WWHD_DEMO_TRACE") && frame % 30 == 0)
+        if (std::getenv("PMCS_DEMO_TRACE") && frame % 30 == 0)
             LOG("[demo] carry %s: %.0f,%.0f,%.0f angles %d,%d,%d (frame %u)", a.actor.c_str(), p[0], p[1], p[2], r[0], r[1], r[2], frame);
     }
 }

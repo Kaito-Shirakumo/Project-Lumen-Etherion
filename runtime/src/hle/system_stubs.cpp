@@ -1,4 +1,8 @@
 #include "mods/mods.h"
+#ifdef __SWITCH__
+#include "../../../switch/platform.hpp"
+#include "../overlay/overlay.h"
+#endif
 #include "../latency_test.h"
 // Libraries the game uses for system integration and online features.
 // Online services (Miiverse, SpotPass, accounts) report "unavailable".
@@ -93,8 +97,8 @@ HLE(proc_ui, ProcUIProcessMessages) { ret(c, 0); }  // PROCUI_STATUS_IN_FOREGROU
 HLE(vpad, VPADRead) {
     // (chan, VPADStatus* buf, count, int32* error) -> samples written
     uint32_t chan = arg(c, 0), st = arg(c, 1), count = arg(c, 2), err = arg(c, 3);
-    // debug: WWHD_TRACE_VPAD=n logs the guest call chain of the first n reads
-    static int trace = getenv("WWHD_TRACE_VPAD") ? atoi(getenv("WWHD_TRACE_VPAD")) : 0;
+    // debug: PMCS_TRACE_VPAD=n logs the guest call chain of the first n reads
+    static int trace = getenv("PMCS_TRACE_VPAD") ? atoi(getenv("PMCS_TRACE_VPAD")) : 0;
     if (trace > 0) {
         trace--;
         char buf[256];
@@ -131,6 +135,10 @@ HLE(vpad, VPADRead) {
     if (repeat && wwhd_t60_input_step()) repeat = false;
 #endif
     input::PadState p = repeat ? last_p : crashrec::read(0);  // live input, recorded/replayed by crash recovery
+#ifdef __SWITCH__
+    if (overlay::is_open() || overlay::captures()) p = {};
+    else if (!repeat) pmcs::sd::read_pad(p);
+#endif
     if (!repeat && latency_test::on()) latency_test::pad(p.buttons, p.ly);  // (test: latency_test.h)
 #if WWHD_DECOMP
     if (!repeat || t60::poll_every_read()) {  // true 60: the in-between reads poll too (raw input for converted code)
@@ -191,13 +199,13 @@ HLE(vpad, VPADRead) {
     st32(st + 0x04, hold & ~last_hold);   // trig
     st32(st + 0x08, last_hold & ~hold);   // release
     last_hold = hold;
-    {  // debug: WWHD_PAD_TRACE=path logs each read: logic step, repeated, buttons, trigger
-        static FILE* pt = getenv("WWHD_PAD_TRACE") ? fopen(getenv("WWHD_PAD_TRACE"), "w") : nullptr;
+    {  // debug: PMCS_PAD_TRACE=path logs each read: logic step, repeated, buttons, trigger
+        static FILE* pt = getenv("PMCS_PAD_TRACE") ? fopen(getenv("PMCS_PAD_TRACE"), "w") : nullptr;
         if (pt) { fprintf(pt, "%llu %d %08X %08X\n", (unsigned long long)interp::logic_steps(), (int)repeat, hold, ld32(st + 4)); fflush(pt); }
     }
     stf32(st + 0x0C, p.lx); stf32(st + 0x10, p.ly);
     stf32(st + 0x14, p.rx); stf32(st + 0x18, p.ry);
-    static FILE* sample_trace = getenv("WWHD_VPAD_TRACE") ? fopen(getenv("WWHD_VPAD_TRACE"), "w") : nullptr;
+    static FILE* sample_trace = getenv("PMCS_VPAD_TRACE") ? fopen(getenv("PMCS_VPAD_TRACE"), "w") : nullptr;
     if (sample_trace) {
         fprintf(sample_trace, "%llu %d %08X %08X %08X %.6f %.6f %.6f %.6f\n",
                 (unsigned long long)interp::logic_steps(), (int)repeat, ld32(st),

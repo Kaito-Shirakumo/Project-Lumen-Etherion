@@ -420,25 +420,25 @@ inline void bind_live_caches() {
 #endif
     migrate_default_caches(fs::u8path(host::config_dir()), metal);
 
-    set_default("WWHD_SHADER_CACHE", root() / "live/shaders.bin");
-    set_default("WWHD_VK_SHADER_CACHE", root() / "live/vulkan-shaders");
-    set_default("WWHD_VK_PIPELINE_CACHE_DIR", root() / "live");
+    set_default("PMCS_SHADER_CACHE", root() / "live/shaders.bin");
+    set_default("PMCS_VK_SHADER_CACHE", root() / "live/vulkan-shaders");
+    set_default("PMCS_VK_PIPELINE_CACHE_DIR", root() / "live");
 }
 // Setup supplies explicit paths, so it bypasses normal generation activation.
 // Import before warming can create files that would hide legacy player entries.
 // Custom test directories must not touch the normal user's cache namespace.
 inline void bind_setup_live_caches() {
-    const auto directory = gfxvk::path_environment_utf8("WWHD_VK_PIPELINE_CACHE_DIR");
+    const auto directory = gfxvk::path_environment_utf8("PMCS_VK_PIPELINE_CACHE_DIR");
     if (directory && fs::u8path(*directory).lexically_normal() == (root() / "live").lexically_normal())
         bind_live_caches();
 }
 inline void bind_generation(const fs::path& dir) {
-    set_default("WWHD_HEADSTART", dir / "headstart.bin");
+    set_default("PMCS_HEADSTART", dir / "headstart.bin");
     bind_live_caches();
 }
 inline bool activate_pending(const fs::path& game, const std::string& renderer) {
     bind_live_caches();
-    if (std::getenv("WWHD_HEADSTART") || skipped(game, renderer)) return false;
+    if (std::getenv("PMCS_HEADSTART") || skipped(game, renderer)) return false;
     try {
         const auto active = read(root() / "active.json");
         if (active.get("status").string() != "warm_pending" || !identity_matches(active, game, renderer)) return false;
@@ -533,7 +533,7 @@ inline bool activate(const fs::path& game, const std::string& renderer) {
     // Live caches survive invalidation/rebuild and remain useful without a
     // prepared generation. Explicit user/test overrides still win.
     bind_live_caches();
-    if (std::getenv("WWHD_HEADSTART") || skipped(game, renderer)) return false;
+    if (std::getenv("PMCS_HEADSTART") || skipped(game, renderer)) return false;
     try {
         const auto active = read(root() / "active.json");
         // Launch never assembles or warms shaders. Updates/rebuilds belong to

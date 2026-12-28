@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// The texture budget's choice (surfaces.cpp texture_budget_step, WWHD_VK_TEXTURE_BUDGET): which released-able
+// The texture budget's choice (surfaces.cpp texture_budget_step, PMCS_VK_TEXTURE_BUDGET): which released-able
 // textures go, least recently looked up first. Pure, so it is tested without a GPU (runtime/tools/artistic_mips_test.cpp).
 #pragma once
 #include <algorithm>
@@ -39,8 +39,8 @@ inline std::vector<size_t> select(std::vector<Candidate> all, uint64_t total, ui
     return out;
 }
 
-// When and how the sweep runs. Desktop: only with WWHD_VK_TEXTURE_BUDGET=1 (budget a quarter of the device's memory
-// budget, release by age only past it, pin 3 frames, every 30 frames). Android: on by default (WWHD_VK_TEXTURE_BUDGET=0
+// When and how the sweep runs. Desktop: only with PMCS_VK_TEXTURE_BUDGET=1 (budget a quarter of the device's memory
+// budget, release by age only past it, pin 3 frames, every 30 frames). Android: on by default (PMCS_VK_TEXTURE_BUDGET=0
 // turns it off): every 300 frames, textures unused for 300 frames go least recently used first while the total is
 // over max(RAM / 10, 384 MB), any unused for 7200 frames go regardless, and while the room above the system's
 // low-memory line is under 768 MB every texture unused for 300 frames goes. From Nycolazs/WindWakerHD-Android-Plus
@@ -52,7 +52,7 @@ struct Policy {
 };
 constexpr uint64_t kAndroidPin = 300, kAndroidIdle = 7200, kAndroidMinBudget = 384ull << 20;
 constexpr int kAndroidTightMb = 768;
-// envOn: WWHD_VK_TEXTURE_BUDGET (nullptr unset); deviceBudget: a quarter of it is the desktop budget; ramBytes: the
+// envOn: PMCS_VK_TEXTURE_BUDGET (nullptr unset); deviceBudget: a quarter of it is the desktop budget; ramBytes: the
 // device's memory (0 unknown); headroomMb: room above the low-memory line (-1 unknown)
 inline Policy policy(bool android, const char* envOn, uint64_t deviceBudget, uint64_t ramBytes, int headroomMb) {
     Policy p;

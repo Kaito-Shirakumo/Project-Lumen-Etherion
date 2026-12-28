@@ -1057,7 +1057,7 @@ void svc_setting_get(Cpu* c) {
         if(capacity<4||!setting_buffer(mod,destination,4))return;
         st32(destination,key[0]=='h'?hud::kMirroredImagesVersion:game_layouts::kMessageVersion);c->r[3]=4;return;
     }
-    if(key=="hud.game-font.version"){  // a HUD text's `image` may name a font of the game (wwhd_guest.h WWHD_HUD_FONT_*)
+    if(key=="hud.game-font.version"){  // a HUD text's `image` may name a font of the game (wwhd_guest.h PMCS_HUD_FONT_*)
         c->r[3]=0;if(expected!=settings::Unsigned)return;
         if(!destination&&!capacity){c->r[3]=4;return;}
         if(capacity<4||!setting_buffer(mod,destination,4))return;
@@ -1109,12 +1109,12 @@ void svc_setting_changed(Cpu* c) {
 void svc_audio_epoch(Cpu* c) {auto v=pcm::store().epoch();c->r[3]=uint32_t(v>>32);c->r[4]=uint32_t(v);}
 void svc_audio_open(Cpu* c) {
     auto& mod=owner(c);c->r[3]=uint32_t(pcm::store().open(mod.id,c->r[3],c->r[4]));
-    if(getenv("WWHD_AUDIO_STREAM_TRACE"))LOG("[guestpcm:%s] open %d epoch %llu",mod.id.c_str(),int32_t(c->r[3]),(unsigned long long)pcm::store().epoch());
+    if(getenv("PMCS_AUDIO_STREAM_TRACE"))LOG("[guestpcm:%s] open %d epoch %llu",mod.id.c_str(),int32_t(c->r[3]),(unsigned long long)pcm::store().epoch());
 }
 void svc_audio_available(Cpu* c) {c->r[3]=uint32_t(pcm::store().available(owner(c).id,c->r[3]));}
 void svc_audio_close(Cpu* c) {
     auto& mod=owner(c);uint32_t handle=c->r[3];c->r[3]=uint32_t(pcm::store().close(mod.id,handle));
-    if(getenv("WWHD_AUDIO_STREAM_TRACE"))LOG("[guestpcm:%s] close %u result %d",mod.id.c_str(),handle,int32_t(c->r[3]));
+    if(getenv("PMCS_AUDIO_STREAM_TRACE"))LOG("[guestpcm:%s] close %u result %d",mod.id.c_str(),handle,int32_t(c->r[3]));
 }
 void svc_audio_submit(Cpu* c) {
     auto& mod=owner(c);uint32_t h=c->r[3],a=c->r[4],frames=c->r[5],channels=c->r[6];
@@ -1123,7 +1123,7 @@ void svc_audio_submit(Cpu* c) {
     int16_t samples[pcm::kMaxSubmit*2];
     for(uint32_t i=0;i<frames*channels;++i)samples[i]=int16_t(ld16(a+i*2));
     c->r[3]=uint32_t(pcm::store().submit(mod.id,h,samples,frames,channels));
-    if(getenv("WWHD_AUDIO_STREAM_TRACE"))LOG("[guestpcm:%s] submit %u requested %u accepted %d",mod.id.c_str(),h,frames,int32_t(c->r[3]));
+    if(getenv("PMCS_AUDIO_STREAM_TRACE"))LOG("[guestpcm:%s] submit %u requested %u accepted %d",mod.id.c_str(),h,frames,int32_t(c->r[3]));
 }
 // HUD services use packed big-endian guest structures, never host struct casts.
 std::string hud_path(const Loaded& mod,uint32_t address) {
@@ -1231,7 +1231,7 @@ void svc_hud_record(Cpu* c,bool clip_only) {
 void svc_hud_emit(Cpu* c) {svc_hud_record(c,false);}
 void svc_hud_clip(Cpu* c) {svc_hud_record(c,true);}
 // Letters (story_mail.h). Strings must lie in the calling mod's memory; too long or unterminated
-// strings make the call fail with WWHD_MAIL_INVALID.
+// strings make the call fail with PMCS_MAIL_INVALID.
 bool mod_string(const Loaded& mod,uint32_t address,uint32_t limit,std::string& out) {
     out.clear();
     for(uint32_t i=0;i<=limit;++i){
@@ -1478,7 +1478,7 @@ const WWHDGuestHostV1 kHost = {
 
 // The NPC catalogue's names and spots come from the player's own game files: generated once by
 // tools/story_mods/npc_catalogue.py (next to the guest builder) into the mod manager's story folder
-// (packages::story_cache_directory: it follows WWHD_MOD_MANAGER_DIR and WWHD_USER_DIR, so a test run that
+// (packages::story_cache_directory: it follows PMCS_MOD_MANAGER_DIR and PMCS_USER_DIR, so a test run that
 // isolates its manager never writes into the player's folder), for the compiled-in recipes
 // (story_npc_catalogue.h); generated again when the recipes change.
 bool g_story_package=false;
@@ -1490,7 +1490,7 @@ void prepare_npc_catalogue() {
     done=true;
     std::string recipes;for(const auto& r:story_notebook::npc_recipes())recipes+=r.second;
     char tag[17];snprintf(tag,sizeof tag,"%016llx",(unsigned long long)std::hash<std::string>{}(recipes));
-    const char* forced=getenv("WWHD_NPC_CATALOGUE");
+    const char* forced=getenv("PMCS_NPC_CATALOGUE");
     const std::string cache=mods::packages::story_cache_directory();
     if(cache.empty()&&!(forced&&*forced)){LOG("[notebook] NPC catalogue: the mod manager has no folder (no names from the game)");return;}
     const std::filesystem::path dir=cache.empty()?std::filesystem::path(forced).parent_path():std::filesystem::path(cache);
@@ -1858,7 +1858,7 @@ void init() {
     }
     // The item icons (item_icons.h): the notebook (key 0), then the mod items in declaration order (frames
     // 56...), built into the game's 2D pack before the game opens it; the mod items draw from those frames.
-    // (test aid WWHD_TEST_ITEM_ICONS=a.png,b.png adds pictures as more items)
+    // (test aid PMCS_TEST_ITEM_ICONS=a.png,b.png adds pictures as more items)
     if(g_story_package) {
         std::vector<item_icons::Item> icons;
         if(!g_notebook_icon.empty())icons.push_back({0,g_notebook_icon});
@@ -1870,7 +1870,7 @@ void init() {
             if(item.mode_of){icon.over=item_ring_icons::frame_of(item.mode_of);icon.tint=item.mode_tint;}
             icons.push_back(icon);
         }
-        if(const char* extra=std::getenv("WWHD_TEST_ITEM_ICONS")) {
+        if(const char* extra=std::getenv("PMCS_TEST_ITEM_ICONS")) {
             std::string list=extra;uint16_t key=0xF000;
             for(size_t a=0;a<list.size();){size_t b=list.find(',',a);if(b==std::string::npos)b=list.size();
                 if(b>a)icons.push_back({key++,list.substr(a,b-a)});a=b+1;}
@@ -1895,7 +1895,7 @@ void init() {
         LOG("[guestmods] the story system is inactive: the Story Notebook package (%s) isn't installed",story_notebook::kNotebookPackage.c_str());
         return;
     }
-    const char* setinfo_probe=std::getenv("WWHD_TEST_NATIVE_SETINFO_PROBE");
+    const char* setinfo_probe=std::getenv("PMCS_TEST_NATIVE_SETINFO_PROBE");
     const bool probe_setinfo=setinfo_probe&&std::strcmp(setinfo_probe,"1")==0;
     const bool stage_pass_through=(g_world_scenes||probe_setinfo)&&install_stage_owner_pass_through();
     if(g_world_scenes&&!stage_pass_through)
@@ -1915,7 +1915,7 @@ void init() {
     const bool story=story_mail::imported()||story_chart::imported()||story_notebook::imported()||story_items::imported()||mod_stages::declared();
     if(story){uint32_t areas=mem::runtime_alloc(story_store::kMemoryBytes,16);memset(mem::ptr(areas),0,story_store::kMemoryBytes);story_store::set_memory(areas);}
     // developer override of the notebook's model archive (the Story Notebook package's setup step builds it)
-    if(const char* model=getenv("WWHD_NOTEBOOK_MODEL");model&&*model)story_mail::set_notebook_model(model);
+    if(const char* model=getenv("PMCS_NOTEBOOK_MODEL");model&&*model)story_mail::set_notebook_model(model);
     story_mail::set_game_calls(call_original,[](Cpu* c,uint32_t fn,std::initializer_list<uint32_t> args){return guest_call(c,fn,args);});
     story_mail::install([](uint32_t addr) {
         auto it=g_chains.find(addr);return it==g_chains.end()?std::string():it->second.replace_mod;
@@ -2091,9 +2091,9 @@ void init() {
     // declared actors or scenes (their particle steps), or a private particle probe. Without them no
     // runtime_alloc, so a start without mods keeps the guest runtime layout (and its full save states)
     // as before the particles; burst() refuses while unconfigured.
-    const bool door_probe=std::getenv("WWHD_TEST_PARTICLE_DOOR_DEBRIS_TICK")!=nullptr;
-    const bool particle_probe=door_probe||std::getenv("WWHD_TEST_PARTICLE_AUCTION_SPARKLE_TICK")||
-        std::getenv("WWHD_TEST_PARTICLE_BEACON_SPARKLE_TICK");
+    const bool door_probe=std::getenv("PMCS_TEST_PARTICLE_DOOR_DEBRIS_TICK")!=nullptr;
+    const bool particle_probe=door_probe||std::getenv("PMCS_TEST_PARTICLE_AUCTION_SPARKLE_TICK")||
+        std::getenv("PMCS_TEST_PARTICLE_BEACON_SPARKLE_TICK");
     if(g_particle_import||world_actors||g_world_scenes||particle_probe) {
         const uint32_t particle_scratch=mem::runtime_alloc(story_particles::kScratchBytes,16);
         const uint32_t particle_mask=story_particles::kAuctionSparkleMask|story_particles::kBeaconSparkleMask|
@@ -2134,7 +2134,7 @@ void init() {
         set_mod_hook_flag(ordinal);
     });
     // Story layouts (story_lyt_screen.h): a layout of our own with the item screen. Its client: the layout
-    // test harness (WWHD_STORY_LYT, story_lyt_proto.cpp); nothing is hooked without one.
+    // test harness (PMCS_STORY_LYT, story_lyt_proto.cpp); nothing is hooked without one.
     if(story_notebook::imported()||g_story_package)story_notebook_layout::configure();  // the notebook's page layout (first client)
     // the Delivery Bag's extra pages for mod items (story_bag.h): a second layout with the item screen
     story_bag::set_game_calls(call_original,[](Cpu* c,uint32_t fn,std::initializer_list<uint32_t> args){return guest_call(c,fn,args);});
@@ -2219,7 +2219,7 @@ void init() {
         ch.addr=addr;ch.ordinal=uint32_t(ordinal);ch.replace=fn;ch.replace_mod="the port's story progress";
         set_mod_hook_flag(ordinal);
     });
-    if(getenv("WWHD_GUEST_MODS"))LOG("[guestmods] WWHD_GUEST_MODS is retired; install and trust guest packages in the mod manager");
+    if(getenv("PMCS_GUEST_MODS"))LOG("[guestmods] PMCS_GUEST_MODS is retired; install and trust guest packages in the mod manager");
     // The world editor's scene previews: in the --editor launch mode the scene player (its scratch, the
     // demo memory, the camera trim, choice and demo hooks) is there even when no package declared a scene
     // at start-up, so a new, unsaved scene plays at once (Play scene / Play step) instead of after a
@@ -2236,7 +2236,7 @@ void init() {
     }
     // Native scene playback (story_native_wait_runtime.h): only with declared world scenes or the private
     // native-wait test; otherwise no declaration catalogue, session or log line.
-    g_native_scenes=g_world_scenes||std::getenv("WWHD_TEST_NATIVE_WAIT");
+    g_native_scenes=g_world_scenes||std::getenv("PMCS_TEST_NATIVE_WAIT");
     if(g_native_scenes)
         NativeSceneRequestIssuer::startup(stage_pass_through,[]() -> uint64_t {
             return g_logic_step.load(std::memory_order_relaxed);
@@ -2433,13 +2433,13 @@ void gamepad_touch(input::PadState& p,bool repeat) {
     if(hide)p.touch=false,p.tx=p.ty=0;
 }
 bool touch_claims() {std::lock_guard lock(g_touch_mutex);return g_touch.any();}
-// test aid: WWHD_TEST_MOD_OPTION=frame:mod:option:json,... changes a mod's option at that (scripted) TV frame, as the
+// test aid: PMCS_TEST_MOD_OPTION=frame:mod:option:json,... changes a mod's option at that (scripted) TV frame, as the
 // Settings window would (packages::configure on the main thread: a live option reaches the mod)
 void test_option_changes() {
     struct Change {uint64_t frame;std::string mod,option,value;bool done=false;};
     static std::vector<Change> changes=[] {
         std::vector<Change> v;
-        const char* e=std::getenv("WWHD_TEST_MOD_OPTION");
+        const char* e=std::getenv("PMCS_TEST_MOD_OPTION");
         std::string s=e?e:"";
         size_t at=0;
         while(at<s.size()) {
@@ -2558,9 +2558,9 @@ void logic_service(Cpu* c) {
     // admission may later use this live thread binding; it grants no lease.
     if(g_native_scenes)story_native_event_game_thread::observe_logic(c);
     search_find::tick(c);  // a lamp's catch (wwhd_search_find): after the actors' execute, as the searchlight's own
-    const bool beacon=std::getenv("WWHD_TEST_PARTICLE_BEACON_SPARKLE_TICK")!=nullptr;
-    const bool sparkle=!beacon&&std::getenv("WWHD_TEST_PARTICLE_AUCTION_SPARKLE_TICK")!=nullptr;
-    const char* probe=beacon?"WWHD_TEST_PARTICLE_BEACON_SPARKLE_TICK":sparkle?"WWHD_TEST_PARTICLE_AUCTION_SPARKLE_TICK":"WWHD_TEST_PARTICLE_DOOR_DEBRIS_TICK";
+    const bool beacon=std::getenv("PMCS_TEST_PARTICLE_BEACON_SPARKLE_TICK")!=nullptr;
+    const bool sparkle=!beacon&&std::getenv("PMCS_TEST_PARTICLE_AUCTION_SPARKLE_TICK")!=nullptr;
+    const char* probe=beacon?"PMCS_TEST_PARTICLE_BEACON_SPARKLE_TICK":sparkle?"PMCS_TEST_PARTICLE_AUCTION_SPARKLE_TICK":"PMCS_TEST_PARTICLE_DOOR_DEBRIS_TICK";
     if(const char* at=std::getenv(probe)){
         static uint32_t tick=0;const unsigned long target=std::strtoul(at,nullptr,10);
         if(++tick==target&&target>0&&target<=18000){

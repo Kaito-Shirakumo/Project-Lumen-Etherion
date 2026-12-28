@@ -2,7 +2,7 @@
 // Stage 1 replays the logic pass's lists, so the sites that move between passes are frozen there. Stage 2 puts their
 // motion back, per class, at the least cost that draws the same picture as a full in-between.
 //
-// Switch WWHD_CHEAPIB_S2=mask (default 0; with WWHD_CHEAPIB=1 only):
+// Switch PMCS_CHEAPIB_S2=mask (default 0; with PMCS_CHEAPIB=1 only):
 //   1  grass sway, 2 flower sway (blocks only: no game code runs again, nothing is re-recorded). The logic pass's
 //      update (dGrass_packet_c::update 0254CF78 / dFlower_packet_c::update 02548B6C) tells the port when it is done
 //      (decomp port point PORT_CHEAPIB_SITE); the port then notes each plant it placed: its model packet (a
@@ -48,7 +48,7 @@
 struct Cpu;
 namespace cheapib {
 constexpr int kSiteKinds = 4;  // 0 grass, 1 flower, 2 tree, 3 bush
-uint32_t s2_mask();            // WWHD_CHEAPIB_S2 (0 off)
+uint32_t s2_mask();            // PMCS_CHEAPIB_S2 (0 off)
 void site(int kind, uint32_t self);
 void s2_logic_done();
 void s2_rerun(Cpu* c);

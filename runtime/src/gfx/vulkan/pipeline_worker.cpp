@@ -79,11 +79,11 @@ struct Worker {
   std::deque<std::string> prefetch;           // keys of newly resident groups, compiled before startup work
   std::unordered_set<std::string> compiling;  // keys a prefetch compiler is building now
   // keys whose driver compile is running now (a subset of compiling), and the signal when one finishes: a demand for
-  // one of them waits for it instead of compiling the same pipeline again (take_warm_pipeline, WWHD_VK_DEMAND_PROMOTE)
+  // one of them waits for it instead of compiling the same pipeline again (take_warm_pipeline, PMCS_VK_DEMAND_PROMOTE)
   std::unordered_set<std::string> inDriver;
   std::condition_variable driverDone;
   uint64_t promotions = 0, promotedHits = 0, promotedWaitNs = 0;
-  // matches taken: handed over (WWHD_VK_WARM_HANDOVER=1) or, by default, left to the render thread's own build
+  // matches taken: handed over (PMCS_VK_WARM_HANDOVER=1) or, by default, left to the render thread's own build
   size_t handedOver = 0, builtByRenderThread = 0;
   uint64_t residentGeneration = 0, readySequence = 0;
   size_t prefetchedReady = 0;
@@ -110,11 +110,11 @@ constexpr size_t kMaxUnusedWarmPipelines = 1024;
 // The limit exists for memory only. From the device's memory budget (VK_EXT_memory_budget's heap budget, else the
 // device-local heap size; MoltenVK reports Metal's recommendedMaxWorkingSetSize there): a small share of it at a
 // measured ~25 KB per ready pipeline on MoltenVK (64 KB assumed for headroom), within [kMin, kMax]; without a budget
-// the fixed value above. WWHD_VK_WARM_POOL=n overrides it (measurements).
+// the fixed value above. PMCS_VK_WARM_POOL=n overrides it (measurements).
 std::atomic<uint64_t> g_memoryBudget{0};
 size_t max_unused_warm() {
   static const size_t value = [] {
-    if (const char* e = std::getenv("WWHD_VK_WARM_POOL"); e && *e)
+    if (const char* e = std::getenv("PMCS_VK_WARM_POOL"); e && *e)
       return std::clamp<size_t>(std::strtoul(e, nullptr, 10), 64, 65536);
 #ifdef __ANDROID__
     constexpr double kShare = 0.01; constexpr size_t kMin = 256, kMax = 1024;
@@ -147,7 +147,7 @@ uint64_t process_memory() {
 // Archive prefetch compilers: a few on desktops (an archive brings up to dozens of pipelines a few frames before its
 // first draw), one on phones (memory, few big cores).
 size_t prefetch_threads() {
-  if (const char* e = std::getenv("WWHD_VK_PREFETCH_THREADS"); e && *e) return std::clamp<size_t>(std::strtoul(e, nullptr, 10), 1, 8);
+  if (const char* e = std::getenv("PMCS_VK_PREFETCH_THREADS"); e && *e) return std::clamp<size_t>(std::strtoul(e, nullptr, 10), 1, 8);
 #ifdef __ANDROID__
   return 1;
 #else
@@ -156,22 +156,22 @@ size_t prefetch_threads() {
 #endif
 }
 // Prefetch waits while the render thread's own (demand) compiler is busy: a pipeline needed now comes first.
-// WWHD_VK_PREFETCH_YIELD=0 (measurements) lets it run on.
+// PMCS_VK_PREFETCH_YIELD=0 (measurements) lets it run on.
 bool prefetch_yields() {
-  static const bool value = [] { const char* e = std::getenv("WWHD_VK_PREFETCH_YIELD"); return !e || std::strcmp(e, "0"); }();
+  static const bool value = [] { const char* e = std::getenv("PMCS_VK_PREFETCH_YIELD"); return !e || std::strcmp(e, "0"); }();
   return value;
 }
 // Recipes derived from the head start's Metal recipes (only the speculative mark, pipeline_recipe.h) in play:
 // Background (default): a throttled queue after all other work; Start: with the start queue, as before (they made
 // the first visits smoother on the phone, but compiling ~1,000 of them at start took the 1% lows down);
 // Off: never compiled ahead (a demand still finds them in the driver cache the preparation filled).
-// WWHD_VK_METAL_QUEUE=background|start|off; play (measurements): the background queue without its free run before
-// play, as for a save state loaded straight after start. The rest after each compile: WWHD_VK_METAL_QUEUE_REST (a multiple of the
-// compile's time, default 4: at most a fifth of one core) and at least WWHD_VK_METAL_QUEUE_REST_MS (default 8).
+// PMCS_VK_METAL_QUEUE=background|start|off; play (measurements): the background queue without its free run before
+// play, as for a save state loaded straight after start. The rest after each compile: PMCS_VK_METAL_QUEUE_REST (a multiple of the
+// compile's time, default 4: at most a fifth of one core) and at least PMCS_VK_METAL_QUEUE_REST_MS (default 8).
 enum class SpeculativeMode { Background, Start, Off, PlayOnly };
 SpeculativeMode speculative_mode() {
   static const SpeculativeMode value = [] {
-    const char* e = std::getenv("WWHD_VK_METAL_QUEUE");
+    const char* e = std::getenv("PMCS_VK_METAL_QUEUE");
     if (e && !std::strcmp(e, "start")) return SpeculativeMode::Start;
     if (e && !std::strcmp(e, "off")) return SpeculativeMode::Off;
     if (e && !std::strcmp(e, "play")) return SpeculativeMode::PlayOnly;
@@ -182,18 +182,18 @@ SpeculativeMode speculative_mode() {
 #define speculativeMode speculative_mode()
 const char* speculative_mode_name() {
   switch (speculative_mode()) {
-  case SpeculativeMode::Start: return "with the start queue (WWHD_VK_METAL_QUEUE=start)";
-  case SpeculativeMode::Off: return "not compiled ahead (WWHD_VK_METAL_QUEUE=off)";
-  case SpeculativeMode::PlayOnly: return "throttled background queue from play on (WWHD_VK_METAL_QUEUE=play)";
+  case SpeculativeMode::Start: return "with the start queue (PMCS_VK_METAL_QUEUE=start)";
+  case SpeculativeMode::Off: return "not compiled ahead (PMCS_VK_METAL_QUEUE=off)";
+  case SpeculativeMode::PlayOnly: return "throttled background queue from play on (PMCS_VK_METAL_QUEUE=play)";
   default: return "throttled background queue";
   }
 }
 unsigned speculative_rest_factor() {
-  static const unsigned value = [] { const char* e = std::getenv("WWHD_VK_METAL_QUEUE_REST"); return e && *e ? std::clamp<unsigned>(std::strtoul(e, nullptr, 10), 0, 100) : 4u; }();
+  static const unsigned value = [] { const char* e = std::getenv("PMCS_VK_METAL_QUEUE_REST"); return e && *e ? std::clamp<unsigned>(std::strtoul(e, nullptr, 10), 0, 100) : 4u; }();
   return value;
 }
 unsigned speculative_rest_min_ms() {
-  static const unsigned value = [] { const char* e = std::getenv("WWHD_VK_METAL_QUEUE_REST_MS"); return e && *e ? std::clamp<unsigned>(std::strtoul(e, nullptr, 10), 0, 1000) : 8u; }();
+  static const unsigned value = [] { const char* e = std::getenv("PMCS_VK_METAL_QUEUE_REST_MS"); return e && *e ? std::clamp<unsigned>(std::strtoul(e, nullptr, 10), 0, 1000) : 8u; }();
   return value;
 }
 bool group_resident(const Worker& w, const PipelineRecipe& recipe) {
@@ -319,7 +319,7 @@ void save_loop(Worker& w) {
     // minutes, and an explicit checkpoint always saves the latest revision.
     // (the setup's model sweep: every few seconds, so a sweep that stops the game loses little; dsweep.cpp marks
     // its work done only once it is saved, pipeline_recipes_durable_ns)
-    static const int every = std::getenv("WWHD_DSWEEP") ? 5 : 120;
+    static const int every = std::getenv("PMCS_DSWEEP") ? 5 : 120;
     auto due = w.lastSave + std::chrono::seconds(every);
     if (w.saveWake.wait_until(lock, due, [&] { return w.saveStopped; })) break;
     lock.unlock();
@@ -453,7 +453,7 @@ void run(Worker& w, std::vector<uint8_t> seed) {
     // Prefer validated startup variants over stale recipes with the same key.
     // Retain additional levels learned in the local profile.
     size_t localCount = 0;
-    if (!std::getenv("WWHD_VK_PIPELINE_CACHE") && std::getenv("WWHD_VK_PIPELINE_CACHE_DIR")) {
+    if (!std::getenv("PMCS_VK_PIPELINE_CACHE") && std::getenv("PMCS_VK_PIPELINE_CACHE_DIR")) {
       try {
         const auto seed = std::filesystem::path("runtime/assets/pmcs") / std::filesystem::u8path(w.path).filename();
         for (auto& recipe : read_recipes(w, false, seed.generic_string()))
@@ -519,9 +519,9 @@ void run(Worker& w, std::vector<uint8_t> seed) {
 #endif
       }
     }
-    // the setup's model sweep, record only (WWHD_DSWEEP_RECORD_ONLY=1): the recipes are kept (and saved with the new
+    // the setup's model sweep, record only (PMCS_DSWEEP_RECORD_ONLY=1): the recipes are kept (and saved with the new
     // ones), but nothing is compiled ahead
-    static const bool recordOnly = [] { const char* e = std::getenv("WWHD_DSWEEP_RECORD_ONLY"); return e && *e == '1'; }();
+    static const bool recordOnly = [] { const char* e = std::getenv("PMCS_DSWEEP_RECORD_ONLY"); return e && *e == '1'; }();
     if (recordOnly) {
       std::fprintf(stderr, "[vulkan warmup] record only: %zu recipes kept, none compiled\n", loaded.size());
       w.result = {0, failed};
@@ -600,8 +600,8 @@ void run(Worker& w, std::vector<uint8_t> seed) {
             // first; this work yields to the game's own compiles like the start queue.
             if (!backgroundPlanned) {
               backgroundPlanned = true;
-              // (debug: WWHD_VK_BACKGROUND_WARM=0 leaves it out, for measurements)
-              static const bool off = std::getenv("WWHD_VK_BACKGROUND_WARM") && !std::atoi(std::getenv("WWHD_VK_BACKGROUND_WARM"));
+              // (debug: PMCS_VK_BACKGROUND_WARM=0 leaves it out, for measurements)
+              static const bool off = std::getenv("PMCS_VK_BACKGROUND_WARM") && !std::atoi(std::getenv("PMCS_VK_BACKGROUND_WARM"));
               if (!off && w.recipes.size() + 64 <= maxUnusedWarmPipelines) {
                 std::vector<std::pair<uint64_t, std::string>> rest;
                 for (const auto& [key, r] : w.recipes)
@@ -767,12 +767,12 @@ bool take_warm_pipeline(const std::vector<uint8_t>& key,
   {
     std::unique_lock lock(w.mutex);
     auto id = identity(key);
-    // Demand promotion (WWHD_VK_DEMAND_PROMOTE=1): the worker's driver compile of this very pipeline is running, so
-    // waiting for it (at most WWHD_VK_DEMAND_PROMOTE_MS, default 1000) is shorter than compiling it again from the
+    // Demand promotion (PMCS_VK_DEMAND_PROMOTE=1): the worker's driver compile of this very pipeline is running, so
+    // waiting for it (at most PMCS_VK_DEMAND_PROMOTE_MS, default 1000) is shorter than compiling it again from the
     // start. Jobs still queued are compiled by the demand path (and dropped from the queue: consumed below).
-    static const bool promote = [] { const char* e = std::getenv("WWHD_VK_DEMAND_PROMOTE"); return e && !std::strcmp(e, "1"); }();
+    static const bool promote = [] { const char* e = std::getenv("PMCS_VK_DEMAND_PROMOTE"); return e && !std::strcmp(e, "1"); }();
     if (promote && w.inDriver.contains(id)) {
-      static const int64_t limitMs = [] { const char* e = std::getenv("WWHD_VK_DEMAND_PROMOTE_MS"); return e && *e ? std::max(0, std::atoi(e)) : 1000; }();
+      static const int64_t limitMs = [] { const char* e = std::getenv("PMCS_VK_DEMAND_PROMOTE_MS"); return e && *e ? std::max(0, std::atoi(e)) : 1000; }();
       const auto started = std::chrono::steady_clock::now();
       ++w.promotions;
       w.driverDone.wait_for(lock, std::chrono::milliseconds(limitMs), [&] { return w.stopped || !w.inDriver.contains(id); });
@@ -798,7 +798,7 @@ bool take_warm_pipeline(const std::vector<uint8_t>& key,
   }
   // Cache only (default, warm_handover.h): the compile has warmed the driver cache; the render thread builds its
   // own pipeline from it (and records the recipe then), this one goes
-  static const auto use = warm_handover::use(std::getenv("WWHD_VK_WARM_HANDOVER"));
+  static const auto use = warm_handover::use(std::getenv("PMCS_VK_WARM_HANDOVER"));
   if (use == warm_handover::Use::CacheOnly) {
     destroy(w.device, entry.handles);
     std::lock_guard lock(w.mutex);

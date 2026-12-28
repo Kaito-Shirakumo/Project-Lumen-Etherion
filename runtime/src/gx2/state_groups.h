@@ -1,7 +1,7 @@
 #pragma once
 // Register state groups: what a register write can change in a renderer's resolved draw state.
 //
-// The Vulkan renderer's continued-draw fast path (gfx/vulkan/draw.cpp, WWHD_VK_FASTPATH) reuses the
+// The Vulkan renderer's continued-draw fast path (gfx/vulkan/draw.cpp, PMCS_VK_FASTPATH) reuses the
 // previous draw's shaders, render targets, pipeline and texture/sampler bindings while only
 // "continued" groups changed: ALU constants, uniform-block and vertex-buffer pointers, and the
 // per-draw dynamic words (viewport, scissor, blend colour, stencil/alpha reference, point size, index
@@ -36,7 +36,7 @@ enum StateGroup : uint8_t {
 constexpr uint32_t kSgContinuedMask = 1u << kSgAluConst | 1u << kSgUniformBlock | 1u << kSgVertexBuffer | 1u << kSgDynamic;
 // table value for DB_STENCILREFMASK(_BF): the reference byte is dynamic, the masks are pipeline state
 constexpr uint8_t kSgStencilRefMask = kSgCount;
-// Partial continuation (draw.cpp, WWHD_VK_FASTPATH_PARTIAL): a draw that registers kept from
+// Partial continuation (draw.cpp, PMCS_VK_FASTPATH_PARTIAL): a draw that registers kept from
 // continuing resolves its shaders again; with the same fetch/vertex/pixel shaders it reuses each
 // further piece of the previous draw's state while none of the groups that piece's resolution reads
 // changed (any kSgOther change resolves in full). Every register a piece's resolution reads must lie

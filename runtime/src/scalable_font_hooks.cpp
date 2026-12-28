@@ -1,12 +1,12 @@
 // The scalable font stand-in's hooks (scalable_font.h, tools/recomp/decomp_only_hooks_font.txt): the 12
 // functions the game's scalable-font manager calls and the 12 slot functions of the font's vtable.
-// DECOMP BUILD ONLY (WWHD_DECOMP; recomp.py --decomp-hooks adds the list): the normal build runs the game's
+// DECOMP BUILD ONLY (PMCS_DECOMP; recomp.py --decomp-hooks adds the list): the normal build runs the game's
 // own recompiled font module unchanged, and this file compiles to nothing there. In the decomp build the
 // decompiled manager calls these addresses through the dispatch table (runtime/src/decomp/decomp.cpp
 // gmem_call), whose entry for a hooked address is the hook; the layout code's virtual calls get there too.
 //
-// WWHD_FONT_LOG=n: logs the first n advance and glyph requests (character, caller, answer).
-// WWHD_FONT_GUARD=1: any function of the replaced module (0x028B2204-0x028E81E4) that starts running is
+// PMCS_FONT_LOG=n: logs the first n advance and glyph requests (character, caller, answer).
+// PMCS_FONT_GUARD=1: any function of the replaced module (0x028B2204-0x028E81E4) that starts running is
 // a fatal error naming it (trace.cpp calls scalable_font_guard_enter at every function entry).
 #if WWHD_DECOMP
 #include <atomic>
@@ -79,7 +79,7 @@ std::atomic<int> g_log_left{-1};
 void log_request(Cpu* c, const char* what, uint32_t ch, uint32_t answer) {
     int left = g_log_left.load(std::memory_order_relaxed);
     if (left < 0) {
-        const char* e = getenv("WWHD_FONT_LOG");
+        const char* e = getenv("PMCS_FONT_LOG");
         left = e ? atoi(e) : 0;
         g_log_left.store(left);
     }
@@ -96,7 +96,7 @@ void scalable_font_guard_enter(uint32_t addr) {
     static const uint32_t lo = GC(0x028B2204), hi = GC(0x028E81E4);
     if (addr - lo < hi - lo) {
         Cpu* c = threads::current();
-        fatal("[font] WWHD_FONT_GUARD: the replaced scalable font module ran f_%08X (lr %08X)", addr, c ? c->lr : 0);
+        fatal("[font] PMCS_FONT_GUARD: the replaced scalable font module ran f_%08X (lr %08X)", addr, c ? c->lr : 0);
     }
 }
 
@@ -201,4 +201,4 @@ void hook_028B286C(Cpu* c) { GuestMem m; MainFont fb(c); c->r[3] = slot_kind(m, 
 
 }  // extern "C"
 
-#endif  // WWHD_DECOMP
+#endif  // PMCS_DECOMP

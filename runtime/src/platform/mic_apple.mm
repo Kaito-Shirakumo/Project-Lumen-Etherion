@@ -55,7 +55,7 @@ void open_queue() {
 bool may_ask() {
     NSBundle* b = [NSBundle mainBundle];
     // (a build setup's app started from code-builds is the app's process without its Info.plist: the same)
-    const char* app = getenv("WWHD_APP_BUNDLE");
+    const char* app = getenv("PMCS_APP_BUNDLE");
     if (![[b bundlePath] hasSuffix:@".app"] && !(app && *app)) return true;
     return [b objectForInfoDictionaryKey:@"NSMicrophoneUsageDescription"] != nil;
 }

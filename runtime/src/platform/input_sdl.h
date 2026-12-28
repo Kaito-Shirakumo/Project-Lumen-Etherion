@@ -11,7 +11,7 @@ void update();
 void set_prompt_window(SDL_Window* window);
 void set_gamepad_window(SDL_Window* window);
 // Before SDL_Init: on a Steam Deck (steam_deck), lets SDL see the built-in controller next to Steam
-// Input's virtual pad, for its gyro only (motion/deck_gyro.h, issue #566; WWHD_DECK_GYRO=0: off)
+// Input's virtual pad, for its gyro only (motion/deck_gyro.h, issue #566; PMCS_DECK_GYRO=0: off)
 void prepare_deck_gyro(bool steam_deck);
 // While the game asks for text the window title shows the prompt (the frame-rate title waits).
 bool text_prompt_active();

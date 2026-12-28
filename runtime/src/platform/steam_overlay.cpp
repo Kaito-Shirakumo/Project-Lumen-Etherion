@@ -89,7 +89,7 @@ struct Xcb {
     bool load() {
         const char* name = "libxcb.so.1";
 #ifdef WWHD_TEST_STEAM_OVERLAY_XCB
-        if (const char* test = std::getenv("WWHD_TEST_XCB_LIBRARY")) name = test;
+        if (const char* test = std::getenv("PMCS_TEST_XCB_LIBRARY")) name = test;
 #endif
         lib = dlopen(name, RTLD_NOW | RTLD_LOCAL);
         if (!lib) return false;
@@ -160,7 +160,7 @@ void watch() {
         // find gamescope's root window (Steam's Xwayland server)
         Root r(x);
         std::string found;
-        for (const std::string& d : candidate_displays(std::getenv("WWHD_GAMESCOPE_DISPLAY"), std::getenv("DISPLAY"))) {
+        for (const std::string& d : candidate_displays(std::getenv("PMCS_GAMESCOPE_DISPLAY"), std::getenv("DISPLAY"))) {
             Root probe(x);
             if (!probe.connect(d.c_str()) || !probe.property("GAMESCOPE_FOCUSABLE_APPS")) continue;
             std::swap(r.c, probe.c);
@@ -169,7 +169,7 @@ void watch() {
             break;
         }
         if (found.empty()) {
-            if (!told_missing) LOG("[input] Steam overlay: no gamescope root window with Steam's focus found (looked at WWHD_GAMESCOPE_DISPLAY, DISPLAY, :0-:2); trying again every 5 s");
+            if (!told_missing) LOG("[input] Steam overlay: no gamescope root window with Steam's focus found (looked at PMCS_GAMESCOPE_DISPLAY, DISPLAY, :0-:2); trying again every 5 s");
             told_missing = true;
             std::this_thread::sleep_for(std::chrono::seconds(5));
             continue;
@@ -199,7 +199,7 @@ void watch() {
 void start() {
     static std::once_flag once;
     std::call_once(once, [] {
-        if (!wanted(gaming_mode::active(), std::getenv("WWHD_STEAM_OVERLAY"))) return;
+        if (!wanted(gaming_mode::active(), std::getenv("PMCS_STEAM_OVERLAY"))) return;
 #ifdef WWHD_STEAM_OVERLAY_XCB
         std::thread(watch).detach();
 #endif

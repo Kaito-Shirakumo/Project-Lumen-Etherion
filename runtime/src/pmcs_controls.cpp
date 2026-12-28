@@ -3,11 +3,36 @@
 #include "gfx/renderer.h"
 #include "overlay/hostui.h"
 #include "pmcs_controls.h"
+#include "pmcs_touch.h"
+#ifdef __ANDROID__
+#include "gfx/display_modes.h"
+#endif
+#ifdef __SWITCH__
+#include "../../switch/platform.hpp"
+#endif
 #include <atomic>
 #include <algorithm>
 #include <cmath>
 
 namespace pmcs {
+static std::atomic<int> mode{-1};
+bool handheld() {
+#ifdef __SWITCH__
+    if (!sd::handheld_mode()) return false;
+#endif
+    int value=mode.load();
+    if (value>=0) return value!=0;
+    std::string setting;
+    bool initial=hostui::get("pmcsHandheldTouch",setting) ? setting=="1" : default_handheld;
+    mode.compare_exchange_strong(value,int(initial));
+    return mode.load()!=0;
+}
+void set_handheld(bool enabled) {
+    panel.reset();
+    mode.store(int(enabled));
+    hostui::set("pmcsHandheldTouch",enabled ? "1" : "0");
+}
+
 static std::atomic<int> selected{-1};
 int menu_key() {
     int current = selected.load();
@@ -27,7 +52,7 @@ void set_menu_key(int key) {
 
 // TraceMain is the guest's interactive scissors state. Expire the
 // input when the guest stops ticking it, including on scene changes.
-static std::atomic<uint64_t> traceUntil{}, menuUntil{};
+static std::atomic<uint64_t> traceUntil{};
 static std::atomic<uint32_t> scissors{};
 static uint32_t pack(float x,float y) {
     return 0x80000000u | (uint32_t(y)<<12) | uint32_t(x);
@@ -48,21 +73,47 @@ extern "C" void pmcs_trace_tick(unsigned self) {
     if (traceUntil.exchange(frame+3)<frame) TRACE("[pmcs] scissors active at %.1f %.1f",x,y);
 }
 
-static std::atomic<uint64_t> menuSession{}, worldReady{}, worldPress{};
-static std::atomic<bool> worldMenu{};
-
-// Only the interactive world-map state polls the menu button at 0265D934.
-// Join its normal success branch, which pauses movement and owns menu exit.
+// A single VPAD edge belongs to the next eligible guest input poll.
+// The owner at 100B5F6C is shared by the field and the world map.
+static std::atomic<uint64_t> menuPress{};
+static uint32_t menu_owner() {
+    const auto addr=ld32(0x100b5f6c);
+    return addr>=mem::kMem2Start && addr<=mem::kMem2End-0x28 ? addr : 0;
+}
+static bool guest_object(uint32_t addr,uint32_t bytes) {
+    return addr>=mem::kMem2Start && addr<=mem::kMem2End-bytes && !(addr&3);
+}
+// CNFP01 TalkMgr. 025E65E4 walks additional talk handles at +0x10.
+// 025E49EC resolves the primary window through +0x18. Its BusyTalk
+// predicate at 025EC26C accepts only states 0 and 14 as inactive.
+static bool dialogue_idle() {
+    const auto mgr=ld32(0x100b5f7c);
+    if (!guest_object(mgr,0x1c) || ld32(mgr+0x10)!=mgr+0x10) return false;
+    const auto handle=ld32(mgr+0x18);
+    if (!guest_object(handle,8)) return false;
+    const auto window=ld32(handle+4);
+    if (!guest_object(window,0x1931)) return false;
+    const auto state=ld32(window+0x1910);
+    return (state==0 || state==14) && !ld8(window+0x1930);
+}
+static bool take_menu_press(bool world=false) {
+    const auto edge=menuPress.exchange(0);
+    if (!edge || edge!=render::frame_count()+1) return false;
+    const auto owner=menu_owner();
+    if (!owner) return false;
+    const auto state=ld32(owner);
+    if (state && !(world && state==4 && ld8(owner+0x24))) return false;
+    return dialogue_idle() && !pmcs::help_visible() && traceUntil.load()<render::frame_count();
+}
 extern "C" void pmcs_world_request(Cpu* c, unsigned) {
-    const auto frame=render::frame_count();
-    worldReady.store(frame+2);
-    const auto until=worldPress.exchange(0);
-    if (until && frame<=until) c->r[3]=1;
+    // At 0265D938 the game itself has already checked world-map focus.
+    // Check native requests as well as the remapped host trigger.
+    const bool requested=take_menu_press(true);
+    if (!dialogue_idle()) c->r[3]=0;
+    else if (requested) c->r[3]=1;
 }
 extern "C" void pmcs_world_open(Cpu*, unsigned) {
-    worldReady.store(0);
-    worldMenu.store(true);
-    menuSession.store(render::frame_count()+90);
+    menuPress.store(0);
     LOG("[Plus] Weltkarte | Menue angefordert");
 }
 static std::atomic<int> shoulder{};
@@ -86,6 +137,10 @@ bool pmcs::cursor(float& x,float& y,bool& down) {
 
 namespace {
 std::atomic<uint64_t> helpUntil{};
+}
+void pmcs::reset_controls() {
+    menuPress=0; pointer=0; shoulder=0; traceUntil=0; helpUntil=0; scissors=0;
+    reset_shop_input();
 }
 bool pmcs::help_visible() {
     const auto until=helpUntil.load();
@@ -124,19 +179,46 @@ static void navigate(float& x,float& y,int dx,int dy) {
 enum class FieldMenu { Blocked, Ready, Open };
 static FieldMenu field_menu() {
     const auto field=ld32(0x100b5eec);
-    if (!field || ld8(field+0x68) || !ld8(field+0x54)) return FieldMenu::Blocked;
+    if (field<mem::kMem2Start || field>mem::kMem2End-0x69) return FieldMenu::Blocked;
+    // The field can be paused while its menu owns input.
+    if (ld32(field+0x38)==29 || ld32(field+0x38)==30) return FieldMenu::Open;
+    if (ld8(field+0x68) || !ld8(field+0x54) || ld8(field+0x55) ||
+        ld8(field+0x58) || ld8(field+0x5b)) return FieldMenu::Blocked;
     switch (ld32(field+0x38)) {
         case 11: return FieldMenu::Ready; // interactive field update (022B3638)
-        case 29: case 30: return FieldMenu::Open; // opening and running the menu
         default: return FieldMenu::Blocked;
     }
 }
 
 extern "C" int pmcs_menu_request() {
-    const auto until = menuUntil.exchange(0);
-    if (!until || render::frame_count() > until || field_menu()!=FieldMenu::Ready) return 0;
-    menuSession.store(render::frame_count()+90);
-    TRACE("[pmcs] field menu requested");
+    if (!take_menu_press() || field_menu()!=FieldMenu::Ready) return 0;
+    // Follow 022B26E4 -> 02323920 to the current field actor.
+    // 023226DC tests a pending native action (0x80) and vetoes from
+    // 0231D110, 0231B1B0 and 0231B370. A host press is independent:
+    // check the control locks without requiring a native action.
+    auto mgr=ld32(0x100b5ef0);
+    if (!guest_object(mgr,16)) return 0;
+    auto list=ld32(mgr+12);
+    if (!guest_object(list,4)) return 0;
+    auto entry=ld32(list);
+    if (!guest_object(entry,8)) return 0;
+    auto actor=ld32(entry+4);
+    if (!guest_object(actor,0xcd6)) return 0;
+    // 0231BB80 checks the active actor. Scripted actors may still
+    // receive field updates during the harbour arrival.
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    // 0231BB70 and 0231D0B0 mask the action flags. 0231D110 tests
+    // only bit 2 at actor + 0xC08 + 0x50. Neither word must be zero.
+    const bool locked=(ld32(actor+0x97c)&0x626u) || (ld32(actor+0xc58)&4u);
+#else
+    const bool locked=ld32(actor+0x97c) || ld32(actor+0xc58);
+#endif
+    if (!(ld32(actor+0x520)&1) || locked ||
+        ld16(actor+0xcd4) || ld16(actor+0xcc4)) {
+        LOG("[Plus] field input locked");
+        return 0;
+    }
+    LOG("[Plus] field menu requested");
     return 1;
 }
 
@@ -158,37 +240,71 @@ extern "C" void __wrap_imp_vpad_VPADRead(Cpu* c) {
     const auto button=buttons[pmcs::menu_key()];
     const auto frame = render::frame_count();
     const auto field=field_menu();
-    if (field!=FieldMenu::Ready) menuUntil.store(0);
-    const bool world=frame && frame<=worldReady.load() && field==FieldMenu::Blocked;
-    if (!world) worldPress.store(0);
-    if (field!=FieldMenu::Blocked) worldMenu.store(false);
-    if (field!=FieldMenu::Open && !worldMenu.load()) menuSession.store(0);
+    // Read the same owner/state as 024171EC and 024175AC before any
+    // touch early return. A tap can finish the Out animation without B.
+    const auto menu=menu_owner();
+    const auto state=menu ? ld32(menu) : 0;
+    const bool interactive=state==2 && (field==FieldMenu::Open || ld8(menu+0x24));
+    static thread_local uint64_t last=0, repeat=0;
+    static thread_local float x=0, y=0;
+    static thread_local bool dragging=false;
+    shoulder.store(0);
+    if (!interactive) {
+        helpUntil.store(0);
+        if (pointer.exchange(0)) LOG("[Plus] Menue geschlossen");
+        dragging=false;
+        last=repeat=0;
+    }
+    pmcs::TouchSample contact{};
+    const bool finger=pmcs::handheld() && pmcs::panel.read(contact);
+    const bool selling=pmcs::sell_input(status,finger || ld16(status+0x56));
+#ifdef __ANDROID__
+    // One physical screen: show the touch sheet only while its menu owns
+    // input. The TV scan keeps running underneath the full-screen menu.
+    float shopX,shopY,shopWidth,shopHeight;
+    gfx::g_startup_gamepad = interactive || selling || pmcs::shop_focus(shopX,shopY,shopWidth,shopHeight);
+#endif
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    // A second VPADRead in this frame has no trigger bit. Keep the
+    // first sample until the field/map hook consumes it exactly once.
+    const auto pending=menuPress.load();
+    if (pending && (pending!=frame+1 || interactive || !menu || finger || selling || !dialogue_idle()))
+        menuPress.store(0);
+#else
+    menuPress.store(0);
+#endif
     if (button) {
-        if (ld32(status+4) & button) {
-            if (field==FieldMenu::Ready) menuUntil.store(frame + 3);
-            else if (world) worldPress.store(frame+2);
-            else TRACE("[pmcs] field menu blocked at frame %llu",(unsigned long long)frame);
+        if (!finger && !selling && menu && (ld32(status+4) & button)) {
+            if (interactive) {
+                // Use the menu's native Back action. Touch and controller
+                // exits then follow exactly the same guest state machine.
+                st32(status,ld32(status)|input::kB);
+                st32(status+4,ld32(status+4)|input::kB);
+            } else if ((state==0 || (state==4 && ld8(menu+0x24))) && dialogue_idle() && !pmcs::help_visible() && traceUntil.load()<frame) {
+                menuPress.store(frame+1);
+            }
         }
         for (uint32_t off : {0u,4u,8u}) st32(status+off,ld32(status+off)&~button);
     }
 
-    static thread_local uint64_t last=0, repeat=0;
-    static thread_local float x=0, y=0;
-    static thread_local bool dragging=false;
-    const auto session=menuSession.load();
-    const auto menu=session ? ld32(0x100b5f6c) : 0;
-    shoulder.store(0);
-    if (pmcs::shop_input(status)) {
+    if (finger) {
+        for (uint32_t off : {0x52u,0x5au,0x62u}) {
+            st16(status+off,contact.x);
+            st16(status+off+2,contact.y);
+            st16(status+off+4,contact.down ? 1 : 0);
+            st16(status+off+6,contact.down ? 0 : 3);
+        }
+        pointer.store(0);
+        dragging=false;
+        last=repeat=0;
+        return;
+    }
+    if (selling || pmcs::shop_input(status)) {
         pointer.store(0);
         dragging=false;
         return;
     }
-    if (worldMenu.load() && (!menu || !ld32(menu) || !ld8(menu+0x24))) {
-        worldMenu.store(false);
-        menuSession.store(0);
-    }
-    if(menu && frame && (field==FieldMenu::Open || worldMenu.load()) && ld32(menu)==2) {
-        menuSession.store(frame+1);
+    if (interactive && frame) {
         if(!pointer.load()) {
             x=658; y=46; last=frame; repeat=0;
             dragging=false;
@@ -237,9 +353,6 @@ extern "C" void __wrap_imp_vpad_VPADRead(Cpu* c) {
         if(down) touch(status,x,y);
         return;
     }
-    if(session && frame>session) menuSession.store(0);
-    helpUntil.store(0);
-    if(pointer.exchange(0)) { LOG("[Plus] Menue geschlossen"); last=0; }
     const float ax=ldf32(status+0x14), ay=ldf32(status+0x18);
     const float magnitude=std::hypot(ax,ay);
     const auto point=scissors.load();

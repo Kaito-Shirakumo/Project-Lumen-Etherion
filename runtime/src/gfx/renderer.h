@@ -1,11 +1,11 @@
 // Renderer selection and dispatch. One executable can contain both renderers (macOS default build:
-// WWHD_RENDERER=BOTH): Metal (gfx/metal_*.mm, namespace gfx) and Vulkan (gfx/vulkan/*, namespace
+// PMCS_RENDERER=BOTH): Metal (gfx/metal_*.mm, namespace gfx) and Vulkan (gfx/vulkan/*, namespace
 // gfxvk). Each fills a Backend table; the GX2 layer and the host (windows, menus, save states) call
 // the functions below, which forward to the renderer chosen once at start-up.
 //
 // Choice, highest priority first:
 //   --renderer=metal|vulkan (or --renderer metal|vulkan)   command line
-//   WWHD_RENDERER_RUNTIME=metal|vulkan                      environment (tests)
+//   PMCS_RENDERER_RUNTIME=metal|vulkan                      environment (tests)
 //   Graphics > Renderer                                     saved setting (display.plist, "renderer")
 //   Metal                                                   default
 // If Vulkan cannot start (no Vulkan loader / MoltenVK / suitable device), the game starts with Metal
@@ -166,7 +166,7 @@ inline void ss_reset() { g_backend->ss_reset(); }
 uint64_t frame_count();  // 0 before the renderer started
 inline void request_tv_dump(const std::string& path, int frames_ahead) { g_backend->request_tv_dump(path, frames_ahead); }
 inline void request_capture() { g_backend->request_capture(); }
-void shutdown();         // once, on the way out (Quit, window closed, WWHD_EXIT_AT_FRAME)
+void shutdown();         // once, on the way out (Quit, window closed, PMCS_EXIT_AT_FRAME)
 
 inline float res_scale() { return g_backend->res_scale(); }
 inline void set_res_scale(float f) { g_backend->set_res_scale(f); }
@@ -180,8 +180,8 @@ inline void set_aniso(bool v) { g_backend->set_aniso(v); }
 float bloom_strength();
 void set_bloom_strength(float strength);
 // Sharpening (#746): contrast-adaptive sharpening of the TV picture's scene before the HUD, 0 off (default)
-// .. 1 full; WWHD_SHARPEN=0..1. Colour saturation: 1 the original (default), 0 grey, 1.3 "Vivid", 2 at most;
-// WWHD_VIBRANCE=0..2. Both renderers, after FXAA (gfx/post_color.h). post_color_active: either is on.
+// .. 1 full; PMCS_SHARPEN=0..1. Colour saturation: 1 the original (default), 0 grey, 1.3 "Vivid", 2 at most;
+// PMCS_VIBRANCE=0..2. Both renderers, after FXAA (gfx/post_color.h). post_color_active: either is on.
 float sharpen();
 void set_sharpen(float strength);
 float vibrance();
@@ -193,30 +193,30 @@ void set_grass_distance(int distance);
 // Horizon haze, the pale band low in the sky: 1 original, 0 removed (a deeper blue sky). Shared by both
 // renderers; below 1 the sky-cloud hook (cloud_proto.cpp) is active.
 float horizon_haze();
-// Cloud shadows on the sea, islands and characters (off: the original game). WWHD_CLOUD_SHADOWS=1.
+// Cloud shadows on the sea, islands and characters (off: the original game). PMCS_CLOUD_SHADOWS=1.
 bool cloud_shadows();
-// Cloud style: 0 Original (the game's own clouds), 1 Toon clouds (Lite), 2 Toon clouds (High). WWHD_CLOUD_STYLE.
+// Cloud style: 0 Original (the game's own clouds), 1 Toon clouds (Lite), 2 Toon clouds (High). PMCS_CLOUD_STYLE.
 int cloud_style();
 void set_cloud_style(int style);
 void set_cloud_shadows(bool on);
 // Full-size torchlight: the half-size point-light buffer at the screen's resolution, so lit objects get no
-// blocky, flickering outlines (on by default, off on Android; off: the original game). WWHD_FULL_LIGHT=0|1.
+// blocky, flickering outlines (on by default, off on Android; off: the original game). PMCS_FULL_LIGHT=0|1.
 // gfx/area_sample.h.
 bool full_light();
 void set_full_light(bool on);
 // Sharper text: the game's glyphs keep crisp edges at internal resolutions above 1x instead of being
-// magnified soft (on by default; no change at 1x; off: the original game). WWHD_SHARP_TEXT=0|1. gfx/sharp_text.h.
+// magnified soft (on by default; no change at 1x; off: the original game). PMCS_SHARP_TEXT=0|1. gfx/sharp_text.h.
 bool sharp_text();
 void set_sharp_text(bool on);
 // Shadow blur, the Graphics menu's original / depth-aware / hybrid. shadow_edges: the game's blur of the sun shadow
 // mask skips taps at another depth, so lit foreground objects leave no unshadowed border on what is behind
 // them, the outer halo (gfx/area_sample.h). Off by default, the console's blur (original);
-// WWHD_SHADOW_EDGES=1 turns it on.
+// PMCS_SHADOW_EDGES=1 turns it on.
 bool shadow_edges();
 void set_shadow_edges(bool on);
 // shadow_rims: with shadow edges, hybrid mode keeps the game's original blur on interiors and near sides
 // of outlines (exact inner halos) while substituting depth-aware softening where a nearer silhouette would
-// cast an outer halo. On by default; WWHD_SHADOW_RIMS=0 keeps every surface to its own shadow both ways
+// cast an outer halo. On by default; PMCS_SHADOW_RIMS=0 keeps every surface to its own shadow both ways
 // (depth-aware).
 bool shadow_rims();
 void set_shadow_rims(bool on);
@@ -228,7 +228,7 @@ inline void set_fxaa(bool v) { g_backend->set_fxaa(v); }
 // FXAA (#587): with it on, the TV picture's scene is smoothed at the first HUD layout drawn into it
 // (OP_HUD_LAYOUT, hud_layout.h), so the HUD and text stay sharp, and the window composition does not
 // smooth that picture again; a picture without a HUD layout (cutscenes, title 2D) is smoothed when
-// it is shown, as before. WWHD_FXAA_HUD=1 (read once): the old way, FXAA over the whole picture
+// it is shown, as before. PMCS_FXAA_HUD=1 (read once): the old way, FXAA over the whole picture
 // when it is shown.
 bool fxaa_over_hud();
 inline bool fxaa_before_hud() { return g_backend && g_backend->fxaa && g_backend->fxaa() && !fxaa_over_hud(); }

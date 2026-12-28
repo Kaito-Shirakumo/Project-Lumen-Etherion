@@ -18,7 +18,7 @@ extern "C" void f_026876F4_orig(Cpu* c);
 namespace mod_stages_map {
 uint32_t g_coordinator = 0;  // the game's map coordinator (its last updateMapKind)
 bool trace() {
-    static const bool on = [] { const char* e = getenv("WWHD_MOD_STAGE_MAP_TRACE"); return e && *e == '1'; }();
+    static const bool on = [] { const char* e = getenv("PMCS_MOD_STAGE_MAP_TRACE"); return e && *e == '1'; }();
     return on;
 }
 }  // namespace mod_stages_map

@@ -53,7 +53,7 @@ inline constexpr uint8_t kRecordVersion = 1;
 inline constexpr size_t kMaxRecord = 3 + 3 * kSlots;
 std::vector<uint8_t> encode(const Look& l);
 bool decode(const uint8_t* data, size_t size, Look& out);
-// "hair=FFEF10,tunic=E52B36" (tests, logs, WWHD_LINK_APPEARANCE); unknown names or bad colours: false
+// "hair=FFEF10,tunic=E52B36" (tests, logs, PMCS_LINK_APPEARANCE); unknown names or bad colours: false
 std::string to_text(const Look& l);
 bool from_text(const std::string& text, Look& out);
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Decomp build, fast mode (cmake WWHD_DECOMP_FAST_NATIVE_MATH): native C++ versions of the game's hot GHS libm
+// Decomp build, fast mode (cmake PMCS_DECOMP_FAST_NATIVE_MATH): native C++ versions of the game's hot GHS libm
 // functions, computing exactly what their recompiled originals return (hostrt_native_math.cpp).
 //
 // Each function takes the argument register(s) as the guest call passes them (f1, f2: doubles, a float argument as

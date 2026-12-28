@@ -1,18 +1,18 @@
 // Cloud research prototype, Metal side (cloud_proto.cpp has the game side; off by default).
 //
-// WWHD_CLOUDS_PROTO=sdf     each sky cloud (vrkumo) of the game becomes a toon-shaded SDF cumulus:
+// PMCS_CLOUDS_PROTO=sdf     each sky cloud (vrkumo) of the game becomes a toon-shaded SDF cumulus:
 //                           a camera-facing impostor quad per cloud, raymarched against a few
 //                           smooth-unioned spheres with a flat base, displaced by a baked tiling 3D
 //                           noise; 3 hard light bands from the game's sun and cloud palette, a cool
 //                           underside, a sun-side rim and a noise-frayed fringe.
-// WWHD_CLOUDS_PROTO=volume  one full-screen pass: a raymarched cloud slab whose coverage comes from the
+// PMCS_CLOUDS_PROTO=volume  one full-screen pass: a raymarched cloud slab whose coverage comes from the
 //                           same game clouds, with posterised (banded) light (option D, for comparison)
-// WWHD_CLOUDS_PROTO=hide    only skip the game's cards (A/B reference)
-// WWHD_CLOUDS_PROTO=mark    keep the game's cards (timing reference with WWHD_CLOUDS_TIME)
-// WWHD_CLOUDS_TIME=1        draws the clouds in their own command buffer and logs its GPU time
-// WWHD_CLOUDS_REPEAT=n      draws the pass n times (timing only)
-// WWHD_CLOUDS_LOG=1         logs the snapshot now and then (calibration)
-// WWHD_SKY_GRADE=x          (sdf/volume/hide) 0..1: deepens the sky behind the clouds (research only)
+// PMCS_CLOUDS_PROTO=hide    only skip the game's cards (A/B reference)
+// PMCS_CLOUDS_PROTO=mark    keep the game's cards (timing reference with PMCS_CLOUDS_TIME)
+// PMCS_CLOUDS_TIME=1        draws the clouds in their own command buffer and logs its GPU time
+// PMCS_CLOUDS_REPEAT=n      draws the pass n times (timing only)
+// PMCS_CLOUDS_LOG=1         logs the snapshot now and then (calibration)
+// PMCS_SKY_GRADE=x          (sdf/volume/hide) 0..1: deepens the sky behind the clouds (research only)
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -700,7 +700,7 @@ static void encode(id<MTLRenderCommandEncoder> enc, const cloud_proto::Snapshot&
     [enc setFragmentBuffer:ib offset:0 atIndex:1];
     [enc setFragmentTexture:noise atIndex:0];
     [enc setFragmentSamplerState:samp atIndex:0];
-    static const int repeat = getenv("WWHD_CLOUDS_REPEAT") ? std::max(1, atoi(getenv("WWHD_CLOUDS_REPEAT"))) : 1;
+    static const int repeat = getenv("PMCS_CLOUDS_REPEAT") ? std::max(1, atoi(getenv("PMCS_CLOUDS_REPEAT"))) : 1;
     if (mode == cloud_proto::kVolume || mode == cloud_proto::kCombo) {
         if (id<MTLRenderPipelineState> p = pipe(@"vol_vs", @"vol_fs")) {
             [enc setRenderPipelineState:p];
@@ -718,7 +718,7 @@ static void encode(id<MTLRenderCommandEncoder> enc, const cloud_proto::Snapshot&
             [enc setVertexBuffer:ib offset:0 atIndex:1];
             [enc setFragmentBuffer:ib offset:0 atIndex:1];
             Globals g2 = g;
-            g2.extra[0] = envf("WWHD_CLOUDS_STEPS_C", 48.0f);
+            g2.extra[0] = envf("PMCS_CLOUDS_STEPS_C", 48.0f);
             [enc setVertexBytes:&g2 length:sizeof g2 atIndex:0];
             [enc setFragmentBytes:&g2 length:sizeof g2 atIndex:0];
         }
@@ -730,7 +730,7 @@ static void encode(id<MTLRenderCommandEncoder> enc, const cloud_proto::Snapshot&
     }
 }
 
-// ---- GPU timing (WWHD_CLOUDS_TIME): the cloud draws get their own command buffer
+// ---- GPU timing (PMCS_CLOUDS_TIME): the cloud draws get their own command buffer
 static std::atomic<uint64_t> g_time_ns{0}, g_time_n{0};
 static void timed_commit(const char* what) {
     end_encoder();
@@ -759,7 +759,7 @@ void flush();
 static void timed_commit(const char* what);
 void flush();
 
-// ---- full resolution (WWHD_CLOUDS_FULLRES=1): the clouds are drawn right after the draw that composites
+// ---- full resolution (PMCS_CLOUDS_FULLRES=1): the clouds are drawn right after the draw that composites
 // the half-res sky buffer into the full-resolution target, with that draw's depth test
 static Surface* g_sky = nullptr;
 static uint64_t g_skyFrame = ~0ull;
@@ -776,7 +776,7 @@ void clouds_after_sky_composite(id<MTLRenderCommandEncoder> enc, const uint32_t*
     g_composites++;
     g_pendingSeq = 0;
     g_skySeq = 0;
-    static const bool trace = env_on("WWHD_CLOUDS_LOG");
+    static const bool trace = env_on("PMCS_CLOUDS_LOG");
     if (trace && R.frame % 150 == 0)
         LOG("[clouds] sky composite: target %lux%lu depth %d DB_DEPTH_CONTROL %08X vp z %.3f..%.3f",
             R.passColor[0] ? (unsigned long)R.passColor[0]->tex.width : 0, R.passColor[0] ? (unsigned long)R.passColor[0]->tex.height : 0,
@@ -791,7 +791,7 @@ void clouds_after_sky_composite(id<MTLRenderCommandEncoder> enc, const uint32_t*
             dd.depthWriteEnabled = NO;
             return [R.device newDepthStencilStateWithDescriptor:dd];
         }();
-        static const bool timing = env_on("WWHD_CLOUDS_TIME");
+        static const bool timing = env_on("PMCS_CLOUDS_TIME");
         if (timing && ensure) {  // the full-resolution cloud pass in a command buffer of its own
             Surface* colors[8];
             uint32_t slices[8];
@@ -820,18 +820,18 @@ bool clouds_shadow_target(Surface* s) { return g_shadowSeq && s == g_shadowColor
 bool clouds_shadow_depth(Surface* s) { return g_shadowSeq && g_shadowDepth && s->addr == g_shadowDepth->addr && g_shadowFrame == R.frame; }
 void clouds_shadows_now() {
     if (!g_shadowSeq) return;
-    static const uint64_t traceFrame = getenv("WWHD_CLOUDS_TRACE_FRAME") ? strtoull(getenv("WWHD_CLOUDS_TRACE_FRAME"), nullptr, 10) : 0;
+    static const uint64_t traceFrame = getenv("PMCS_CLOUDS_TRACE_FRAME") ? strtoull(getenv("PMCS_CLOUDS_TRACE_FRAME"), nullptr, 10) : 0;
     if (traceFrame && R.frame == traceFrame) LOG("[ctrace] shadows applied before draw %llu", (unsigned long long)R.drawCount);
     uint32_t seq = g_shadowSeq;
     g_shadowSeq = 0;
-    static const bool timing = env_on("WWHD_CLOUD_SHADOWS_TIME");
+    static const bool timing = env_on("PMCS_CLOUD_SHADOWS_TIME");
     // several surfaces can share an address (other shapes or formats): take the ones the last pass on
     // this picture used, where the later scene draws (islands, Link, the boat) went
     Surface* color = g_shadowColor;
     Surface* depth = g_shadowDepth;
     if (R.passColor[0] && R.passColor[0]->addr == color->addr) color = R.passColor[0];
     if (R.passDepth && R.passDepth->addr == depth->addr) depth = R.passDepth;
-    static const bool logOn = env_on("WWHD_CLOUDS_LOG");
+    static const bool logOn = env_on("PMCS_CLOUDS_LOG");
     if (logOn && R.frame % 150 == 0)
         LOG("[shadows] applied: colour %s, depth %s", color == g_shadowColor ? "as composited" : "of the last pass",
             depth == g_shadowDepth ? "as composited" : "of the last pass");
@@ -840,7 +840,7 @@ void clouds_shadows_now() {
     if (timing) timed_commit("cloud shadows");
 }
 
-// ---- cloud shadows (Graphics > Cloud shadows; WWHD_CLOUD_SHADOWS=1): after the sky composite, the
+// ---- cloud shadows (Graphics > Cloud shadows; PMCS_CLOUD_SHADOWS=1): after the sky composite, the
 // opaque picture and its depth are complete; the shadow map is drawn, then the apply pass multiplies
 // the colour target where clouds cover the light
 struct ShadowGlobals { float view[12], proj[4], sun[4], layer[4], look[4]; };
@@ -910,16 +910,16 @@ static void draw_cloud_shadows(const cloud_proto::Snapshot& s, Surface* color, u
     sky::SkyFrame sf;
     cloud_proto::sky_frame(s, aspect, 0, sf);
     for (int i = 0; i < 4; i++) g.sun[i] = sf.sun[i];
-    static const float layerH = envf("WWHD_CLOUD_SHADOW_HEIGHT", 6000.0f), half = envf("WWHD_CLOUD_SHADOW_RANGE", 24000.0f);
+    static const float layerH = envf("PMCS_CLOUD_SHADOW_HEIGHT", 6000.0f), half = envf("PMCS_CLOUD_SHADOW_RANGE", 24000.0f);
     g.layer[0] = layerH, g.layer[1] = half, g.layer[2] = s.eye[1], g.layer[3] = (float)s.nShadow;
     // subtle: darker at noon, weaker as the sun gets low (warmth) and in storms, none at night
-    static const float dark = envf("WWHD_CLOUD_SHADOW_DARKNESS", 0.35f);
+    static const float dark = envf("PMCS_CLOUD_SHADOW_DARKNESS", 0.35f);
     float strengthK = std::clamp(1.0f - 0.6f * s.strength, 0.3f, 1.0f);
     g.look[0] = dark * (1.0f - 0.7f * sf.lit[3]) * strengthK;
-    g.look[1] = envf("WWHD_CLOUD_SHADOW_SOFTNESS", 0.04f);
-    g.look[2] = envf("WWHD_CLOUD_SHADOWS_DEBUG", 0.0f);
-    g.look[3] = envf("WWHD_CLOUD_SHADOW_ZMODE", 1.0f);  // GX2 depth is 0..1 (D3D-style)
-    static const bool logOn = env_on("WWHD_CLOUDS_LOG");
+    g.look[1] = envf("PMCS_CLOUD_SHADOW_SOFTNESS", 0.04f);
+    g.look[2] = envf("PMCS_CLOUD_SHADOWS_DEBUG", 0.0f);
+    g.look[3] = envf("PMCS_CLOUD_SHADOW_ZMODE", 1.0f);  // GX2 depth is 0..1 (D3D-style)
+    static const bool logOn = env_on("PMCS_CLOUDS_LOG");
     if (logOn && R.frame % 150 == 0)
         LOG("[shadows] near %g far %g aspect %g fovy %g eye y %.0f, %d clouds, darkness %.2f (warm %.2f strength %.2f)", s.viewNear,
             s.viewFar, s.viewAspect, s.fovy, s.eye[1], s.nShadow, g.look[0], sf.lit[3], s.strength);
@@ -967,11 +967,11 @@ static void draw_cloud_shadows(const cloud_proto::Snapshot& s, Surface* color, u
 }
 
 // draw(), right after the pass is open, for every game draw between OP_CLOUDS_BEGIN and _END: with
-// WWHD_CLOUDS_PROTO=mark and timing, the game's own cards start a command buffer of their own
+// PMCS_CLOUDS_PROTO=mark and timing, the game's own cards start a command buffer of their own
 static void clouds_end();
 void clouds_mark_start(Surface* const* colors, const uint32_t* colorSlices, Surface* depth, uint32_t depthSlice,
                        bool (*ensure)(Surface* const*, const uint32_t*, Surface*, uint32_t)) {
-    static const bool timing = env_on("WWHD_CLOUDS_TIME");
+    static const bool timing = env_on("PMCS_CLOUDS_TIME");
     if (cloud_proto::mode() != cloud_proto::kMark || cloud_proto::g_drawn) return;
     cloud_proto::g_drawn = true;
     if (timing) {
@@ -985,7 +985,7 @@ void clouds_mark_start(Surface* const* colors, const uint32_t* colorSlices, Surf
 bool clouds_draw(id<MTLRenderCommandEncoder> enc, const MTLViewport& vp, Surface* const* colors, const uint32_t* colorSlices,
                  Surface* depth, uint32_t depthSlice, bool (*ensure)(Surface* const*, const uint32_t*, Surface*, uint32_t)) {
     const int mode = cloud_proto::mode();
-    static const bool timing = env_on("WWHD_CLOUDS_TIME");
+    static const bool timing = env_on("PMCS_CLOUDS_TIME");
     if (mode == cloud_proto::kMark || mode == cloud_proto::kOff) return false;  // the game's own cards
     if (cloud_proto::g_drawn) return true;
     cloud_proto::g_drawn = true;
@@ -995,8 +995,8 @@ bool clouds_draw(id<MTLRenderCommandEncoder> enc, const MTLViewport& vp, Surface
         enc = R.enc;
     }
     // High: the full-resolution picture; Lite: the half-resolution sky buffer (a quarter of the pixels).
-    // WWHD_CLOUDS_FULLRES=0|1 overrides.
-    static const char* fullresEnv = getenv("WWHD_CLOUDS_FULLRES");
+    // PMCS_CLOUDS_FULLRES=0|1 overrides.
+    static const char* fullresEnv = getenv("PMCS_CLOUDS_FULLRES");
     const bool fullres = fullresEnv ? strcmp(fullresEnv, "0") != 0 : cloud_proto::tier() != 1;
     encode(enc, *cloud_proto::snapshot(cloud_proto::g_active_seq), vp, fullres ? 0 : kClouds);
     if (fullres) {  // the clouds go into the full-resolution picture where the sky buffer is composited
@@ -1016,7 +1016,7 @@ void sky_clouds_begin(const uint32_t* regs, uint32_t seq) {
         g_sky = R.passColor[0], g_skyFrame = R.frame, g_skySeq = seq;
         opened++;
     }
-    static const bool logOn = env_on("WWHD_CLOUDS_LOG");
+    static const bool logOn = env_on("PMCS_CLOUDS_LOG");
     if (logOn && begins % 300 == 0) LOG("[shadows] sky begins %llu, with an open sky pass %llu, composites %llu", (unsigned long long)begins,
                                         (unsigned long long)opened, (unsigned long long)g_composites);
     if (render::horizon_haze() >= 1.0f && cloud_proto::mode() == cloud_proto::kOff) return;

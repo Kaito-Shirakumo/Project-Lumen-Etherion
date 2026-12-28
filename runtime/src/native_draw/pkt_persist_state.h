@@ -1,4 +1,4 @@
-// native_draw/pkt_persist_state.h: the data a persistent packet state carries (WWHD_NATIVE_PKT_PERSIST, decomp build
+// native_draw/pkt_persist_state.h: the data a persistent packet state carries (PMCS_NATIVE_PKT_PERSIST, decomp build
 // fast mode; the logic is native_draw/pkt_persist.h). Included by gfx/vulkan/draw.cpp inside namespace gfxvk before
 // LoweredKind, which holds one Extra per lowered state (moved with the state when it is swapped).
 #pragma once

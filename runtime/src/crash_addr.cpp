@@ -22,9 +22,25 @@
 #include <windows.h>
 #else
 #include <dlfcn.h>
+#if defined(__ANDROID__) || defined(__SWITCH__)
+#include <unwind.h>
+static int backtrace(void** entries, int capacity) {
+    struct Trace { void** entries; int count, capacity; } trace{entries,0,capacity};
+    _Unwind_Backtrace([](_Unwind_Context* ctx, void* opaque) {
+        auto& t=*static_cast<Trace*>(opaque);
+        if (t.count>=t.capacity) return _URC_END_OF_STACK;
+        t.entries[t.count++]=reinterpret_cast<void*>(_Unwind_GetIP(ctx));
+        return _URC_NO_REASON;
+    }, &trace);
+    return trace.count;
+}
+#else
 #include <execinfo.h>
+#endif
 #include <signal.h>
+#ifndef __SWITCH__
 #include <sys/ucontext.h>
+#endif
 #endif
 
 namespace crash_addr {
@@ -171,7 +187,11 @@ void host_backtrace(int fd, Out out, const void*) {
 
 uintptr_t context_pc(const void* ucontext) {
     if (!ucontext) return 0;
+#ifndef __SWITCH__
     const ucontext_t* uc = (const ucontext_t*)ucontext;
+#else
+    auto uc = ucontext;
+#endif
 #if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
     return (uintptr_t)uc->uc_mcontext->__ss.__pc;
 #elif defined(__APPLE__) && defined(__x86_64__)

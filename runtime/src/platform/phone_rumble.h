@@ -39,9 +39,9 @@ inline bool allowed(Mode mode, bool touchActive, bool hasControllerRumble) {
     if (mode == kDevice || mode == kBoth) return true;
     return mode != kOff && (touchActive || (mode == kFallback && !hasControllerRumble));
 }
-inline std::atomic<Mode> choice{parse(std::getenv("WWHD_PHONE_RUMBLE"))};
+inline std::atomic<Mode> choice{parse(std::getenv("PMCS_PHONE_RUMBLE"))};
 inline std::atomic<bool> last_input_touch{false};
-inline bool env_override() { return std::getenv("WWHD_PHONE_RUMBLE") != nullptr; }
+inline bool env_override() { return std::getenv("PMCS_PHONE_RUMBLE") != nullptr; }
 // Bound JNI/service work for sustained rumble, without delaying an explicit stop. Every
 // nonzero request expires on Android after 150ms even if the native main loop stops running.
 class Refresh {

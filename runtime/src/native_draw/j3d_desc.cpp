@@ -1,4 +1,4 @@
-// Native J3D material descriptions (gx2/native_j3d_desc.h). Decomp build, fast mode, WWHD_NATIVE_DRAW=ON only.
+// Native J3D material descriptions (gx2/native_j3d_desc.h). Decomp build, fast mode, PMCS_NATIVE_DRAW=ON only.
 // Game side: the decomp's entry points (port_native_draw.h wwhd_j3ddesc_*): keys, define/env captures, tables.
 // Render side (stage D0): the verify of every Nth described draw against the site's own calls (the register file at
 // the site's draw and what that draw resolved), and the inventory counters.
@@ -29,7 +29,7 @@
 #include <unordered_set>
 #include <string>
 #include <vector>
-namespace interp { uint64_t logic_steps(); }  // (interp.cpp: the logic step, WWHD_PROC_DIGEST's frame column)
+namespace interp { uint64_t logic_steps(); }  // (interp.cpp: the logic step, PMCS_PROC_DIGEST's frame column)
 
 using namespace Latte;
 
@@ -37,10 +37,10 @@ namespace native_draw::j3ddesc {
 
 int mode() {
     static const int v = [] {
-        const int m = packets_requested() ? switch_value("WWHD_NATIVE_J3D_DESC", 2) : 0;
+        const int m = packets_requested() ? switch_value("PMCS_NATIVE_J3D_DESC", 2) : 0;
         const int k = m == 1 || m == 2 ? m : 0;
         if (packets_requested() && m)
-            LOG("[j3d-desc] J3D material descriptions %s (WWHD_NATIVE_J3D_DESC=%d)",
+            LOG("[j3d-desc] J3D material descriptions %s (PMCS_NATIVE_J3D_DESC=%d)",
                 k == 1 ? "described and verified" : k == 2 ? "drawn from their descriptions" : "off (unknown mode)", m);
         return k;
     }();
@@ -100,11 +100,11 @@ const char* count_name(uint32_t c) {
 }
 std::atomic<uint64_t> g_count[cCounts];
 inline void count(uint32_t c, uint64_t n = 1) { g_count[c].fetch_add(n, std::memory_order_relaxed); }
-// game-thread timing (WWHD_NATIVE_J3D_DESC_TIMING=1): ns in the key compare (begin) and in the whole hook
+// game-thread timing (PMCS_NATIVE_J3D_DESC_TIMING=1): ns in the key compare (begin) and in the whole hook
 std::atomic<uint64_t> g_keyNs{0}, g_hookNs{0}, g_defineNs{0}, g_timed{0}, g_contentNs{0}, g_envNs{0}, g_siteNs{0},
     g_siteTimed{0};
 bool timing() {
-    static const bool v = switch_value("WWHD_NATIVE_J3D_DESC_TIMING", 0) != 0;
+    static const bool v = switch_value("PMCS_NATIVE_J3D_DESC_TIMING", 0) != 0;
     return v;
 }
 inline uint64_t now_ns() {
@@ -232,10 +232,10 @@ GameObject* touch(GameObject* o, uint64_t frame) {
     o->frame.store(frame, std::memory_order_release);
     return o;
 }
-// WWHD_NATIVE_J3D_DESC_TLCACHE (default 1; 0: off): each recording thread keeps its own copy of the keys it last
+// PMCS_NATIVE_J3D_DESC_TLCACHE (default 1; 0: off): each recording thread keeps its own copy of the keys it last
 // found valid (descriptions, envs, meshes); a hit compares with that copy and the objects' versions, no lock
 bool tlcache_on() {
-    static const bool v = native_draw::switch_value("WWHD_NATIVE_J3D_DESC_TLCACHE", 1) != 0;
+    static const bool v = native_draw::switch_value("PMCS_NATIVE_J3D_DESC_TLCACHE", 1) != 0;
     return v;
 }
 struct TlDesc {
@@ -281,7 +281,7 @@ struct Current {
     std::vector<uint32_t> key;
     std::vector<std::pair<GameObject*, uint32_t>> objects, envObjects;
     uint32_t why = 0;
-    // WWHD_NATIVE_J3D_DESC_SITECAP=1 (mode 1, debug): the site's own commands after the hook, up to its draw
+    // PMCS_NATIVE_J3D_DESC_SITECAP=1 (mode 1, debug): the site's own commands after the hook, up to its draw
     bool siteCap = false, preCap = false, siteTime = false;
     uint64_t tSite = 0;
     std::vector<uint32_t> site, pre;
@@ -291,7 +291,7 @@ struct Current {
 };
 thread_local Current t_cur;
 bool sitecap_on() {
-    static const bool v = switch_value("WWHD_NATIVE_J3D_DESC_SITECAP", 0) != 0;
+    static const bool v = switch_value("PMCS_NATIVE_J3D_DESC_SITECAP", 0) != 0;
     return v;
 }
 // the site capture's findings: registers the site wrote that the description does not hold / holds another value of
@@ -313,7 +313,7 @@ void site_compare(Current& c) {
     if (g_trace && c.capDesc && c.capDesc->pass == 2) {
         static int left = 6;
         const Mesh* mm = find_mesh(c.meshId);
-        if (mm && mm->count == uint32_t(native_draw::switch_value("WWHD_NATIVE_J3D_DESC_UNITS", 0)) && left > 0) {
+        if (mm && mm->count == uint32_t(native_draw::switch_value("PMCS_NATIVE_J3D_DESC_UNITS", 0)) && left > 0) {
             --left;
             char line[2000];
             summary(c.site, line, sizeof line);
@@ -504,18 +504,18 @@ bool capture_regs(uint32_t first, const uint32_t* values, uint32_t count) {
     return capture(gx2::OP_SET_REGS, w.data(), count + 1);
 }
 
-// WWHD_NATIVE_J3D_DESC_WRITESET=1 (debug, every mode): the write-set proof of the description path. The decomp names,
+// PMCS_NATIVE_J3D_DESC_WRITESET=1 (debug, every mode): the write-set proof of the description path. The decomp names,
 // at the start of each J3D draw, the game memory its site may write outside its GX2 calls (wwhd_j3ddesc_watch) and
 // says when the draw is over (wwhd_j3ddesc_watch_done: the site's end in modes 0/1, submit's return in mode 2). Each
 // draw's post-state (each named range's bytes then) is hashed per range into the logic step the draw began in (the
-// frame column of WWHD_PROC_DIGEST; the swap count drifts against it between runs in the title); the
+// frame column of PMCS_PROC_DIGEST; the swap count drifts against it between runs in the title); the
 // frame's value is the sum of its distinct range states (several recording threads: independent of their order).
 // Two frames after a frame ends: "[j3d-desc] writeset frame N hash H states S draws D drawsum X late L" (mode 0 and
 // mode 2 runs must log the same H, S and D, up to a frame offset; X, the per-draw sum, is informative only).
 // (Not hashed at the swap: other threads keep writing some named bytes while the next frame records, and a range named
 // in an earlier frame may since have been freed and reused.)
 int writeset_level() {
-    static const int v = native_draw::switch_value("WWHD_NATIVE_J3D_DESC_WRITESET", 0);
+    static const int v = native_draw::switch_value("PMCS_NATIVE_J3D_DESC_WRITESET", 0);
     return v;
 }
 bool writeset_on() { return writeset_level() != 0; }
@@ -540,10 +540,10 @@ struct WsDraw {
 };
 thread_local WsDraw t_ws;
 const std::vector<uint64_t>& ws_dump_frames() {
-    // WWHD_NATIVE_J3D_DESC_WRITESET_DUMP=F1,F2,...: those frames' distinct post-states, one line each
+    // PMCS_NATIVE_J3D_DESC_WRITESET_DUMP=F1,F2,...: those frames' distinct post-states, one line each
     static const std::vector<uint64_t> v = [] {
         std::vector<uint64_t> r;
-        if (const char* e = std::getenv("WWHD_NATIVE_J3D_DESC_WRITESET_DUMP"))
+        if (const char* e = std::getenv("PMCS_NATIVE_J3D_DESC_WRITESET_DUMP"))
             for (const char* q = e; *q;) {
                 r.push_back(std::strtoull(q, const_cast<char**>(&q), 10));
                 if (*q == ',') ++q; else break;
@@ -697,9 +697,9 @@ extern "C" void wwhd_j3ddesc_skip(unsigned reason) {
     t_capturing = false;
     count(cSkip0 + (reason < kReasons ? reason : 0));
 }
-// the description's program list against guest memory now (j3d_desc_lists.h; WWHD_NATIVE_J3D_DESC_LISTCHECK=0: off)
+// the description's program list against guest memory now (j3d_desc_lists.h; PMCS_NATIVE_J3D_DESC_LISTCHECK=0: off)
 static bool list_holds(const Desc* rec, const unsigned* key, unsigned words) {
-    static const bool on = native_draw::switch_value("WWHD_NATIVE_J3D_DESC_LISTCHECK", 1) != 0;
+    static const bool on = native_draw::switch_value("PMCS_NATIVE_J3D_DESC_LISTCHECK", 1) != 0;
     if (!on || !rec || words <= kKeyListBytesWord) return true;
     const uint32_t addr = key[kKeyListWord], bytes = key[kKeyListBytesWord];
     return program_list_holds(key, words, rec->lists, readable(addr, bytes) ? mem::ptr(addr) : nullptr);
@@ -842,8 +842,8 @@ extern "C" unsigned wwhd_j3ddesc_define(void) {
         r->prev = d.rec;
         d.rec = r;
         g_descs[d.id].store(r, std::memory_order_release);
-        // WWHD_NATIVE_J3D_DESC_DUMP=N: the first N defines' segments, as register ranges (debug)
-        static const uint32_t dump = uint32_t(native_draw::switch_value("WWHD_NATIVE_J3D_DESC_DUMP", 0));
+        // PMCS_NATIVE_J3D_DESC_DUMP=N: the first N defines' segments, as register ranges (debug)
+        static const uint32_t dump = uint32_t(native_draw::switch_value("PMCS_NATIVE_J3D_DESC_DUMP", 0));
         static std::atomic<uint32_t> dumped{0};
         if (dump && dumped.fetch_add(1) < dump)
             for (uint32_t sg = kSegProgram; sg <= kSegState; ++sg) {
@@ -1068,7 +1068,7 @@ extern "C" unsigned wwhd_j3ddesc_draw(void) {
 namespace native_draw::j3ddesc {
 bool g_pending = false;
 bool g_resolving = false;
-bool g_trace = native_draw::switch_value("WWHD_NATIVE_J3D_DESC_UNITS", 0) != 0;
+bool g_trace = native_draw::switch_value("PMCS_NATIVE_J3D_DESC_UNITS", 0) != 0;
 namespace {
 // the last writer of each pixel texture unit's word 0: the command count, the last non-register command and its
 // first payload word, the last J3D description draw seen
@@ -1105,7 +1105,7 @@ struct Pending {
 Pending g_draw;
 uint64_t g_verifyCounter = 0;
 uint32_t verify_every() {
-    static const uint32_t v = uint32_t(switch_value("WWHD_NATIVE_J3D_DESC_VERIFY", 1));
+    static const uint32_t v = uint32_t(switch_value("PMCS_NATIVE_J3D_DESC_VERIFY", 1));
     return v;
 }
 using Effect = std::vector<std::pair<uint32_t, uint32_t>>;
@@ -1318,12 +1318,12 @@ void site_draw(const uint32_t* regs, const uint32_t* p, uint32_t n) {
         }
     }
     if (ok) count(cVerifiedOk);
-    // WWHD_NATIVE_J3D_DESC_UNITS=COUNT[:N]: the first N site draws with mesh index count COUNT: their pixel texture
+    // PMCS_NATIVE_J3D_DESC_UNITS=COUNT[:N]: the first N site draws with mesh index count COUNT: their pixel texture
     // units 0-7 (debug: the D1 render side's comparison)
     {
-        static const int want = native_draw::switch_value("WWHD_NATIVE_J3D_DESC_UNITS", 0);
+        static const int want = native_draw::switch_value("PMCS_NATIVE_J3D_DESC_UNITS", 0);
         static int left = [] {
-            const char* e = std::getenv("WWHD_NATIVE_J3D_DESC_UNITS");
+            const char* e = std::getenv("PMCS_NATIVE_J3D_DESC_UNITS");
             const char* c = e ? std::strchr(e, ':') : nullptr;
             return c ? std::atoi(c + 1) : 8;
         }();

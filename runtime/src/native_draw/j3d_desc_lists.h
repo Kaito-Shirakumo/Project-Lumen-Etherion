@@ -8,7 +8,7 @@
 // with its objects at the same addresses but its programs elsewhere) leaves the key as it was, so the description kept
 // the old program addresses: the draw then translated whatever lies there now ("Latte GLSL translation failed",
 // issue #682: setup's model sweep in the decomp version, Cave10_Room0 after Cave09). A list that differs from the
-// define's bytes defines the description again. WWHD_NATIVE_J3D_DESC_LISTCHECK=0 turns the check off (as before).
+// define's bytes defines the description again. PMCS_NATIVE_J3D_DESC_LISTCHECK=0 turns the check off (as before).
 #pragma once
 #include <cstdint>
 #include <cstring>

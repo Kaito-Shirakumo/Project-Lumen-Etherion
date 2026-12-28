@@ -13,8 +13,8 @@ struct Box { float x = 0, y = 0, w = 0, h = 0; };
 
 // What to draw this frame (render thread, once per swap)
 struct PresentPlan {
-    float dw = 0, dh = 0;      // size the TV layout is for: the TV drawable, or WWHD_SIM_SCREEN
-    bool sim = false;          // WWHD_SIM_SCREEN: the window itself still gets a layout for its drawable
+    float dw = 0, dh = 0;      // size the TV layout is for: the TV drawable, or PMCS_SIM_SCREEN
+    bool sim = false;          // PMCS_SIM_SCREEN: the window itself still gets a layout for its drawable
     Box tv, pip;               // TV picture; GamePad overlay (pip_on)
     bool pip_on = false;
     bool pip_wanted = false;   // the overlay is up this frame (pip_on also needs a GamePad picture)
@@ -34,7 +34,7 @@ PresentPlan display_plan(bool haveTv, float tvW, float tvH, bool haveDrc, float 
 PresentPlan display_plan_for(const PresentPlan& p, float dw, float dh, float tvW, float tvH, float drcW, float drcH);
 // GamePad window: its picture scaled to fit
 Box display_layout(float dw, float dh, float tw, float th);
-// WWHD_DUMP_PRESENT / capture: composed window pictures requested since the last present
+// PMCS_DUMP_PRESENT / capture: composed window pictures requested since the last present
 std::vector<std::string> display_take_present_dumps();
 void request_present_dump(const std::string& path);
 void display_log_present_dump(const std::string& path, const PresentPlan& p, float tvW, float tvH);

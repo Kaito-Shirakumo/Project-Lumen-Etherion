@@ -1,5 +1,14 @@
 cmake_minimum_required(VERSION 3.20)
-project(wwhd_recomp C CXX)
+project(pmcs_recompiled C CXX)
+option(PMCS_LINUX "Build the CNFP01 Linux x64 package" OFF)
+if(PMCS_LINUX)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64)$")
+    message(FATAL_ERROR "PMCS_LINUX requires Linux x86_64")
+  endif()
+  set(WWHD_SETUP_GUI ON)
+  # Guest tables change size after setup. Avoid ELF copy relocations.
+  add_compile_options(-fPIC)
+endif()
 # Renderers compiled into the executable:
 #   BOTH   (macOS default) Metal and Vulkan (MoltenVK) in one app; Graphics > Renderer picks one at start
 #   METAL  Metal only (macOS)
@@ -149,7 +158,12 @@ if(WWHD_RANDO)
   add_subdirectory(tools/rando)
 endif()
 
-add_library(gamecode STATIC ${GEN_SOURCES} ${GEN_DIR}/table.c ${GEN_DIR}/imports.c)
+if(PMCS_LINUX)
+  add_library(gamecode SHARED ${GEN_SOURCES} ${GEN_DIR}/table.c runtime/src/guest_addr_identity.c)
+  set_target_properties(gamecode PROPERTIES OUTPUT_NAME pmcs-guest)
+else()
+  add_library(gamecode STATIC ${GEN_SOURCES} ${GEN_DIR}/table.c ${GEN_DIR}/imports.c)
+endif()
 target_include_directories(gamecode PUBLIC runtime/include ${GEN_DIR})
 # exact FP semantics: no contraction into FMA, no fast-math; PowerPC integer arithmetic wraps
 target_compile_options(gamecode PRIVATE -O3 -ffp-contract=off -fno-strict-aliasing -fwrapv -w)
@@ -289,6 +303,12 @@ endif()
 # strong HLE definitions replace the generated weak import stubs.
 file(GLOB RUNTIME_SOURCES CONFIGURE_DEPENDS runtime/src/*.cpp runtime/src/*.c runtime/src/hle/*.cpp runtime/src/mods/*.cpp runtime/src/motion/*.cpp
                                             runtime/src/overlay/*.cpp runtime/src/editor/*.cpp runtime/src/remote_pad/*.cpp)
+if(PMCS_LINUX)
+  list(REMOVE_ITEM RUNTIME_SOURCES ${CMAKE_SOURCE_DIR}/runtime/src/guest_addr_identity.c)
+  list(APPEND RUNTIME_SOURCES runtime/src/platform/pmcs_title.cpp)
+else()
+  list(FILTER RUNTIME_SOURCES EXCLUDE REGEX "/(pmcs_[^/]+|color_splash)[.]cpp$")
+endif()
 list(REMOVE_ITEM RUNTIME_SOURCES ${CMAKE_SOURCE_DIR}/runtime/src/mods/player_model_packages.cpp)  # (in wwhd_gcmodel)
 # the world editor's MCP interface for Claude and other tool clients (runtime/src/editor/mcp.h): only in the
 # --editor launch mode of desktop builds, off until turned on in Settings -> Editor
@@ -315,6 +335,8 @@ elseif(ANDROID)
   list(APPEND RUNTIME_SOURCES runtime/src/platform/https_android.cpp runtime/src/platform/android_code_mods.cpp runtime/src/platform/android_documents.cpp)
 elseif(WIN32)
   list(APPEND RUNTIME_SOURCES runtime/src/platform/https_win.cpp runtime/src/platform/windows_hdr.cpp)  # windows_hdr: the display HDR state from DXGI (issue #593)
+elseif(PMCS_LINUX)
+  list(APPEND RUNTIME_SOURCES runtime/src/platform/https_offline.cpp)
 elseif(UNIX AND NOT ANDROID)
   # libcurl is loaded at run time (dlopen); only its headers are needed. They are copied on their own:
   # their directory (e.g. /usr/include/x86_64-linux-gnu) also holds the system's glibc headers, which
@@ -521,6 +543,9 @@ endif()
 option(WWHD_SETUP_GUI "build the graphical installer (wwhd-setup)" OFF)
 if(WWHD_SETUP_GUI)
   include(cmake/SetupGui.cmake)
+  if(PMCS_LINUX)
+    include(cmake/PmcsLinux.cmake)
+  endif()
 endif()
 
 # recomp mod-manager preferences and catalogue (standalone host stubs)

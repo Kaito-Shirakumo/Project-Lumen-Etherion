@@ -34,7 +34,7 @@ struct Tone {
 const std::vector<Tone>& test_tones() {
     static const std::vector<Tone> v = [] {
         std::vector<Tone> out;
-        const char* e = getenv("WWHD_TEST_MIC");
+        const char* e = getenv("PMCS_TEST_MIC");
         unsigned long long a, b;
         float hz;
         int n = 0;
@@ -48,7 +48,7 @@ const std::vector<Tone>& test_tones() {
     }();
     return v;
 }
-bool test_mode() { return getenv("WWHD_TEST_MIC") != nullptr || getenv("WWHD_TEST_MIC_DENY") != nullptr; }
+bool test_mode() { return getenv("PMCS_TEST_MIC") != nullptr || getenv("PMCS_TEST_MIC_DENY") != nullptr; }
 void test_feed() {
     // one controller read's worth of a tone (1/30 s at 48 kHz) at the scripted frame's pitch, silence between
     static double phase = 0;
@@ -126,7 +126,7 @@ void service() {
         g_running = true;
         g_state = kAsking;
         if (!test) backend_start();
-        else started(getenv("WWHD_TEST_MIC_DENY") ? kDenied : kOpen);
+        else started(getenv("PMCS_TEST_MIC_DENY") ? kDenied : kOpen);
     } else if (!want_now && (g_running.load() || g_state.load() != kClosed)) {
         const bool was = g_running.exchange(false);
         if (was && !test) backend_stop();

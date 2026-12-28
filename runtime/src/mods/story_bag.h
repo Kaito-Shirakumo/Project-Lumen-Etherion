@@ -7,7 +7,7 @@
 // the page then has the controller (the game sees an idle one, as with the notebook's page) until it goes
 // back to the game's window. Items move between the extra pages and the game's eight places only through
 // story_items::act (record 11 of the save's story block); nothing is written to the game's own save bytes.
-// The soft cap (how many pages new items fill): story_items::set_page_limit, from WWHD_BAG_PAGES (1..16,
+// The soft cap (how many pages new items fill): story_items::set_page_limit, from PMCS_BAG_PAGES (1..16,
 // default 4).
 #pragma once
 #include <cstdint>

@@ -38,7 +38,7 @@ extern "C" unsigned wwhd_link_move(Cpu* c, unsigned sp, unsigned speed) {
     port_points::run(c, sp, site_023FD39C, [&](Cpu& r) { r.r[4] = speed; }, [&](Cpu& r) { speed = r.r[4]; });
     return speed;
 }
-#endif  // WWHD_PORT_POINTS
+#endif  // PMCS_PORT_POINTS
 
 // daPy_lk_c::setNormalSpeedF: faster sidling (mods/traversal.cpp)
 extern "C" void hook_02416230(Cpu* c) {

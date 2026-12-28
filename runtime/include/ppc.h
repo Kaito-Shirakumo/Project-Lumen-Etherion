@@ -12,7 +12,14 @@
 extern "C" {
 #endif
 
-#if defined(__ANDROID__) || (defined(__linux__) && defined(__aarch64__))
+#if defined(__SWITCH__)
+#include "pmcs_switch_memory.h"
+extern uint8_t* pmcs_nx_base;
+#define PPC_MEM_BASE pmcs_nx_base
+#elif defined(__ANDROID__) && defined(__aarch64__)
+extern uint8_t* pmcs_android_base;
+#define PPC_MEM_BASE pmcs_android_base
+#elif defined(__linux__) && defined(__aarch64__)
 /* arm64 Linux kernels (Android, Raspberry Pi OS and other 4K-page configurations) often have a 39-bit
    user address space (512 GiB), where 32 TiB is out of reach: stay well below it (64 GiB) */
 #define PPC_MEM_BASE ((uint8_t*)0x1000000000ull)
@@ -113,7 +120,11 @@ void ppc_mod_run(Cpu* c);
 #define PPC_LOOP() __asm__ __volatile__("" ::: "memory")
 
 /* ---- memory ---- */
+#ifdef __SWITCH__
+static inline uint8_t* ppc_ptr(uint32_t ea) { return PPC_MEM_BASE + pmcs_nx_offset(ea); }
+#else
 static inline uint8_t* ppc_ptr(uint32_t ea) { return PPC_MEM_BASE + ea; }
+#endif
 static inline uint8_t ld8(uint32_t ea) { return *ppc_ptr(ea); }
 static inline uint16_t ld16(uint32_t ea) { uint16_t v; memcpy(&v, ppc_ptr(ea), 2); return __builtin_bswap16(v); }
 static inline uint32_t ld32(uint32_t ea) { uint32_t v; memcpy(&v, ppc_ptr(ea), 4); return __builtin_bswap32(v); }

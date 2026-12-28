@@ -40,7 +40,7 @@ void set_game_calls(void (*original)(Cpu*, uint32_t), uint32_t (*call)(Cpu*, uin
 // After story_notebook::install: the item use, the HUD's button read and the item menu's X/Y/R strip (all or nothing)
 void install(const std::function<std::string(uint32_t)>& replaced_by, const std::function<void(uint32_t, void (*)(Cpu*))>& replace);
 bool installed();
-void test_assign();  // research aid (WWHD_ITEMS_TEST_BUTTON=mod:item:button), once a save is loaded
+void test_assign();  // research aid (PMCS_ITEMS_TEST_BUTTON=mod:item:button), once a save is loaded
 
 namespace hooks {
 void check_new_item_change(Cpu* c);  // daPy_lk_c::checkNewItemChange(btn)

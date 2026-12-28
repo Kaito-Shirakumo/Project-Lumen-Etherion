@@ -17,8 +17,8 @@
 // before). The state then advances once per logic step, as at 30 fps; every pass draws the step's colours.
 // True 60 (decomp build): the steps before the tick30 step are such passes, so the environment's draw-time state
 // advances once per 30 Hz frame, on the tick30 step's draw, after the frame's KANKYO execute as in the original.
-// debug: WWHD_INTERP_KANKYO_KEEP=0 turns this off (the draw advances on every pass, as before);
-// WWHD_INTERP_KANKYO_TRACE=n logs n hold passes that put words back
+// debug: PMCS_INTERP_KANKYO_KEEP=0 turns this off (the draw advances on every pass, as before);
+// PMCS_INTERP_KANKYO_TRACE=n logs n hold passes that put words back
 #include <cstdint>
 #include <cstdlib>
 #include <vector>
@@ -47,15 +47,15 @@ struct KankyoKeep {
     std::vector<uint32_t> hold_pre = std::vector<uint32_t>(kEnvWords), hold_start = std::vector<uint32_t>(kEnvWords);
 } g_ky;
 bool keep_on() {
-    static const bool off = getenv("WWHD_INTERP_KANKYO_KEEP") && !atoi(getenv("WWHD_INTERP_KANKYO_KEEP"));
+    static const bool off = getenv("PMCS_INTERP_KANKYO_KEEP") && !atoi(getenv("PMCS_INTERP_KANKYO_KEEP"));
     return !off;
 }
 // The hold pass's own draw writes put back at the next pass start (debug
-// WWHD_INTERP_KANKYO_HOLD_END=0: off, the negative control)
+// PMCS_INTERP_KANKYO_HOLD_END=0: off, the negative control)
 // Decomp build only: plain frame interpolation (the normal build) keeps the hold pass's own writes, as before.
 bool hold_end_on() {
 #if WWHD_DECOMP
-    static const bool off = getenv("WWHD_INTERP_KANKYO_HOLD_END") && !atoi(getenv("WWHD_INTERP_KANKYO_HOLD_END"));
+    static const bool off = getenv("PMCS_INTERP_KANKYO_HOLD_END") && !atoi(getenv("PMCS_INTERP_KANKYO_HOLD_END"));
     return !off;
 #else
     return false;
@@ -98,7 +98,7 @@ void kankyo_draw(uint32_t proc, bool begin) {
             m[i] = k.before[i];
             n++;
         }
-    static int trace = getenv("WWHD_INTERP_KANKYO_TRACE") ? atoi(getenv("WWHD_INTERP_KANKYO_TRACE")) : 0;
+    static int trace = getenv("PMCS_INTERP_KANKYO_TRACE") ? atoi(getenv("PMCS_INTERP_KANKYO_TRACE")) : 0;
     if (trace > 0 && n) {
         trace--;
         LOG("[interp] step %llu: environment draw state put back (%d words) before a pass without logic", (unsigned long long)step, n);
@@ -132,7 +132,7 @@ void kankyo_pass_start() {
             if (m[i] != k.hold_pre[i]) n++;
             m[i] = k.hold_pre[i];
         }
-    static int trace = getenv("WWHD_INTERP_KANKYO_TRACE") ? atoi(getenv("WWHD_INTERP_KANKYO_TRACE")) : 0;
+    static int trace = getenv("PMCS_INTERP_KANKYO_TRACE") ? atoi(getenv("PMCS_INTERP_KANKYO_TRACE")) : 0;
     if (trace > 0 && n) {
         trace--;
         LOG("[interp] step %llu: environment draw state of the pass without logic put back (%d words)",

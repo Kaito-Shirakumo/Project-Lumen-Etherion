@@ -25,9 +25,9 @@
 // Deku Leaf: wave to rise (its own switch, off by default; the rules in leaf_lift.h): after Link's step, a wave of
 // the leaf while gliding raises speed.y to the lift and keeps the glide's gravity; held, the leaf's item button
 // waves on. Off means identical: no guest reads or writes. From GreenNaugahyde/ZeldaWWHDRecompAndroid db65d60
-// (MPL-2.0), mods/jump.cpp. WWHD_LEAF_LOG=1 logs each lift, WWHD_LEAF_TRACE=1 each glide step whose gravity
+// (MPL-2.0), mods/jump.cpp. PMCS_LEAF_LOG=1 logs each lift, PMCS_LEAF_TRACE=1 each glide step whose gravity
 // changed.
-// WWHD_JUMP_LOG=1 logs each jump.
+// PMCS_JUMP_LOG=1 logs each jump.
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -66,7 +66,7 @@ bool g_straight = false;  // our jump goes straight up: posMove's take-off root 
 float g_root_x = 0, g_root_z = 0;  // m3700 before Link's execute (every pass, previews too)
 
 bool log_on() {
-    static const bool on = getenv("WWHD_JUMP_LOG") != nullptr;
+    static const bool on = getenv("PMCS_JUMP_LOG") != nullptr;
     return on;
 }
 
@@ -180,11 +180,11 @@ void leaf_reset() {
     g_leaf_gliding = false;
 }
 
-// test aid: WWHD_TEST_LEAF_GLIDE=step: from that logic step on, Link falling (procFall) opens the Deku Leaf into
+// test aid: PMCS_TEST_LEAF_GLIDE=step: from that logic step on, Link falling (procFall) opens the Deku Leaf into
 // a glide (procFanGlide_init 0241A3C4), as its button does in the air; for scripted runs that put him in the air
-// with WWHD_LINK_WARP (the tests need no ledge). Off by default; not a player option.
+// with PMCS_LINK_WARP (the tests need no ledge). Off by default; not a player option.
 void leaf_test_glide(Cpu* c, uint32_t link) {
-    static const uint64_t from = [] { const char* e = getenv("WWHD_TEST_LEAF_GLIDE"); return e ? strtoull(e, nullptr, 10) : ~0ull; }();
+    static const uint64_t from = [] { const char* e = getenv("PMCS_TEST_LEAF_GLIDE"); return e ? strtoull(e, nullptr, 10) : ~0ull; }();
     if (step() < from || link < 0x10000 || link > 0xFFFF9000) return;
     static uint64_t done_at = ~0ull;
     if (ld32(link + kCurProc) != 0x27 || step() - done_at < 60) return;  // procFall; once per fall
@@ -205,7 +205,7 @@ void leaf_step(Cpu* c, uint32_t link) {
     if (link < 0x10000 || link > 0xFFFF9000) return;
     if (link != g_leaf_link.exchange(link)) g_glide = {};
     const uint32_t proc = ld32(link + kCurProc);
-    static const bool trace = getenv("WWHD_LEAF_TRACE") != nullptr;  // each glide step whose gravity changed
+    static const bool trace = getenv("PMCS_LEAF_TRACE") != nullptr;  // each glide step whose gravity changed
     if (trace) {
         static uint32_t last_proc = ~0u;
         static float last_g = 99;
@@ -223,7 +223,7 @@ void leaf_step(Cpu* c, uint32_t link) {
     stf32(link + kSpeedY, l.speed_y);
     stf32(link + kGravity, l.gravity);
     g_leaf_waves = g_glide.waves;
-    static const bool log = getenv("WWHD_LEAF_LOG") != nullptr;
+    static const bool log = getenv("PMCS_LEAF_LOG") != nullptr;
     if (log) LOG("[leaf] wave %llu: speed.y %.1f -> %.1f, gravity %.2f", (unsigned long long)g_glide.waves, vy, l.speed_y, l.gravity);
 }
 

@@ -35,4 +35,4 @@ extern "C" unsigned wwhd_text(Cpu* c, unsigned sp, unsigned site, unsigned a, un
     }
     port_points::unknown("text", site);
 }
-#endif  // WWHD_PORT_POINTS
+#endif  // PMCS_PORT_POINTS

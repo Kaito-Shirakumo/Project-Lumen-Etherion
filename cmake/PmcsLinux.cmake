@@ -1,0 +1,20 @@
+set_source_files_properties(runtime/src/pmcs_manual.cpp PROPERTIES
+  COMPILE_OPTIONS "-include;${CEMU_DIR}/cemu_shim.h")
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(AV REQUIRED IMPORTED_TARGET libavcodec libavutil)
+target_link_libraries(wwhd PRIVATE PkgConfig::AV)
+foreach(t wwhd wwhd-setup cemu_latte)
+  target_compile_definitions(${t} PRIVATE PMCS_CNFP01)
+endforeach()
+# The guest is generated on the user's machine. Export HLE functions and CPU state.
+target_link_options(wwhd PRIVATE -Wl,--export-dynamic -Wl,--no-as-needed)
+foreach(fn imp_vpad_VPADRead imp_gx2_GX2DrawEx SDL_CreateWindow SDL_SetWindowTitle)
+  target_link_options(wwhd PRIVATE "-Wl,--wrap=${fn}")
+endforeach()
+set_target_properties(wwhd PROPERTIES OUTPUT_NAME pmcs-runtime
+  BUILD_WITH_INSTALL_RPATH YES INSTALL_RPATH "$ORIGIN")
+set_target_properties(wwhd-setup PROPERTIES OUTPUT_NAME pmcs)
+add_executable(pmcs-touch-test runtime/tools/pmcs_touch_test.cpp)
+target_compile_options(pmcs-touch-test PRIVATE -UNDEBUG)
+add_test(NAME pmcs_touch COMMAND pmcs-touch-test)
+add_custom_target(pmcs-linux DEPENDS wwhd wwhd-setup pmcs-touch-test)

@@ -18,7 +18,7 @@ struct Entry {Spec spec;bool enabled=true;std::vector<Receipt> receipts;};
 std::vector<Entry> entries;
 Config config;
 bool configured=false;
-bool tracing(){const char*v=std::getenv("WWHD_WORLD_VISUAL_TRACE");return v&&std::strcmp(v,"1")==0;}
+bool tracing(){const char*v=std::getenv("PMCS_WORLD_VISUAL_TRACE");return v&&std::strcmp(v,"1")==0;}
 const char* role_name(Role r){return r==Role::Distant?"distant":"shoreline";}
 void retiring(const Entry&e,uint32_t r,const char*reason){if(ld32(r)!=3&&tracing())LOG("[world_visual] retire mod=%s id=%s role=%s token=%u pid=%u room=%d reason=%s",e.spec.mod.c_str(),e.spec.id.c_str(),role_name(e.spec.role),ld32(r+0xC),ld32(r+4),int32_t(ld32(r+0x10)),reason);st32(r,3);}
 

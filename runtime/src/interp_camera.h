@@ -34,8 +34,8 @@
 // from one hit to the next) is blended, with the in-between eye at min(la, lb) along the blended
 // direction: never further out than both exact frames, so it does not go into the obstacle the
 // exact frames were pulled in front of. Event and demo cameras keep the exact snap.
-// debug: WWHD_INTERP_CAM_DIST_RULE=0 turns the rule off, =2 applies it to every step (the old rule);
-// WWHD_INTERP_CAM_WALL=0 cuts every collision step with a > 10 % change again (before #585).
+// debug: PMCS_INTERP_CAM_DIST_RULE=0 turns the rule off, =2 applies it to every step (the old rule);
+// PMCS_INTERP_CAM_WALL=0 cuts every collision step with a > 10 % change again (before #585).
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -79,8 +79,8 @@ enum DistMode {
     kDistSnap = 1,   // draws it exactly (event or demo camera, sudden pull-in, the old rules)
     kDistNear = 2,   // blends it with the in-between eye at min(la, lb) (following a wall, #585)
 };
-// The step's mode, decided with its snap on the logic pass. `rule`: WWHD_INTERP_CAM_DIST_RULE;
-// `wall`: false = WWHD_INTERP_CAM_WALL=0 (every collision step with a jump cuts, as before #585).
+// The step's mode, decided with its snap on the logic pass. `rule`: PMCS_INTERP_CAM_DIST_RULE;
+// `wall`: false = PMCS_INTERP_CAM_WALL=0 (every collision step with a jump cuts, as before #585).
 inline int distance_mode(const StepInfo& s, int rule, bool wall, float la, float lb) {
     if (!distance_rule_applies(s, rule)) return kDistBlend;
     if (rule == kDistAlways || s.event || !wall) return kDistSnap;

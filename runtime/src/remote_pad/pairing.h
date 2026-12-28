@@ -64,7 +64,7 @@ public:
     std::string save() const;
     void load(const std::string& saved);
     // The saved list is read later than the server may start (the game reads its settings on the first
-    // frame; WWHD_REMOTE_PAD starts the server before): until load() a phone that is not known yet gets no
+    // frame; PMCS_REMOTE_PAD starts the server before): until load() a phone that is not known yet gets no
     // answer, rather than a pairing code it would not need. The phone says Hello again soon.
     void await_saved() { std::lock_guard lk(mu_); awaiting_ = true; }
     bool awaiting_saved() const { std::lock_guard lk(mu_); return awaiting_; }

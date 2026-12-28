@@ -7,7 +7,7 @@
 //
 // This header is pure: the reader is a template over a memory view, so play_context_test checks
 // it on fixture memory without the game. The runtime side (guest memory, the Pane::Draw observer,
-// publication, the WWHD_PLAYCTX_LOG trace) is play_context.cpp.
+// publication, the PMCS_PLAYCTX_LOG trace) is play_context.cpp.
 //
 // Idea from the GreenNaugahyde Android fork (GreenNaugahyde/ZeldaWWHDRecompAndroid, MPL-2.0),
 // mods/touch_state.cpp and hud.cpp; reimplemented for our design, every offset re-checked against
@@ -526,7 +526,7 @@ inline void pack(const PlayContext& c, int32_t* out, int n) {
     for (int i = 0; i < n; i++) out[i] = i < kPackLen ? v[i] : 0;
 }
 
-// ---- the trace (WWHD_PLAYCTX_LOG): what changed is easy to see, one line per change ----
+// ---- the trace (PMCS_PLAYCTX_LOG): what changed is easy to see, one line per change ----
 // equal for logging purposes: everything but the step and the drawn positions
 inline bool same_for_log(const PlayContext& x, const PlayContext& y) {
     return x.flags == y.flags && x.a_action == y.a_action && x.b_action == y.b_action && x.zr_action == y.zr_action &&
@@ -569,5 +569,5 @@ void play_context_want(bool on);
 playctx::PlayContext play_context();
 // nw::lyt::Pane::Draw (aspect.cpp hook_02877100): notes the message's parts, the Picto Box screens...
 void play_context_pane(uint32_t pane);
-bool play_context_logs_panes();  // WWHD_PLAYCTX_LOG=2: play_context_pane logs every pane name it sees
+bool play_context_logs_panes();  // PMCS_PLAYCTX_LOG=2: play_context_pane logs every pane name it sees
 }  // namespace mods

@@ -1,6 +1,6 @@
 // native_draw/draw_pass_begin.h: the render pass a draw begins (draw()'s "!reusePass" step), one function for draw()
-// and the J3D described draw that begins its pass itself (j3d_desc_passbegin.h, WWHD_NATIVE_J3D_DESC_PASSBEGIN=1).
-// Included by gfx/vulkan/draw.cpp inside namespace gfxvk, before draw(); decomp build, fast mode, WWHD_NATIVE_DRAW=ON
+// and the J3D described draw that begins its pass itself (j3d_desc_passbegin.h, PMCS_NATIVE_J3D_DESC_PASSBEGIN=1).
+// Included by gfx/vulkan/draw.cpp inside namespace gfxvk, before draw(); decomp build, fast mode, PMCS_NATIVE_DRAW=ON
 // only. The normal build keeps the same code inline in draw() (its objects stay as they were).
 // The steps, in draw()'s order: the open pass ended (end_encoder), each attachment uploaded and moved to its
 // attachment layout, its layer view; the textures the pass read last time made ready (prefetch); the GPU pass scope;

@@ -7,7 +7,7 @@
 struct Cpu;
 
 namespace menu_sounds {
-// the "Menu sounds" option (Audio tab; audioMenuSounds, WWHD_MENU_SOUNDS): on by default
+// the "Menu sounds" option (Audio tab; audioMenuSounds, PMCS_MENU_SOUNDS): on by default
 bool option();
 void set_option(bool on);
 // render thread, once per overlay frame: what the overlay saw (f.time is set here)

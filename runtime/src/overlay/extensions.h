@@ -26,7 +26,7 @@ namespace overlay::ext {
 
 // ---------------------------------------------------------------- tabs
 // The built-in tabs in their default order. The ids name them for hide_tab, add_tab's before_id and
-// WWHD_TEST_OVERLAY=open:<id>.
+// PMCS_TEST_OVERLAY=open:<id>.
 struct BuiltinTab {
     const char* id;
     const char* name;
@@ -38,7 +38,7 @@ inline constexpr BuiltinTab kBuiltinTabs[] = {
 inline constexpr int kBuiltinCount = int(sizeof kBuiltinTabs / sizeof kBuiltinTabs[0]);
 
 // An added tab behaves like a built-in one: controller L / R reach it, the overlay remembers it as the
-// open tab for the session, and WWHD_TEST_OVERLAY=open:<id> opens it.
+// open tab for the session, and PMCS_TEST_OVERLAY=open:<id> opens it.
 struct Tab {
     std::string id;    // unique, lower case ("warp")
     std::string name;  // the tab's label (unique: Dear ImGui keys tab items by label)

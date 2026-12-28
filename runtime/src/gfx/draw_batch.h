@@ -35,7 +35,7 @@ inline bool& consumed() { return t_consumed; }
 using CanHold = bool (*)(const uint32_t* regs);
 extern CanHold g_canHold;
 inline CanHold& can_hold() { return g_canHold; }
-// the run switches (WWHD_VK_BATCH_RUNS, WWHD_VK_INDEX_RUNS): "0" turns one off, any other value on; unset: on, except
+// the run switches (PMCS_VK_BATCH_RUNS, PMCS_VK_INDEX_RUNS): "0" turns one off, any other value on; unset: on, except
 // in the decomp fast build (its draws are native packets; no translated draws to join there)
 inline bool switch_on(const char* name) {
     const char* e = std::getenv(name);

@@ -14,7 +14,7 @@ uint32_t arena=0;bool installed=false;OwnerAlive alive;
 void(*original)(Cpu*,uint32_t)=nullptr;
 uint32_t(*invoke)(Cpu*,uint32_t,std::initializer_list<uint32_t>)=nullptr;
 thread_local uint32_t scope_rope=0,scope_target=0,pending=0;
-bool tracing(){const char*v=std::getenv("WWHD_WORLD_GRAPPLE_TRACE");return v&&std::strcmp(v,"1")==0;}
+bool tracing(){const char*v=std::getenv("PMCS_WORLD_GRAPPLE_TRACE");return v&&std::strcmp(v,"1")==0;}
 bool address(uint32_t a,uint32_t n){return !(a&3)&&a>=0x10000000u&&a<=0x50000000u-n;}
 bool storage(){return arena&&ld32(arena+0x50)==Magic&&ld32(arena+0x54)==Version;}
 uint32_t row(unsigned i){return arena+Rows+i*Stride;}

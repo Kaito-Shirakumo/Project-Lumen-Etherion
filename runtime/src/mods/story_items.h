@@ -23,7 +23,7 @@ struct Cpu;
 
 namespace story_items {
 
-// Results of the guest services (wwhd_guest.h: WWHD_ITEM_*): the new count, or < 0
+// Results of the guest services (wwhd_guest.h: PMCS_ITEM_*): the new count, or < 0
 inline constexpr int32_t kResultInvalid = -1, kResultNoRoom = -2, kResultNotEnough = -3;
 
 struct Item {

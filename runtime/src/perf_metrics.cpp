@@ -53,8 +53,8 @@ std::string time(const Metric& m) {
 }
 }
 void set_demand(bool overlay, bool report, bool overlay_gpu) {
-    // WWHD_PERF_METRICS_DEBUG (render_prof.cpp logs the summary every 120 frames): measured without the overlay too
-    static const bool forced = getenv("WWHD_PERF_METRICS_DEBUG") != nullptr;
+    // PMCS_PERF_METRICS_DEBUG (render_prof.cpp logs the summary every 120 frames): measured without the overlay too
+    static const bool forced = getenv("PMCS_PERF_METRICS_DEBUG") != nullptr;
     const bool wanted = overlay || report || forced;
     gpuWanted.store(report || (overlay && overlay_gpu), std::memory_order_relaxed);
     if (active.load(std::memory_order_relaxed) == wanted) return;

@@ -4,6 +4,9 @@
 #include "../gamepad_backdrop.h"
 #ifdef __ANDROID__
 #include "android_driver.h"
+#ifdef PMCS_CNFP01
+#include "runtime.h"
+#endif
 #endif
 #include "pass.h"
 #include "overlay/window_target.h"
@@ -12,7 +15,7 @@
 #include "../../exception_report.h"
 #include "present.h"
 #include "fxaa_glsl.h"
-#include "present_trim.h"  // WWHD_VK_PRESENT_TRIM (gpusave A2, off by default)
+#include "present_trim.h"  // PMCS_VK_PRESENT_TRIM (gpusave A2, off by default)
 #include "stereo.h"
 #include "../hdr.h"
 #include "../headless_compose.h"
@@ -217,8 +220,8 @@ PresentCapture& present_capture() {
 #else
  static PresentCapture capture=[] {
   PresentCapture result;
-  const char* path=std::getenv("WWHD_PRESENT_CAPTURE_PATH");
-  const char* frame=std::getenv("WWHD_PRESENT_CAPTURE_FRAME");
+  const char* path=std::getenv("PMCS_PRESENT_CAPTURE_PATH");
+  const char* frame=std::getenv("PMCS_PRESENT_CAPTURE_FRAME");
   if(!path||!*path||!frame||!*frame)return result;
   uint64_t value=0;
   for(const char* p=frame;*p;++p) {
@@ -444,7 +447,7 @@ bool sampleable(const Surface& source) {
  const auto& properties=format_properties(source.fmt.pixel);
  return (properties.optimalTilingFeatures&VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) && (source.usage&VK_IMAGE_USAGE_SAMPLED_BIT);
 }
-// WWHD_VK_PRESENT_TRIM 4: opaque picture quads (drawn without blending) cover every pixel of the target, as the
+// PMCS_VK_PRESENT_TRIM 4: opaque picture quads (drawn without blending) cover every pixel of the target, as the
 // draw loop in compose() rasterises them (viewport box, scissor)
 present_trim::Rect quad_scissor(const ComposeQuad& q,VkExtent2D extent) {
  present_trim::Rect scissor{0,0,int(extent.width),int(extent.height)};
@@ -467,7 +470,7 @@ bool covered_by_opaque_quads(const std::vector<ComposeQuad>& quads,VkExtent2D ex
   if(opaque_quad(q))opaque.push_back(present_trim::pixels(q.box.x,q.box.y,q.box.w,q.box.h,quad_scissor(q,extent)));
  return present_trim::covers(opaque,extent.width,extent.height);
 }
-// WWHD_VK_PRESENT_TRIM 8: quads whose every pixel a later opaque quad overwrites (1: skip)
+// PMCS_VK_PRESENT_TRIM 8: quads whose every pixel a later opaque quad overwrites (1: skip)
 std::vector<char> hidden_quads(const std::vector<ComposeQuad>& quads,VkExtent2D extent) {
  std::vector<char> hidden(quads.size(),0);
  if(!present_trim::hidden())return hidden;
@@ -492,7 +495,7 @@ void compose(VkImage image,VkImageView view,VkImageLayout& layout,VkExtent2D ext
    gamepadOverlay=overlay::guesthud::gamepad_region(float(extent.width),float(extent.height),q.box.x,q.box.y,q.box.w,q.box.h,q.alpha);
    break;
   }
- if(present_trim::no_overlay())gamepadOverlay=overlay=nullptr;  // (diagnostic, WWHD_VK_PRESENT_NO_OVERLAY)
+ if(present_trim::no_overlay())gamepadOverlay=overlay=nullptr;  // (diagnostic, PMCS_VK_PRESENT_NO_OVERLAY)
  if(gamepadOverlay)overlay_prepare(gamepadOverlay);
  if(overlay)overlay_prepare(overlay);
  for(auto& q:quads)
@@ -509,8 +512,8 @@ void compose(VkImage image,VkImageView view,VkImageLayout& layout,VkExtent2D ext
  attachment.clearValue.color.float32[3]=1;
  VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};rendering.renderArea.extent=extent;rendering.layerCount=1;rendering.colorAttachmentCount=1;rendering.pColorAttachments=&attachment;
  layout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
- if(present_trim::mask()&&covered_by_opaque_quads(quads,extent))attachment.loadOp=VK_ATTACHMENT_LOAD_OP_DONT_CARE;  // (WWHD_VK_PRESENT_TRIM 4)
- const auto hiddenQuads=present_trim::hidden()?hidden_quads(quads,extent):std::vector<char>{};  // (WWHD_VK_PRESENT_TRIM 8)
+ if(present_trim::mask()&&covered_by_opaque_quads(quads,extent))attachment.loadOp=VK_ATTACHMENT_LOAD_OP_DONT_CARE;  // (PMCS_VK_PRESENT_TRIM 4)
+ const auto hiddenQuads=present_trim::hidden()?hidden_quads(quads,extent):std::vector<char>{};  // (PMCS_VK_PRESENT_TRIM 8)
  if(present_trim::log_every()) {
   static uint64_t composed=0;
   if(composed++%uint64_t(present_trim::log_every())==0)
@@ -522,7 +525,7 @@ void compose(VkImage image,VkImageView view,VkImageLayout& layout,VkExtent2D ext
  const float whiteScale=hdrOutput?std::min(hdr::menuWhite.load(),hdr::parameters().peak)/80.0f:1.0f;
  for(auto& q:quads) {
   if(q.box.w<=0||q.box.h<=0)continue;
-  if(!hiddenQuads.empty()&&hiddenQuads[size_t(&q-quads.data())])continue;  // (WWHD_VK_PRESENT_TRIM 8)
+  if(!hiddenQuads.empty()&&hiddenQuads[size_t(&q-quads.data())])continue;  // (PMCS_VK_PRESENT_TRIM 8)
   VkRect2D quadScissor{{0,0},extent};
   if(q.clipped) {
    const int x=int(std::clamp(std::floor(q.clip.x),0.f,float(extent.width)));
@@ -546,7 +549,7 @@ void compose(VkImage image,VkImageView view,VkImageLayout& layout,VkExtent2D ext
   const bool blend=q.alpha<0.999f;
   const bool trim=present_trim::mask()!=0;
   if(!trim)record::vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline(format,q.backdrop==1?kBackdrop:blend?kImageBlend:kImage));
-  // WWHD_VK_PRESENT_TRIM: the kind is chosen after the parameters below (the plain shader); bars per vertex
+  // PMCS_VK_PRESENT_TRIM: the kind is chosen after the parameters below (the plain shader); bars per vertex
   const bool trimBars=present_trim::bars()&&q.backdrop>=2;
   VkDescriptorSet set;VkDescriptorSetAllocateInfo allocation{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};allocation.descriptorPool=R.descriptorPool;allocation.descriptorSetCount=1;allocation.pSetLayouts=&resources.descriptors;
   if(trimBars) { pipeline(format,blend?kBarsBlend:kBars);allocation.pSetLayouts=&resources.barsDescriptors; }
@@ -561,7 +564,21 @@ void compose(VkImage image,VkImageView view,VkImageLayout& layout,VkExtent2D ext
   const float scale=std::min(q.box.w/q.image->extent.width,q.box.h/q.image->extent.height);
   // sRGB texture views decode on sampling; the scan flag also identifies linear
   // scan values held in a UNORM image. sRGB targets encode shader linear output.
-  const bool sourceLinear=q.sourceLinear||srgb_format(q.image->fmt.pixel);
+  bool sourceLinear=q.sourceLinear||srgb_format(q.image->fmt.pixel);
+#if defined(PMCS_CNFP01) && defined(__ANDROID__)
+  if (!hdrOutput && !pqEncode && R.properties.vendorID==0x5143 &&
+      R.properties.deviceID==0x44050a31 && q.image==R.tv.scan.get() && !q.backdrop) {
+    const auto src=q.image->fmt.pixel;
+    static VkFormat lastSrc=VK_FORMAT_UNDEFINED,lastDst=VK_FORMAT_UNDEFINED;
+    static int lastLinear=-1;
+    if (src!=lastSrc || format!=lastDst || lastLinear!=int(sourceLinear)) {
+      LOG("[vulkan] CNFP01 SDR TV | frame=%llu source=%u target=%u linear=%d conversion=%s",
+          (unsigned long long)R.frame,unsigned(src),unsigned(format),int(sourceLinear),
+          sourceLinear==targetLinear?"none":targetLinear?"decode":"encode");
+      lastSrc=src; lastDst=format; lastLinear=int(sourceLinear);
+    }
+  }
+#endif
   // dynamic resolution (dynres.h): a picture below the internal resolution is always scaled filtered.
   // Integer scaling would show its pixels as blocks (it can't be a whole multiple any more): smooth;
   // sharp scaling takes its sharpness from the picture's full size, so the extra upscale is bilinear.
@@ -724,7 +741,7 @@ void test_hdr_presentation() {
 // Compare the original and current shaders against one captured game frame,
 // avoiding simulation differences between runs. Only the opt-in dump invokes this.
 void compare_sdr_scene(Screen& screen,const std::string& path) {
- const char* baselinePath=std::getenv("WWHD_HDR_SDR_BASELINE_SHADER");
+ const char* baselinePath=std::getenv("PMCS_HDR_SDR_BASELINE_SHADER");
  if(!baselinePath || !*baselinePath)return;
  std::ifstream input(baselinePath);
  const std::string baseline((std::istreambuf_iterator<char>(input)),std::istreambuf_iterator<char>());
@@ -777,7 +794,7 @@ void compare_sdr_scene(Screen& screen,const std::string& path) {
  restore();
 }
 
-// WWHD_HDR_CURVE_DUMP accompanies a scheduled scan dump. This offscreen path
+// PMCS_HDR_CURVE_DUMP accompanies a scheduled scan dump. This offscreen path
 // works without an HDR display and never changes the swapchain or saved setting.
 void dump_hdr_curves(Screen& screen,const std::string& path) {
  if(!screen.scan || !screen.scan->image)return;
@@ -1030,7 +1047,7 @@ void compose_headless_diagnostic(Screen& screen) {
  const auto& diagnostic=gfx::headless_compose::policy();
  if(!diagnostic.enabled()||!screen.scan||!screen.scan->image)return;
  if(!currentPlan||currentPlan->dw!=gfx::headless_compose::width||currentPlan->dh!=gfx::headless_compose::height)
-  exception_report::raise("headless composition diagnostic requires WWHD_SIM_SCREEN=1280x720");
+  exception_report::raise("headless composition diagnostic requires PMCS_SIM_SCREEN=1280x720");
  ensure_resources();
  auto& target=resources.diagnosticTarget;auto& counter=resources.diagnosticCounter;
  counter.require_capacity(diagnostic);

@@ -25,7 +25,7 @@ inline bool bytes(const Sample &sample, uint64_t &result) {
   return true;
 }
 inline bool query(Sample &result) {
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__SWITCH__)
   (void)result;
   return false;
 #else
@@ -84,6 +84,6 @@ inline bool write_endpoint_to(const char *path, uint64_t render_frame,
   return complete && valid;
 }
 inline bool write_endpoint(uint64_t render_frame) {
-  return write_endpoint_to(std::getenv("WWHD_PROCESS_PEAK_RSS"), render_frame);
+  return write_endpoint_to(std::getenv("PMCS_PROCESS_PEAK_RSS"), render_frame);
 }
 } // namespace process_peak_rss

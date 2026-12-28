@@ -4,7 +4,7 @@
 // opened (a content mod's pack included) and written into the exporting folder only (the app cache on
 // Android); nothing is kept in the repository or shipped.
 //
-// Option touchLinkPoses (settings.ini; WWHD_LINK_POSES=0|1 for tests, which also keeps it from being saved):
+// Option touchLinkPoses (settings.ini; PMCS_LINK_POSES=0|1 for tests, which also keeps it from being saved):
 // on by default. Off: the buttons show the game's words as before (the pictures stay exported, so turning it
 // back on shows them at once).
 #include "link_poses.h"
@@ -49,14 +49,14 @@ bool enabled() {
     if (v >= 0) return v != 0;
     v = 1;
     std::string s;
-    if (const char* e = getenv("WWHD_LINK_POSES"); e && *e) v = atoi(e) != 0;
+    if (const char* e = getenv("PMCS_LINK_POSES"); e && *e) v = atoi(e) != 0;
     else if (hostui::get("touchLinkPoses", s) && !s.empty()) v = atoi(s.c_str()) != 0;
     g_enabled.store(v, std::memory_order_relaxed);
     return v != 0;
 }
 void set_enabled(bool on) {
     g_enabled.store(on ? 1 : 0, std::memory_order_relaxed);
-    if (!getenv("WWHD_LINK_POSES")) hostui::set("touchLinkPoses", on ? "1" : "0");
+    if (!getenv("PMCS_LINK_POSES")) hostui::set("touchLinkPoses", on ? "1" : "0");
 }
 
 void note_open(const std::string& guest_path, const std::string& host_path) {

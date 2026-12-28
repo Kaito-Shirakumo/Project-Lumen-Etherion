@@ -25,11 +25,11 @@
 // thread; vpad() runs on the game thread inside VPADRead. Everything is behind one mutex and short.
 //
 // Diagnostics: "[gyro]" log lines say when motion from a device stops and resumes, when the active device
-// changes and when the right stick keeps the game from using the gyro; WWHD_GYRO_LOG=1 adds the raw samples,
+// changes and when the right stick keeps the game from using the gyro; PMCS_GYRO_LOG=1 adds the raw samples,
 // the bias, the gravity and the aim twice a second.
 //
-// Test aid: WWHD_TEST_GYRO=from-to:yaw:pitch,... turns the virtual GamePad at yaw / pitch degrees
-// per second during game-time seconds (as WWHD_TEST_MOUSE), with any source (also off); no sensitivity.
+// Test aid: PMCS_TEST_GYRO=from-to:yaw:pitch,... turns the virtual GamePad at yaw / pitch degrees
+// per second during game-time seconds (as PMCS_TEST_MOUSE), with any source (also off); no sensitivity.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -83,7 +83,7 @@ Settings from_saved(const std::vector<std::pair<std::string, std::string>>& save
 Settings settings();
 // applies at once (starts or stops the Cemuhook client, controller sensors follow on the next host update)
 void set_settings(const Settings& s);
-// WWHD_GYRO=off|controller|cemuhook|mouse|device overrides the saved source at startup
+// PMCS_GYRO=off|controller|cemuhook|mouse|device overrides the saved source at startup
 bool env_override();
 
 // ---- sources ----
@@ -136,7 +136,7 @@ void poll_recalibrate(const float* pad_values, const bool* keys);
 // ---- VPADRead / KPADRead (game thread) ----
 // the motion fields of this read; repeat = the read repeats the previous sample (frame interpolation)
 VpadMotion vpad(bool repeat);
-// a source (or WWHD_TEST_GYRO) turns the virtual GamePad: the game may use its motion also in Pro
+// a source (or PMCS_TEST_GYRO) turns the virtual GamePad: the game may use its motion also in Pro
 // Controller mode (game_hooks.cpp)
 bool drives_gamepad();
 // the right stick the game aims with (GamePad or Pro Controller), each read: the game ignores the gyro

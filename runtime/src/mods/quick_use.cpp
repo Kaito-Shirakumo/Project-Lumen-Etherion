@@ -23,12 +23,12 @@ constexpr uint32_t kButtons[] = {input::kX, input::kY, input::kR};
 constexpr uint32_t kAllButtons = input::kX | input::kY | input::kR;
 constexpr uint32_t kCancelButtons = input::kA | input::kB | input::kPlus | input::kMinus | input::kStickR;
 std::atomic<bool> enabled{[]{
-    const char* e = std::getenv("WWHD_MOD_QUICK_USE");
+    const char* e = std::getenv("PMCS_MOD_QUICK_USE");
     return e && std::atoi(e) != 0;
 }()};
 bool valid_speed(float f) { return f == 1.f || f == 1.25f || f == 1.5f; }
 std::atomic<float> animation_speed{[]{
-    const char* e = std::getenv("WWHD_MOD_QUICK_USE_SPEED");
+    const char* e = std::getenv("PMCS_MOD_QUICK_USE_SPEED");
     if (!e) return 1.f;
     char* end = nullptr;
     const double f = std::strtod(e, &end);
@@ -583,4 +583,4 @@ extern "C" unsigned wwhd_quick_use(Cpu* c, unsigned sp, unsigned site, unsigned 
     }
     port_points::unknown("quick use", site);
 }
-#endif  // WWHD_PORT_POINTS
+#endif  // PMCS_PORT_POINTS

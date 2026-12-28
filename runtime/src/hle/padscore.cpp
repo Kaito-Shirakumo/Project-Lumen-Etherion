@@ -125,7 +125,7 @@ HLE(padscore, KPADReadEx) {
     st32(st + 0x7C, 1);                   // charge
     st32(st + 0x80, 1);                   // cable
     // Optional read-by-read diagnostics, including the data actually written to guest memory.
-    static FILE* trace = getenv("WWHD_KPAD_TRACE") ? fopen(getenv("WWHD_KPAD_TRACE"), "w") : nullptr;
+    static FILE* trace = getenv("PMCS_KPAD_TRACE") ? fopen(getenv("PMCS_KPAD_TRACE"), "w") : nullptr;
     if (trace) {
         fprintf(trace, "%llu %d %08X %08X %08X %.6f %.6f %.6f %.6f\n",
                 (unsigned long long)interp::logic_steps(), (int)repeat, hold,

@@ -11,7 +11,7 @@ uint32_t last_camera();
 // the eye camera_draw drew last, blended or exact (the position the frame is seen from): false before
 // any camera was drawn. Thread safe (each coordinate on its own; render thread: Grass draw distance).
 bool drawn_eye(float eye[3]);
-// test aid WWHD_DUMP_PASS: the swapped image is the record pass (want -1) or pass `want` of its step (once per pass)
+// test aid PMCS_DUMP_PASS: the swapped image is the record pass (want -1) or pass `want` of its step (once per pass)
 bool dump_pass_take(int want, uint64_t* step);
 bool frame_is_hold();        // this frame's per-frame function runs a hold pass (no logic): for tasks that calc before it
 void record_executed_step(); // game thread; includes built-in turbo passes
@@ -47,15 +47,15 @@ void set_display_hz(int hz);
 // the display refreshes when a frame comes (VRR: Android adaptive refresh, FreeSync / G-Sync / Adaptive-Sync): 90 fps
 // is shown evenly on it at 90 Hz or more (else only on a 90 / 180 / 270 Hz display; pacing::cap_fps). Hosts report
 // what they detect (set_display_vrr: Android); what Vulkan and macOS cannot see, the player chooses
-// (set_vrr_chosen, saved as displayVrr). WWHD_DISPLAY_VRR=0/1 wins over both.
+// (set_vrr_chosen, saved as displayVrr). PMCS_DISPLAY_VRR=0/1 wins over both.
 void set_display_vrr(bool on);
 bool display_vrr();
 bool display_vrr_detected();
 bool display_vrr_overridden();
 bool vrr_chosen();
 void set_vrr_chosen(bool on);
-int display_hz();           // (WWHD_DISPLAY_HZ overrides the detected rate)
-bool display_hz_overridden(); // WWHD_DISPLAY_HZ is set
+int display_hz();           // (PMCS_DISPLAY_HZ overrides the detected rate)
+bool display_hz_overridden(); // PMCS_DISPLAY_HZ is set
 // the lowest and highest refresh rate the host reported since start or reset_display_hz_seen() (the
 // overlay's "Reset performance averages"); 0 / 0 when none yet. For the performance report: a vendor
 // may drop the screen to 60 Hz in the middle of a run.
@@ -67,7 +67,7 @@ void set_requested_display_hz(int hz);
 int requested_display_hz();
 void set_present_vsync(bool on);
 
-// even frame delivery (on by default on Android, WWHD_INTERP_EVEN_PACING=0/1; interp_pacing.h
+// even frame delivery (on by default on Android, PMCS_INTERP_EVEN_PACING=0/1; interp_pacing.h
 // EvenSchedule): the intended distance (ns) of the frame being swapped to the previous one, 0 when
 // frames go out as they come
 bool even_pacing();

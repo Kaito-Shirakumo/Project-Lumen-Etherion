@@ -14,7 +14,7 @@ inline bool enabled_value(const char* value) noexcept {
 }
 inline bool requested() noexcept {
 #ifdef __APPLE__
-    static const bool on = enabled_value(std::getenv("WWHD_R5_SLOW_RENDER"));
+    static const bool on = enabled_value(std::getenv("PMCS_R5_SLOW_RENDER"));
     return on;
 #else
     return false;

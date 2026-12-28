@@ -76,8 +76,8 @@ bool claim(Entry&e,uint32_t a){if(e.spec.transient){e.transient_defeated=true;tr
 // restored after each of its steps.
 uint32_t kill_counter(){const uint32_t info=ld32(GD(0x101F84DC));return memory(info,0x700)?info+0x644+0x7E:0;}
 struct Scope {Entry* prior;Entry&entry;std::array<uint32_t,13> saved{};std::array<uint32_t,28> weapon_saved{};std::array<uint32_t,11> tn_saved{};uint32_t counter=kill_counter();uint8_t counter_value=counter?ld8(counter):0;Scope(Entry&e):prior(executing),entry(e){executing=&e;if(e.spec.kind==Kind::Darknut){tn_saved[0]=ld32(TNtargetCount);for(unsigned i=0;i<10;++i)tn_saved[i+1]=ld32(TNtargets+4*i);}saved[0]=ld32(GD(0x10462CF0));for(unsigned i=0;i<10;++i)saved[i+1]=ld32(GD(0x10462D00)+4*i);saved[11]=ld32(GD(0x10464B28));saved[12]=ld32(GD(0x10464B2C));if(e.spec.kind==Kind::Bokoblin||e.spec.kind==Kind::Moblin){const uint32_t base=GD(e.spec.kind==Kind::Bokoblin?0x10462320:0x10465498);weapon_saved[0]=ld32(base);for(unsigned i=0;i<10;++i)weapon_saved[i+1]=ld32(base+0x10+4*i);weapon_saved[11]=ld32(GD(0x1046231C));weapon_saved[12]=ld32(GD(0x1046232C));weapon_saved[13]=ld8(GD(0x104654A4));weapon_saved[14]=ld8(GD(0x101BA692));weapon_saved[20]=ld16(GD(0x10462474));const uint32_t offsets[]={0x28,0x34,0x3C,0x44,0x48};for(unsigned i=0;i<5;++i)weapon_saved[15+i]=ld32(GD(0x104654E0)+offsets[i]);if(e.search_known)st8(GD(e.spec.kind==Kind::Bokoblin?0x1046232D:0x104654A4),e.search_mode);}}~Scope(){if(counter&&ld8(counter)!=counter_value){LOG("[native_enemy] %s:%s kill counter 0x7EFF kept at %u (the game wrote %u)",entry.spec.mod.c_str(),entry.spec.id.c_str(),unsigned(counter_value),unsigned(ld8(counter)));st8(counter,counter_value);}if(entry.spec.kind==Kind::Darknut){st32(TNtargetCount,tn_saved[0]);for(unsigned i=0;i<10;++i)st32(TNtargets+4*i,tn_saved[i+1]);}st32(GD(0x10462CF0),saved[0]);for(unsigned i=0;i<10;++i)st32(GD(0x10462D00)+4*i,saved[i+1]);st32(GD(0x10464B28),saved[11]);st32(GD(0x10464B2C),saved[12]);if(entry.spec.kind==Kind::Bokoblin||entry.spec.kind==Kind::Moblin){const uint32_t base=GD(entry.spec.kind==Kind::Bokoblin?0x10462320:0x10465498);st32(base,weapon_saved[0]);for(unsigned i=0;i<10;++i)st32(base+0x10+4*i,weapon_saved[i+1]);st32(GD(0x1046231C),weapon_saved[11]);st32(GD(0x1046232C),weapon_saved[12]);st8(GD(0x104654A4),uint8_t(weapon_saved[13]));st8(GD(0x101BA692),uint8_t(weapon_saved[14]));st16(GD(0x10462474),uint16_t(weapon_saved[20]));const uint32_t offsets[]={0x28,0x34,0x3C,0x44,0x48};for(unsigned i=0;i<5;++i)st32(GD(0x104654E0)+offsets[i],weapon_saved[15+i]);}executing=prior;}};
-// test aid: WWHD_ENEMY_TRACE=1 logs each owned enemy's execute path every 30 steps (place, action, what ran)
-bool enemy_trace(){static const bool on=[]{const char*v=std::getenv("WWHD_ENEMY_TRACE");return v&&*v=='1';}();return on;}
+// test aid: PMCS_ENEMY_TRACE=1 logs each owned enemy's execute path every 30 steps (place, action, what ran)
+bool enemy_trace(){static const bool on=[]{const char*v=std::getenv("PMCS_ENEMY_TRACE");return v&&*v=='1';}();return on;}
 void exec_trace(uint32_t a,const char*path){if(!enemy_trace())return;static std::map<uint32_t,unsigned> n;if(n[a]++%30)return;Entry*e=find(a,false);const uint16_t prof=ld16(a+0xE);const auto*table=story_enemies_more::find(e?e->spec.kind:Kind::ChuChu);const unsigned action=table?(table->action16?ld16(a+table->action):ld8(a+table->action))*1000u+ld8(a+table->action+(table->action16?2:1)):prof==0x7FF9?ld16(a+0x49C+6):prof==0x7FF8?ld16(a+0x8BC+6):prof==0x7FF1?ld16(a+0x590+6):prof==0x7FF7?ld8(a+0x489):prof==0x7FF2?(unsigned(ld8(a+0x3D8))<<8|ld8(a+0x3D9)):prof==0x7FF3?ld8(a+0x3A1):prof==0x7FEA?ld8(a+0x3E0)*100u+ld8(a+0x3E1):prof==0x7FE9?ld8(a+0x3EE)*100u+ld16(a+0x422):prof==0x7FE8?ld8(a+0x3DF)*256u+ld8(a+0x3E0):ld8(a+0x3FC);  // a rat: its action and mode
  LOG("[native_enemy] trace %s actor=%08X path=%s pos=%.1f %.1f %.1f home=%.1f %.1f %.1f action=%u behaviour=%d verify=%d",e?e->spec.id.c_str():"?",a,path,double(u32_as_f32(ld32(a+0x314))),double(u32_as_f32(ld32(a+0x318))),double(u32_as_f32(ld32(a+0x31C))),double(u32_as_f32(ld32(a+0x2EC))),double(u32_as_f32(ld32(a+0x2F0))),double(u32_as_f32(ld32(a+0x2F4))),action,prof==0x7FF7?int(int8_t(ld8(a+0x48B))):-1,e?int(verify_actor(e->token,e->spec.kind,a)):-1);
  if(prof==0x7FF1)LOG("[native_enemy] trace %s darknut pieces=%X health=%d sword=%08X holding=%u cape=%08X",e?e->spec.id.c_str():"?",unsigned(ld8(a+0x3EC)),int(int8_t(ld8(a+0x3A1))),ld32(a+0x1560),ld32(a+0xD84),ld32(a+0x1598));}
@@ -85,12 +85,12 @@ void exec_trace(uint32_t a,const char*path){if(!enemy_trace())return;static std:
 // or unloaded Darknut never leaves its pieces behind. Pending ones are refused when they would be made.
 std::array<uint32_t,4> live_children(const Entry&e){std::array<uint32_t,4> kids{};unsigned n=0;if(e.spec.kind!=Kind::Darknut||e.pid==0xFFFFFFFFu)return kids;
  story_enemy_ownership::visit_lineage([&](const story_enemy_ownership::LineageInfo&i){if(n<kids.size()&&i.role==story_enemy_ownership::Lineage::EnemyChild&&i.source==e.token&&i.source_pid==e.pid&&i.address&&memory(i.address,0x10)&&ld32(i.address+4)==i.pid&&ld16(i.address+0xE)==i.profile)kids[n++]=i.address;});return kids;}
-// test aid: WWHD_TEST_ENEMY_HEALTH=steps:value[,steps:value...] sets an owned enemy's health to value once it
+// test aid: PMCS_TEST_ENEMY_HEALTH=steps:value[,steps:value...] sets an owned enemy's health to value once it
 // has run that many execute steps (counted per copy), so a scripted fight needs one landed hit to reach the
 // game's own armour-break and defeat paths. Off unless set; never in a normal run.
-void test_health(const Entry&e,uint32_t a){static const std::vector<std::pair<unsigned,int>> plan=[]{std::vector<std::pair<unsigned,int>> out;const char*v=std::getenv("WWHD_TEST_ENEMY_HEALTH");while(v&&*v){char*end=nullptr;const unsigned long steps=std::strtoul(v,&end,10);if(end==v||*end!=':')break;v=end+1;const long value=std::strtol(v,&end,10);if(end==v)break;out.push_back({unsigned(steps),int(value)});v=*end==','?end+1:end;if(*end!=',')break;}return out;}();
+void test_health(const Entry&e,uint32_t a){static const std::vector<std::pair<unsigned,int>> plan=[]{std::vector<std::pair<unsigned,int>> out;const char*v=std::getenv("PMCS_TEST_ENEMY_HEALTH");while(v&&*v){char*end=nullptr;const unsigned long steps=std::strtoul(v,&end,10);if(end==v||*end!=':')break;v=end+1;const long value=std::strtol(v,&end,10);if(end==v)break;out.push_back({unsigned(steps),int(value)});v=*end==','?end+1:end;if(*end!=',')break;}return out;}();
  if(plan.empty())return;static std::map<uint32_t,unsigned> steps;const unsigned n=++steps[e.pid];for(const auto&p:plan)if(p.first==n){st8(a+0x3A1,uint8_t(int8_t(p.second)));trace(e,a,"test-health",unsigned(p.second));}}
-// test aid (with WWHD_ENEMY_TRACE=1): the game's save info (dSv_info_c, 0x12A0 bytes at *0x101F84DC: switches,
+// test aid (with PMCS_ENEMY_TRACE=1): the game's save info (dSv_info_c, 0x12A0 bytes at *0x101F84DC: switches,
 // event bits, the zones' actor bits) compared around each owned Darknut create, execute and delete; a change
 // is logged with its offset, and the delete logs how many steps were watched
 struct SaveWatch{const Entry*e;uint32_t base=0;std::vector<uint8_t> before;static inline unsigned steps=0,changed=0;
@@ -189,8 +189,8 @@ void release_rider(Cpu*c,const Entry&e,uint32_t a){if(e.spec.kind!=Kind::Kargaro
  Cpu probe=*c;invoke(&probe,GC(0x025D57E0),{rider});trace(e,a,"rider-deleted",ld32(rider+4));}
 std::function<SummonRequest(Token,uint16_t,uint32_t)> summon_provider;std::function<void(Token,uint32_t)> summon_created;std::function<std::vector<Token>(Token)> summon_pool;
 bool summoner(const Entry&e){return e.spec.kind==Kind::Wizzrobe&&(params_of(e.spec)&0xFFu)==1;}
-// diagnostics: WWHD_SUMMON_HEAPS=1 logs the heaps' free bytes as each summon is made and created (a full wave's cost)
-bool summon_heaps_on(){static const bool on=[]{const char*v=std::getenv("WWHD_SUMMON_HEAPS");return v&&*v=='1';}();return on;}
+// diagnostics: PMCS_SUMMON_HEAPS=1 logs the heaps' free bytes as each summon is made and created (a full wave's cost)
+bool summon_heaps_on(){static const bool on=[]{const char*v=std::getenv("PMCS_SUMMON_HEAPS");return v&&*v=='1';}();return on;}
 void summon_heaps(Cpu*c,const Entry&e){if(!summon_heaps_on())return;Cpu probe=*c;const auto f=native_actor_profiles::heap_free(&probe);unsigned live=0;
  for(const auto&m:entries)if(m.spec.transient&&m.spec.mod==e.spec.mod&&m.address&&m.pid!=0xFFFFFFFFu)++live;
  LOG("[summon_heaps] %s created; live summons=%u free archive=%u game=%u zelda=%u command=%u actor=%u",e.spec.id.c_str(),live,f[0],f[1],f[2],f[3],f[4]);}
@@ -224,10 +224,10 @@ void overridden(Cpu*c,uint32_t fn,uint32_t a,bool create,const enemy_overrides::
  const float own=std::hypot(after[0]-before[0],after[2]-before[2]);
  if(enemy_overrides::scale_step(before,after,o.speed)){stf32(a+0x314,after[0]);stf32(a+0x31C,after[2]);}
  static std::map<uint32_t,std::pair<double,double>> walked;auto& w=walked[a];if(own<=enemy_overrides::kLongStep){w.first+=own;w.second+=std::hypot(after[0]-before[0],after[2]-before[2]);}
- // its health as hits take it off (each change), and with WWHD_ENEMY_OVERRIDE_TRACE its place every 15 steps
+ // its health as hits take it off (each change), and with PMCS_ENEMY_OVERRIDE_TRACE its place every 15 steps
  static std::map<uint32_t,std::pair<int,unsigned>> seen;auto& sn=seen[a];const int hp=int8_t(ld8(a+0x3A1));
  if(sn.second&&hp!=sn.first)LOG("[enemy-overrides] %s: health %d -> %d",who,sn.first,hp);
- static const bool trace=std::getenv("WWHD_ENEMY_OVERRIDE_TRACE")!=nullptr;
+ static const bool trace=std::getenv("PMCS_ENEMY_OVERRIDE_TRACE")!=nullptr;
  if(trace&&sn.second%15==0)LOG("[enemy-overrides] %s: step %u at %.1f,%.1f,%.1f health %d; went %.0f (its own code moved it %.0f)",who,sn.second,after[0],after[1],after[2],hp,w.second,w.first);
  sn.first=hp;++sn.second;
 }
@@ -499,8 +499,8 @@ bool summon_create(Cpu*c){if(!fireball_executing)return false;Entry*s=wz_child_s
  if(!r.summon||!r.profile){static unsigned told=0;if(told++<32)trace(*s,s->address,"summon-refused",name);c->r[3]=0xFFFFFFFFu;return true;}
  c->r[3]=r.profile;c->r[4]=r.params;if(memory(c->r[7],8))st16(c->r[7]+4,r.home_z);original(c,GC(0x025D5834));const uint32_t pid=c->r[3];
  if(pid!=0xFFFFFFFFu&&summon_created)summon_created(r.summon,pid);if(enemy_trace())trace(*s,s->address,"summoned",pid);
- // diagnostics: WWHD_SUMMON_HEAPS=1 logs the heaps' free bytes at each summon (a full wave's cost)
- static const bool heaps=[]{const char*v=std::getenv("WWHD_SUMMON_HEAPS");return v&&*v=='1';}();
+ // diagnostics: PMCS_SUMMON_HEAPS=1 logs the heaps' free bytes at each summon (a full wave's cost)
+ static const bool heaps=[]{const char*v=std::getenv("PMCS_SUMMON_HEAPS");return v&&*v=='1';}();
  if(heaps){Cpu probe=*c;const auto f=native_actor_profiles::heap_free(&probe);unsigned live=0;if(summon_pool)for(Token t:summon_pool(s->token)){auto*m=get(t);if(m&&m->pid!=0xFFFFFFFFu)++live;}
   LOG("[summon_heaps] %s summons=%u free archive=%u game=%u zelda=%u command=%u actor=%u",s->spec.id.c_str(),live,f[0],f[1],f[2],f[3],f[4]);}
  return true;}

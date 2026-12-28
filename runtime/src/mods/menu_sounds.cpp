@@ -5,8 +5,8 @@
 // does. The game keeps running while Settings is open, so the sound goes through the game's mix and output
 // like any other game sound.
 //
-// Option audioMenuSounds (WWHD_MENU_SOUNDS=0|1 for tests, not saved then); WWHD_MENU_SOUNDS_LOG=1 logs each
-// sound queued and played ("[menu-sounds] ..."); WWHD_MENU_SOUNDS_FOCUS=1 counts a test run's hidden window
+// Option audioMenuSounds (PMCS_MENU_SOUNDS=0|1 for tests, not saved then); PMCS_MENU_SOUNDS_LOG=1 logs each
+// sound queued and played ("[menu-sounds] ..."); PMCS_MENU_SOUNDS_FOCUS=1 counts a test run's hidden window
 // as in front.
 #include "menu_sounds_port.h"
 
@@ -34,7 +34,7 @@ constexpr double kStale = 0.3;  // a sound the game thread couldn't play within 
 
 bool log_on() {
     static const bool on = [] {
-        const char* e = getenv("WWHD_MENU_SOUNDS_LOG");
+        const char* e = getenv("PMCS_MENU_SOUNDS_LOG");
         return e && *e && *e != '0';
     }();
     return on;
@@ -63,14 +63,14 @@ bool option() {
     if (v >= 0) return v != 0;
     v = 1;
     std::string s;
-    if (const char* e = getenv("WWHD_MENU_SOUNDS"); e && *e) v = atoi(e) != 0;
+    if (const char* e = getenv("PMCS_MENU_SOUNDS"); e && *e) v = atoi(e) != 0;
     else if (hostui::get("audioMenuSounds", s) && !s.empty()) v = atoi(s.c_str()) != 0;
     g_option.store(v, std::memory_order_relaxed);
     return v != 0;
 }
 void set_option(bool on) {
     g_option.store(on ? 1 : 0, std::memory_order_relaxed);
-    if (!getenv("WWHD_MENU_SOUNDS")) hostui::set("audioMenuSounds", on ? "1" : "0");
+    if (!getenv("PMCS_MENU_SOUNDS")) hostui::set("audioMenuSounds", on ? "1" : "0");
 }
 
 void observe(Frame f) {
@@ -80,8 +80,8 @@ void observe(Frame f) {
     if (s == Sound::None) return;
     Gate g;
     g.option = option();
-    // (WWHD_MENU_SOUNDS_FOCUS=1: a test run's hidden window counts as in front)
-    static const bool test_focus = [] { const char* e = getenv("WWHD_MENU_SOUNDS_FOCUS"); return e && *e == '1'; }();
+    // (PMCS_MENU_SOUNDS_FOCUS=1: a test run's hidden window counts as in front)
+    static const bool test_focus = [] { const char* e = getenv("PMCS_MENU_SOUNDS_FOCUS"); return e && *e == '1'; }();
     g.focused = input::window_focused() || test_focus;
     g.master_volume = audio::master_volume();
     g.game_sound_ready = true;  // checked on the game thread (service)

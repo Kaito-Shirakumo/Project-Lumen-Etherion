@@ -12,31 +12,31 @@
 //
 // Debug switches (none is needed to play; all off by default, and without them the slots cost one
 // predictable branch per call):
-//   WWHD_DECOMP=all | none | unit,unit,...        game units (or any verify unit of one) that run their
+//   PMCS_DECOMP=all | none | unit,unit,...        game units (or any verify unit of one) that run their
 //                                                 decompiled functions (default all); "none" runs the
 //                                                 recompiled code everywhere (same executable)
-//   WWHD_DECOMP_FUNCS=ADDR,... | @file            only these functions (hex addresses) run decompiled
-//   WWHD_DECOMP_EXCLUDE=ADDR|unit,... | @file     these stay recompiled (bisecting)
-//   WWHD_DECOMP_STATS=path                        per-function call counts, rewritten every 2 s and at exit
-//   WWHD_DECOMP_GUARD=log|restore                 report decompiled functions that write into their
+//   PMCS_DECOMP_FUNCS=ADDR,... | @file            only these functions (hex addresses) run decompiled
+//   PMCS_DECOMP_EXCLUDE=ADDR|unit,... | @file     these stay recompiled (bisecting)
+//   PMCS_DECOMP_STATS=path                        per-function call counts, rewritten every 2 s and at exit
+//   PMCS_DECOMP_GUARD=log|restore                 report decompiled functions that write into their
 //                                                 caller's frame (restore: and undo it)
-//   WWHD_DECOMP_FRAMES=0                          no native frames (frames.cpp)
-//   WWHD_DECOMP_AUTOFRAME_FAST=0                  automatic frames looked up per entry (gmem_frame_info), not by slot
-//   WWHD_DECOMP_AUTOFRAME_CHECK=1                 compare the per-slot frame table with gmem_frame_info (log)
-//   WWHD_DECOMP_DIRECT=0 | all                    0: no direct calls between decompiled functions (decomp.h);
+//   PMCS_DECOMP_FRAMES=0                          no native frames (frames.cpp)
+//   PMCS_DECOMP_AUTOFRAME_FAST=0                  automatic frames looked up per entry (gmem_frame_info), not by slot
+//   PMCS_DECOMP_AUTOFRAME_CHECK=1                 compare the per-slot frame table with gmem_frame_info (log)
+//   PMCS_DECOMP_DIRECT=0 | all                    0: no direct calls between decompiled functions (decomp.h);
 //                                                 all: frame-exact functions get them too (measurement)
-//   WWHD_DECOMP_FRAME_EXACT=ADDR,... | @file      more frame-exact functions (no direct calls into or from them)
-//   WWHD_DECOMP_NATIVE=0                          no native calls between decompiled functions (gabi.h form N)
-//   WWHD_DECOMP_NATIVE_FUNCS / _EXCLUDE=ADDR,...|@file  only / not these callees natively (bisecting)
-//   WWHD_DECOMP_NATIVE_EXACT=0                    native calls keep the guest registers (ArgPack / store_ret) for
+//   PMCS_DECOMP_FRAME_EXACT=ADDR,... | @file      more frame-exact functions (no direct calls into or from them)
+//   PMCS_DECOMP_NATIVE=0                          no native calls between decompiled functions (gabi.h form N)
+//   PMCS_DECOMP_NATIVE_FUNCS / _EXCLUDE=ADDR,...|@file  only / not these callees natively (bisecting)
+//   PMCS_DECOMP_NATIVE_EXACT=0                    native calls keep the guest registers (ArgPack / store_ret) for
 //                                                 register-exact functions too, and no real native calls between units
-//   WWHD_DECOMP_NATIVE_EXACT=n | l                bisecting: n only inside units (no native entries between units),
+//   PMCS_DECOMP_NATIVE_EXACT=n | l                bisecting: n only inside units (no native entries between units),
 //                                                 l only the native entries (registers still packed / stored)
-//   WWHD_DECOMP_POISON=1 | args                   test aid: a register-exact native entry poisons the argument
+//   PMCS_DECOMP_POISON=1 | args                   test aid: a register-exact native entry poisons the argument
 //                                                 registers, its exit the result registers (args: entry only)
-//   WWHD_DECOMP_CALL_LR_CHECK=1                   compare call_lr's start-up table with call_lr_scan (log)
-//   WWHD_DECOMP_SITES=0                           guest calls ask call_lr and the direct table per call (decomp.h call_to)
-//   WWHD_DECOMP_SITES_CHECK=1                     compare the call-site tables with call_lr + direct_slot (log)
+//   PMCS_DECOMP_CALL_LR_CHECK=1                   compare call_lr's start-up table with call_lr_scan (log)
+//   PMCS_DECOMP_SITES=0                           guest calls ask call_lr and the direct table per call (decomp.h call_to)
+//   PMCS_DECOMP_SITES_CHECK=1                     compare the call-site tables with call_lr + direct_slot (log)
 #include "decomp/decomp.h"
 #include "decomp/call_lr.h"
 
@@ -86,13 +86,13 @@ void gmem_st64(uint32_t ea, uint64_t v) { st64(ea, v); }
 void gmem_stf32(uint32_t ea, uint32_t v) { st32(ea, v); }
 void gmem_stf64(uint32_t ea, uint64_t v) { st64(ea, v); }
 void gmem_stack_fresh(uint32_t ea, uint32_t n, uint32_t) { memset(ppc_ptr(ea), 0, n); }
-// the harness's stack guard hooks (gabi.h do_call); the game has WWHD_DECOMP_GUARD instead
+// the harness's stack guard hooks (gabi.h do_call); the game has PMCS_DECOMP_GUARD instead
 void gmem_stack_args(int) {}
 void gmem_call_top(uint32_t) {}
 #ifdef WWHD_DECOMP_FAST
 extern "C" unsigned hostrt_fast_entries(void (*add)(uint32_t addr, uint32_t sig, void* fn));  // hostrt_fast.cpp
 extern "C" PpcFunc hostrt_fast_direct(uint32_t addr);  // hostrt_fast.cpp
-// fast mode diagnostics (WWHD_DECOMP_FAST_STATS=PATH): every guest call that still leaves a decompiled body (gmem_call,
+// fast mode diagnostics (PMCS_DECOMP_FAST_STATS=PATH): every guest call that still leaves a decompiled body (gmem_call,
 // decomp_lcall), counted by (caller slot, target, kind), written to PATH every 2 s. Off: one predictable branch.
 static bool g_fstats = false;
 static std::mutex g_fstats_mu;
@@ -173,7 +173,7 @@ void gmem_call(Cpu* c, uint32_t target, int kind, int, int) {
 // decompiled function to `target` (pc, and LR as the original's bl leaves it), so a native entry leaves the same LR
 // (the callee's guest calls whose LR call_lr cannot name, and its caller after the return, see it)
 // call_lr through a one-entry cache that belongs to one call target in one unit (gabi.h: a static of lcall<ADDR> or
-// of the callee's WWHD_GLUE_FUNC): {running slot + 1 : answer, 1 = LR unchanged}. One relaxed 64-bit word: threads
+// of the callee's PMCS_GLUE_FUNC): {running slot + 1 : answer, 1 = LR unchanged}. One relaxed 64-bit word: threads
 // that race only miss; no thread-local, no table walk while the same caller calls again.
 static inline void cached_lr(Cpu* c, uint32_t f, uint32_t target, uint64_t* cache) {
     const uint64_t e = __atomic_load_n(cache, __ATOMIC_RELAXED);
@@ -219,11 +219,11 @@ extern "C" __attribute__((visibility("default"))) void decomp_lcall(Cpu* c, uint
 }
 
 #ifdef WWHD_DECOMP_EDGE_LCALL
-// edges (gabi.h edge_lcall, level 1 step 3; cmake WWHD_DECOMP_EDGE_LCALL): a decompiled function's guest call to a
+// edges (gabi.h edge_lcall, level 1 step 3; cmake PMCS_DECOMP_EDGE_LCALL): a decompiled function's guest call to a
 // constant address that is no decompiled function (recompiled code, an import stub). The guest state is gmem_call's
 // for kind 0: pc, LR = call_lr's answer for the running caller (call_lr_by_site, through the call site's one-word
 // cache instead of call_to's lookup in the caller's site table per call), and no direct slot (the target has none:
-// direct_slot answers null), so the dispatch table. WWHD_DECOMP_EDGE_CHECK=1: compare each answer with call_to's
+// direct_slot answers null), so the dispatch table. PMCS_DECOMP_EDGE_CHECK=1: compare each answer with call_to's
 // (log, first 20 differences).
 static bool g_edge_check = false;
 static std::atomic<unsigned> g_edge_bad{0};
@@ -283,26 +283,26 @@ extern "C" __attribute__((visibility("default"))) uint64_t g_decomp_fast_count[4
 extern "C" __attribute__((visibility("default"))) uint8_t g_decomp_fast_str = 0;  // gabi.h GABI_FAST_STR: 1 = guest_str's per-call-site cache (init below)
 #endif
 #ifdef WWHD_DECOMP_FAST_A3_FN
-// gabi.h GABI_A3_FN (cmake WWHD_DECOMP_FAST_A3_FN): 1 = bodies that are caller=ok only by native_rules.py --a3-fn keep their
-// calls guest calls (WWHD_DECOMP_FAST_A3_FN=0, bisecting); read by every such body's native-call scope
+// gabi.h GABI_A3_FN (cmake PMCS_DECOMP_FAST_A3_FN): 1 = bodies that are caller=ok only by native_rules.py --a3-fn keep their
+// calls guest calls (PMCS_DECOMP_FAST_A3_FN=0, bisecting); read by every such body's native-call scope
 uint8_t g_decomp_a3_off = 0;
 #endif
 #ifdef WWHD_DECOMP_FAST_LEAF
-// gabi.h GABI_LEAF (cmake WWHD_DECOMP_FAST_LEAF): 1 = leaf bodies take the full native-call scope (WWHD_DECOMP_FAST_LEAF=0)
+// gabi.h GABI_LEAF (cmake PMCS_DECOMP_FAST_LEAF): 1 = leaf bodies take the full native-call scope (PMCS_DECOMP_FAST_LEAF=0)
 uint8_t g_decomp_leaf_off = 0;
 #endif
 #if defined(WWHD_DECOMP_FAST_PTR_FRONT) || defined(WWHD_DECOMP_FAST_CALL_FRONT)
-// gabi.h GABI_PTR_FRONT / GABI_CALL_FRONT (cmake WWHD_DECOMP_FAST_PTR_FRONT / _CALL_FRONT): bit 0 / 1 = call_ptr's / gabi::call's
-// front cache not used, every lookup in the address table (WWHD_DECOMP_FAST_PTR_FRONT=0 / WWHD_DECOMP_FAST_CALL_FRONT=0)
+// gabi.h GABI_PTR_FRONT / GABI_CALL_FRONT (cmake PMCS_DECOMP_FAST_PTR_FRONT / _CALL_FRONT): bit 0 / 1 = call_ptr's / gabi::call's
+// front cache not used, every lookup in the address table (PMCS_DECOMP_FAST_PTR_FRONT=0 / PMCS_DECOMP_FAST_CALL_FRONT=0)
 uint8_t g_decomp_front_off = 0;
 #endif
 #ifdef WWHD_DECOMP_FAST_HOSTRT_DIRECT
-// gabi.h GABI_HOSTRT_DIRECT (cmake WWHD_DECOMP_FAST_HOSTRT_DIRECT): hostrt_fast_direct's answers for 028EA000..028F6000 by
-// (addr - 028EA000) >> 2 (direct_init; null: none, WWHD_DECOMP_FAST_HOSTRT_DIRECT=0)
+// gabi.h GABI_HOSTRT_DIRECT (cmake PMCS_DECOMP_FAST_HOSTRT_DIRECT): hostrt_fast_direct's answers for 028EA000..028F6000 by
+// (addr - 028EA000) >> 2 (direct_init; null: none, PMCS_DECOMP_FAST_HOSTRT_DIRECT=0)
 const PpcFunc* g_decomp_hostrt_tab = nullptr;
 #endif
 #ifdef WWHD_DECOMP_FAST_NSTATS
-// gabi.h GABI_NSTATS (cmake WWHD_DECOMP_FAST_NSTATS, diagnostics): native entries per slot (WWHD_DECOMP_FAST_NSTATS=PATH)
+// gabi.h GABI_NSTATS (cmake PMCS_DECOMP_FAST_NSTATS, diagnostics): native entries per slot (PMCS_DECOMP_FAST_NSTATS=PATH)
 uint64_t* g_decomp_nstats = nullptr;
 #ifdef WWHD_DECOMP_FAST_ACCESSOR
 // gabi.h GABI_FAST_ACCESSOR with GABI_NSTATS (diagnostics): native entries of the lazy accessors by the running
@@ -311,13 +311,13 @@ uint64_t* g_decomp_acc_callers = nullptr;
 #endif
 #endif
 #ifdef WWHD_DECOMP_FAST_NOCHECK
-// gabi.h GABI_NOCHECK (cmake WWHD_DECOMP_FAST_NOCHECK): 1 = nested native calls run every native_enter_ok check again
-// (WWHD_DECOMP_FAST_NOCHECK=0, debugging); read by every decompiled body's entry
+// gabi.h GABI_NOCHECK (cmake PMCS_DECOMP_FAST_NOCHECK): 1 = nested native calls run every native_enter_ok check again
+// (PMCS_DECOMP_FAST_NOCHECK=0, debugging); read by every decompiled body's entry
 uint8_t g_decomp_nocheck_off = 0;
 #endif
 #ifdef WWHD_DECOMP_FAST_CHECKCOUNT
-// gabi.h GABI_CHECKCOUNT (cmake WWHD_DECOMP_FAST_CHECKCOUNT, diagnostics): per slot the runs and refusals of each of
-// native_enter_ok's checks (kCcKinds run counters, then kCcKinds refusal counters; WWHD_DECOMP_FAST_CHECKCOUNT=PATH)
+// gabi.h GABI_CHECKCOUNT (cmake PMCS_DECOMP_FAST_CHECKCOUNT, diagnostics): per slot the runs and refusals of each of
+// native_enter_ok's checks (kCcKinds run counters, then kCcKinds refusal counters; PMCS_DECOMP_FAST_CHECKCOUNT=PATH)
 uint64_t* g_decomp_checkcount = nullptr;
 namespace {
 constexpr unsigned kCcKinds = 7;  // gabi.h GABI_CC_KINDS
@@ -356,8 +356,8 @@ extern "C" void decomp_checkcount_fail(uint32_t slot, uint32_t kind, uint32_t ca
 }
 #endif
 #ifdef WWHD_DECOMP_FAST_PTR_SUB
-// gabi.h GABI_PTR_SUB (cmake WWHD_DECOMP_FAST_PTR_SUB): 1 = pointer calls may take a native entry that takes fewer
-// registers than they pass (WWHD_DECOMP_FAST_PTR_SUB=0: equal shapes only, bisecting)
+// gabi.h GABI_PTR_SUB (cmake PMCS_DECOMP_FAST_PTR_SUB): 1 = pointer calls may take a native entry that takes fewer
+// registers than they pass (PMCS_DECOMP_FAST_PTR_SUB=0: equal shapes only, bisecting)
 uint8_t g_decomp_ptr_sub = 1;
 #endif
 
@@ -394,18 +394,18 @@ std::vector<std::string> split_list(const char* e);  // below
 // the direct calls (decomp.h direct_slot): every slot that is on and that the game-code dispatch table
 // still routes to its generated entry f_X (-> hook_X -> decomp::call), once that table is sealed (no
 // more writes after start-up: guest mods, runtime hooks). Without the seal, or with a debug switch
-// (WWHD_DECOMP_STATS / GUARD: their counts and checks are in call_debug), every call takes the
-// dispatch table. WWHD_DECOMP_DIRECT=0 turns the direct calls off (comparison runs).
+// (PMCS_DECOMP_STATS / GUARD: their counts and checks are in call_debug), every call takes the
+// dispatch table. PMCS_DECOMP_DIRECT=0 turns the direct calls off (comparison runs).
 void direct_init() {
-    const char* e = getenv("WWHD_DECOMP_DIRECT");
-    if (e && !strcmp(e, "0")) { LOG("[decomp] WWHD_DECOMP_DIRECT=0: decompiled calls go through the dispatch table"); return; }
+    const char* e = getenv("PMCS_DECOMP_DIRECT");
+    if (e && !strcmp(e, "0")) { LOG("[decomp] PMCS_DECOMP_DIRECT=0: decompiled calls go through the dispatch table"); return; }
     if (g_debug & 1) return;  // stats / guard runs: no direct calls (entry stats alone keep them)
     // frame-exact functions: entered and left through the dispatch table (measurement switch: =all)
     const bool all = e && !strcmp(e, "all");
     unsigned nfx = 0;
     if (!all) {
         std::vector<uint32_t> fx(kFrameExact, kFrameExact + kNumFrameExact);
-        for (auto& w : split_list(getenv("WWHD_DECOMP_FRAME_EXACT"))) fx.push_back((uint32_t)strtoul(w.c_str(), nullptr, 16));
+        for (auto& w : split_list(getenv("PMCS_DECOMP_FRAME_EXACT"))) fx.push_back((uint32_t)strtoul(w.c_str(), nullptr, 16));
         for (uint32_t a : fx) {
             Slot* s = std::lower_bound(g_slots, g_slots + kNumSlots, a, [](const Slot& x, uint32_t v) { return x.addr < v; });
             if (s != g_slots + kNumSlots && s->addr == a && !s->frame_exact) { s->frame_exact = 1; nfx++; }
@@ -433,10 +433,10 @@ void direct_init() {
         n++;
     }
     g_direct = t;
-    // native calls, per slot of the direct table: bit 1 form N (gabi.h WWHD_GLUE_FUNC; off: WWHD_DECOMP_NATIVE=0),
-    // bit 2 form L (gabi.h lcall; off: WWHD_DECOMP_LEAN=0). Cleared by decomp_mod_hooked.
-    const char* nat = getenv("WWHD_DECOMP_NATIVE");
-    const char* lean = getenv("WWHD_DECOMP_LEAN");
+    // native calls, per slot of the direct table: bit 1 form N (gabi.h PMCS_GLUE_FUNC; off: PMCS_DECOMP_NATIVE=0),
+    // bit 2 form L (gabi.h lcall; off: PMCS_DECOMP_LEAN=0). Cleared by decomp_mod_hooked.
+    const char* nat = getenv("PMCS_DECOMP_NATIVE");
+    const char* lean = getenv("PMCS_DECOMP_LEAN");
     const bool lean_on = !(lean && !strcmp(lean, "0"));
     unsigned nn = 0, nl = 0;
     uint8_t* ok = new uint8_t[kNumSlots]();
@@ -445,20 +445,20 @@ void direct_init() {
         for (uint32_t h = 0; h < kDirectSize; h++)
             if (t[h].addr && !(g_mod_hook_flags && g_mod_hook_flags[t[h].ordinal])) { ok[t[h].slot - g_slots] |= 2; nl++; }
     if (!(nat && !strcmp(nat, "0"))) {
-        // bisecting: WWHD_DECOMP_NATIVE_FUNCS (only these callees) / WWHD_DECOMP_NATIVE_EXCLUDE (not these), ADDR,...|@file
+        // bisecting: PMCS_DECOMP_NATIVE_FUNCS (only these callees) / PMCS_DECOMP_NATIVE_EXCLUDE (not these), ADDR,...|@file
         std::set<uint32_t> only, excl;
-        for (auto& w : split_list(getenv("WWHD_DECOMP_NATIVE_FUNCS"))) only.insert((uint32_t)strtoul(w.c_str(), nullptr, 16));
-        for (auto& w : split_list(getenv("WWHD_DECOMP_NATIVE_EXCLUDE"))) excl.insert((uint32_t)strtoul(w.c_str(), nullptr, 16));
+        for (auto& w : split_list(getenv("PMCS_DECOMP_NATIVE_FUNCS"))) only.insert((uint32_t)strtoul(w.c_str(), nullptr, 16));
+        for (auto& w : split_list(getenv("PMCS_DECOMP_NATIVE_EXCLUDE"))) excl.insert((uint32_t)strtoul(w.c_str(), nullptr, 16));
         for (uint32_t h = 0; h < kDirectSize; h++)
             if (t[h].addr && !(g_mod_hook_flags && g_mod_hook_flags[t[h].ordinal]) && (only.empty() || only.count(t[h].addr)) &&
                 !excl.count(t[h].addr)) { ok[t[h].slot - g_slots] |= 1; nn++; }
     }
     LOG("[decomp] native calls: %u decompiled functions may be entered natively%s, %u by lean calls%s", nn,
-        nat && !strcmp(nat, "0") ? " (WWHD_DECOMP_NATIVE=0: none)" : "", nl, lean_on ? "" : " (WWHD_DECOMP_LEAN=0: none)");
+        nat && !strcmp(nat, "0") ? " (PMCS_DECOMP_NATIVE=0: none)" : "", nl, lean_on ? "" : " (PMCS_DECOMP_LEAN=0: none)");
     // real native calls (gabi.h: register-exact functions pass no guest registers; lcall's native entries). Off with
-    // WWHD_DECOMP_NATIVE=0 or WWHD_DECOMP_NATIVE_EXACT=0.
-    const char* ex = getenv("WWHD_DECOMP_NATIVE_EXACT");
-    const char* poison = getenv("WWHD_DECOMP_POISON");
+    // PMCS_DECOMP_NATIVE=0 or PMCS_DECOMP_NATIVE_EXACT=0.
+    const char* ex = getenv("PMCS_DECOMP_NATIVE_EXACT");
+    const char* poison = getenv("PMCS_DECOMP_POISON");
     if (!(nat && !strcmp(nat, "0")) && !(ex && !strcmp(ex, "0"))) {
         unsigned nreg = 0, nen = 0, nbad = 0, ntypes = 0;
         GabiNativeEntry* ne = new GabiNativeEntry[kNumSlots]();
@@ -474,8 +474,8 @@ void direct_init() {
             }
             if (!(ok[i] & 1) || (ex && !strcmp(ex, "n"))) continue;
 #ifdef WWHD_DECOMP_FAST
-            // WWHD_DECOMP_FAST_NX=0: no entries for callees that are not register-exact (gabi.h bit 14; bisecting)
-            static const bool nx_off = [] { const char* e = getenv("WWHD_DECOMP_FAST_NX"); return e && !strcmp(e, "0"); }();
+            // PMCS_DECOMP_FAST_NX=0: no entries for callees that are not register-exact (gabi.h bit 14; bisecting)
+            static const bool nx_off = [] { const char* e = getenv("PMCS_DECOMP_FAST_NX"); return e && !strcmp(e, "0"); }();
             if (nx_off && (r.sig & 0x4000u)) continue;
 #endif
             ne[i] = GabiNativeEntry{r.fn, r.sig, 0};
@@ -498,7 +498,7 @@ void direct_init() {
                 pt[h] = GabiPtrEntry{a, ne[i].sig, ne[i].fn};
             }
             // the host runtime roots' native entries (hostrt_fast.cpp): decompiled callers call the host functions
-            // directly (WWHD_HOSTRT=0 / _CHECK / WWHD_HOSTRT_FAST=0: none, the guest path to hook_X as before)
+            // directly (PMCS_HOSTRT=0 / _CHECK / PMCS_HOSTRT_FAST=0: none, the guest path to hook_X as before)
             static GabiPtrEntry* s_pt;
             static uint32_t s_mask;
             s_pt = pt, s_mask = mask;
@@ -508,8 +508,8 @@ void direct_init() {
                 if (!s_pt[h].addr) s_pt[h] = GabiPtrEntry{a, sig, fn};  // a decompiled body of the same address wins
             });
             LOG("[decomp] fast mode: %u host runtime roots called directly (native entries)", nhr);
-            // HLE import stubs: their host functions by slot, for gabi::call's direct path (WWHD_DECOMP_FAST_HLE=0: none)
-            const char* fh = getenv("WWHD_DECOMP_FAST_HLE");
+            // HLE import stubs: their host functions by slot, for gabi::call's direct path (PMCS_DECOMP_FAST_HLE=0: none)
+            const char* fh = getenv("PMCS_DECOMP_FAST_HLE");
             if (!(fh && !strcmp(fh, "0"))) {
                 PpcFunc* ht = new PpcFunc[0x40000 / 4]();
                 unsigned nh = 0;
@@ -519,8 +519,8 @@ void direct_init() {
                 LOG("[decomp] fast mode: %u HLE import stubs called directly", nh);
 #ifdef WWHD_DECOMP_FAST_MUTEX
                 // the OS mutex imports' direct entries, for stubs the dispatch table still routes to the import itself
-                // (WWHD_DECOMP_FAST_MUTEX=0: none, the HLE path above)
-                const char* fm = getenv("WWHD_DECOMP_FAST_MUTEX");
+                // (PMCS_DECOMP_FAST_MUTEX=0: none, the HLE path above)
+                const char* fm = getenv("PMCS_DECOMP_FAST_MUTEX");
                 if (!(fm && !strcmp(fm, "0"))) {
 #ifndef WWHD_WRITE_WATCH
                     static GabiHleDirect* s_hd;
@@ -537,16 +537,16 @@ void direct_init() {
                     LOG("[decomp] fast mode: %u OS mutex import stubs with direct host entries", s_nd);
 #endif
                 } else {
-                    LOG("[decomp] fast mode: WWHD_DECOMP_FAST_MUTEX=0, OS mutex imports through the HLE path");
+                    LOG("[decomp] fast mode: PMCS_DECOMP_FAST_MUTEX=0, OS mutex imports through the HLE path");
                 }
 #endif
             } else {
-                LOG("[decomp] fast mode: WWHD_DECOMP_FAST_HLE=0, HLE imports through gmem_call");
+                LOG("[decomp] fast mode: PMCS_DECOMP_FAST_HLE=0, HLE imports through gmem_call");
             }
 #ifdef WWHD_DECOMP_FAST_HOSTRT_DIRECT
             // gabi::call to the roots and GHS libm functions gmem_call enters directly: their functions by address, so
             // the call sets up the same guest state and calls it itself (gabi.h call_hostrt_d)
-            if (const char* hd = getenv("WWHD_DECOMP_FAST_HOSTRT_DIRECT"); !(hd && !strcmp(hd, "0"))) {
+            if (const char* hd = getenv("PMCS_DECOMP_FAST_HOSTRT_DIRECT"); !(hd && !strcmp(hd, "0"))) {
                 PpcFunc* dt = new PpcFunc[0xC000 / 4]();
                 unsigned nd = 0;
                 for (uint32_t i = 0; i < 0xC000 / 4; i++)
@@ -554,19 +554,19 @@ void direct_init() {
                 __atomic_store_n(&g_decomp_hostrt_tab, dt, __ATOMIC_RELEASE);
                 LOG("[decomp] fast mode: %u host runtime / libm functions entered directly by gabi::call", nd);
             } else {
-                LOG("[decomp] fast mode: WWHD_DECOMP_FAST_HOSTRT_DIRECT=0, host runtime / libm calls through gmem_call");
+                LOG("[decomp] fast mode: PMCS_DECOMP_FAST_HOSTRT_DIRECT=0, host runtime / libm calls through gmem_call");
             }
 #endif
             g_decomp_ptr_mask = mask;
             __atomic_store_n(&g_decomp_ptr_tab, pt, __ATOMIC_RELEASE);
-            // gabi::call by address: the same entries; bisecting: WWHD_DECOMP_FAST_CALL=0 (none) / _CALL_ONLY /
+            // gabi::call by address: the same entries; bisecting: PMCS_DECOMP_FAST_CALL=0 (none) / _CALL_ONLY /
             // _CALL_EXCLUDE=ADDR,...|@file
-            const char* cf = getenv("WWHD_DECOMP_FAST_CALL");
+            const char* cf = getenv("PMCS_DECOMP_FAST_CALL");
             std::set<uint32_t> conly, cexcl;
-            for (auto& w : split_list(getenv("WWHD_DECOMP_FAST_CALL_ONLY"))) conly.insert((uint32_t)strtoul(w.c_str(), nullptr, 16));
-            for (auto& w : split_list(getenv("WWHD_DECOMP_FAST_CALL_EXCLUDE"))) cexcl.insert((uint32_t)strtoul(w.c_str(), nullptr, 16));
+            for (auto& w : split_list(getenv("PMCS_DECOMP_FAST_CALL_ONLY"))) conly.insert((uint32_t)strtoul(w.c_str(), nullptr, 16));
+            for (auto& w : split_list(getenv("PMCS_DECOMP_FAST_CALL_EXCLUDE"))) cexcl.insert((uint32_t)strtoul(w.c_str(), nullptr, 16));
             if (cf && !strcmp(cf, "0")) {
-                LOG("[decomp] fast mode: WWHD_DECOMP_FAST_CALL=0, gabi::call by address takes no native entries");
+                LOG("[decomp] fast mode: PMCS_DECOMP_FAST_CALL=0, gabi::call by address takes no native entries");
             } else if (conly.empty() && cexcl.empty()) {
                 g_decomp_call_tab = pt;
             } else {
@@ -586,12 +586,12 @@ void direct_init() {
         }
 #endif
         LOG("[decomp] real native calls: %u register-exact functions, %u native entries on, %u signature mismatches, %u "
-            "without an entry (argument types)%s%s%s", nreg, nen, nbad, ntypes, ex && *ex ? " WWHD_DECOMP_NATIVE_EXACT=" : "", ex ? ex : "", (g_decomp_exact & 4) ? " (WWHD_DECOMP_POISON=1: argument/result registers poisoned)" : (g_decomp_exact & 2) ? " (WWHD_DECOMP_POISON=args: argument registers poisoned)" : "");
+            "without an entry (argument types)%s%s%s", nreg, nen, nbad, ntypes, ex && *ex ? " PMCS_DECOMP_NATIVE_EXACT=" : "", ex ? ex : "", (g_decomp_exact & 4) ? " (PMCS_DECOMP_POISON=1: argument/result registers poisoned)" : (g_decomp_exact & 2) ? " (PMCS_DECOMP_POISON=args: argument registers poisoned)" : "");
     } else {
-        LOG("[decomp] real native calls: off (%s)", ex && !strcmp(ex, "0") ? "WWHD_DECOMP_NATIVE_EXACT=0" : "WWHD_DECOMP_NATIVE=0");
+        LOG("[decomp] real native calls: off (%s)", ex && !strcmp(ex, "0") ? "PMCS_DECOMP_NATIVE_EXACT=0" : "PMCS_DECOMP_NATIVE=0");
     }
     LOG("[decomp] direct calls between decompiled functions: %u of %u; %u frame-exact functions keep the dispatch "
-        "table%s", n, kNumSlots, nfx, all ? " (WWHD_DECOMP_DIRECT=all: none)" : "");
+        "table%s", n, kNumSlots, nfx, all ? " (PMCS_DECOMP_DIRECT=all: none)" : "");
 }
 }  // namespace
 
@@ -626,9 +626,9 @@ void lr_init() {
     for (unsigned i = 0; i < kNumSlots; i++)
         g_lr_table[i] = LrSites{g_lr_keys.data() + first[i].first, g_lr_rets.data() + first[i].first, first[i].second};
     g_lr_sites = g_lr_table.data();
-    // WWHD_DECOMP_CALL_LR_CHECK=1: compare the table with call_lr_scan for every slot and every target of a
+    // PMCS_DECOMP_CALL_LR_CHECK=1: compare the table with call_lr_scan for every slot and every target of a
     // bl/bla in its code (one call or several, import calls by their slot), bctrl, and an address it never calls
-    if (const char* chk = getenv("WWHD_DECOMP_CALL_LR_CHECK"); chk && *chk == '1') {
+    if (const char* chk = getenv("PMCS_DECOMP_CALL_LR_CHECK"); chk && *chk == '1') {
         uint64_t checked = 0, bad = 0;
         const uint32_t kStale = 0xDEADBEE0u;
         for (unsigned i = 0; i < kNumSlots; i++) {
@@ -664,14 +664,14 @@ void lr_init() {
 // call sites (decomp.h call_to): per slot, the targets of the original's calls (call_lr.h call_site_targets) with
 // call_lr's answer and the direct table's entry, after direct_init (the direct table and frame-exact marks are final
 // then; mod hooks are still checked per call through the entry's ordinal, as direct_slot does). Read-only afterwards.
-// WWHD_DECOMP_SITES=0: none (call_lr + direct_slot per call). WWHD_DECOMP_SITES_CHECK=1: compare call_to with
+// PMCS_DECOMP_SITES=0: none (call_lr + direct_slot per call). PMCS_DECOMP_SITES_CHECK=1: compare call_to with
 // call_lr + direct_slot (call_to_lookup) for every slot, every listed target and others, both kinds (log).
 std::vector<CallSite> g_site_pool;
 std::vector<CallerSites> g_caller_table;
 
 void sites_init() {
-    if (const char* e = getenv("WWHD_DECOMP_SITES"); e && !strcmp(e, "0")) {
-        LOG("[decomp] WWHD_DECOMP_SITES=0: guest calls look up call_lr and the direct table per call");
+    if (const char* e = getenv("PMCS_DECOMP_SITES"); e && !strcmp(e, "0")) {
+        LOG("[decomp] PMCS_DECOMP_SITES=0: guest calls look up call_lr and the direct table per call");
         return;
     }
     const RecompEntry* b = g_recomp_funcs;
@@ -712,7 +712,7 @@ void sites_init() {
     }
     LOG("[decomp] call sites: %zu targets in %zu table entries (%zu KB)", listed, g_site_pool.size(),
         g_site_pool.size() * sizeof(CallSite) / 1024);
-    if (const char* chk = getenv("WWHD_DECOMP_SITES_CHECK"); chk && *chk == '1') {
+    if (const char* chk = getenv("PMCS_DECOMP_SITES_CHECK"); chk && *chk == '1') {
         // the same questions to both: listed targets, their neighbours, bctrl, the caller itself, every 97th slot's
         // address, an odd target and 0; kind 0 and 1 (twice); LR in: a stale value
         uint64_t checked = 0, bad = 0, found = 0;
@@ -776,7 +776,7 @@ int g_debug = 0;
 namespace {
 int g_guard = 0;  // 1 log, 2 restore
 bool g_stats = false;
-// WWHD_DECOMP_ENTRY_STATS=PATH (diagnostics, any decomp build): every entry into a decompiled body through its
+// PMCS_DECOMP_ENTRY_STATS=PATH (diagnostics, any decomp build): every entry into a decompiled body through its
 // guest entry (f_X -> hook_X -> decomp::call: recompiled callers, the kept recompiled functions, HLE callbacks,
 // thread starts, dispatch-table calls), counted by (LR, callee slot); written to PATH every 2 s as
 // count, caller function (the recompiled-table entry at or below LR), its kind (kept = recompiler-kept, decomp =
@@ -883,7 +883,7 @@ void estats_write(const std::string& path) {
     rename((path + ".tmp").c_str(), path.c_str());
 }
 
-// WWHD_DECOMP_GUARD: the caller's back chain word at the entry SP must not change across a decompiled
+// PMCS_DECOMP_GUARD: the caller's back chain word at the entry SP must not change across a decompiled
 // function (no function writes it); a change is a function writing past its topmost stack object
 // (a gabi::Local smaller than what a real callee writes into it). The report lists the other changed
 // words of the 0x40 bytes above SP (+8.. may also be legitimate output parameters).
@@ -951,22 +951,22 @@ void init() {
         fprintf(stderr, "[decomp] %u slots do not fit Cpu::decomp_running\n", kNumSlots);
         abort();
     }
-    if (const char* g = getenv("WWHD_DECOMP_GUARD")) g_guard = !strcmp(g, "restore") ? 2 : !strcmp(g, "log") || atoi(g) ? 1 : 0;
+    if (const char* g = getenv("PMCS_DECOMP_GUARD")) g_guard = !strcmp(g, "restore") ? 2 : !strcmp(g, "log") || atoi(g) ? 1 : 0;
     std::vector<char> unit_on(kNumUnits, 1);
-    if (const char* e = getenv("WWHD_DECOMP")) {
+    if (const char* e = getenv("PMCS_DECOMP")) {
         std::fill(unit_on.begin(), unit_on.end(), 0);
         for (const std::string& u : split_list(e)) {
             if (u == "all") std::fill(unit_on.begin(), unit_on.end(), 1);
             else if (u == "none") std::fill(unit_on.begin(), unit_on.end(), 0);
             else if (int i = unit_index(u); i >= 0) unit_on[i] = 1;
-            else LOG("[decomp] WWHD_DECOMP: unknown unit %s", u.c_str());
+            else LOG("[decomp] PMCS_DECOMP: unknown unit %s", u.c_str());
         }
     }
     std::set<uint32_t> only, excl;
     std::vector<char> unit_excl(kNumUnits, 0);
-    auto only_list = split_list(getenv("WWHD_DECOMP_FUNCS"));
+    auto only_list = split_list(getenv("PMCS_DECOMP_FUNCS"));
     for (auto& w : only_list) only.insert((uint32_t)strtoul(w.c_str(), nullptr, 16));
-    for (auto& w : split_list(getenv("WWHD_DECOMP_EXCLUDE"))) {
+    for (auto& w : split_list(getenv("PMCS_DECOMP_EXCLUDE"))) {
         if (int i = unit_index(w); i >= 0) unit_excl[i] = 1;
         else excl.insert((uint32_t)strtoul(w.c_str(), nullptr, 16));
     }
@@ -994,7 +994,7 @@ void init() {
     LOG("[decomp] decomp build: %u of %u decompiled functions run (%u game units); %u kept recompiled by the "
         "recompiler, %u hooked by guest mods%s", on, kNumSlots, units, (unsigned)kept.size(), modded,
         missing ? "; some decompiled functions missing" : "");
-    if (const char* p = getenv("WWHD_DECOMP_STATS")) {
+    if (const char* p = getenv("PMCS_DECOMP_STATS")) {
         g_stats = true;
         g_ncand.reset(new std::atomic<uint64_t>[kNumSlots]());
         g_norig.reset(new std::atomic<uint64_t>[kNumSlots]());
@@ -1007,7 +1007,7 @@ void init() {
         }).detach();
         atexit([] { write_stats(path); });
     }
-    if (const char* p = getenv("WWHD_DECOMP_ENTRY_STATS")) {
+    if (const char* p = getenv("PMCS_DECOMP_ENTRY_STATS")) {
         g_estats_map = new std::map<std::pair<uint32_t, uint32_t>, uint64_t>();
         g_estats = true;
         static std::string path = p;
@@ -1021,15 +1021,15 @@ void init() {
     }
     g_debug = (g_stats || g_guard ? 1 : 0) | (g_estats ? 2 : 0);
 #ifdef WWHD_DECOMP_FAST_LOCAL
-    {  // WWHD_DECOMP_FAST_LOCAL=0: the general Local form; WWHD_NATIVE_LOCALS=1 (in-frame placement) needs it too
-        const char* e = getenv("WWHD_DECOMP_FAST_LOCAL");
-        const char* nl = getenv("WWHD_NATIVE_LOCALS");
+    {  // PMCS_DECOMP_FAST_LOCAL=0: the general Local form; PMCS_NATIVE_LOCALS=1 (in-frame placement) needs it too
+        const char* e = getenv("PMCS_DECOMP_FAST_LOCAL");
+        const char* nl = getenv("PMCS_NATIVE_LOCALS");
         g_decomp_fast_local = (e && !strcmp(e, "0")) || (nl && *nl == '1') ? 0 : 1;
         LOG("[decomp] fast Local form: %s", g_decomp_fast_local ? "on" : "off");
     }
 #endif
 #ifdef WWHD_DECOMP_FAST_COUNT
-    if (const char* p = getenv("WWHD_DECOMP_FAST_COUNT")) {  // Mac statistics: logic steps and the gabi.h counters
+    if (const char* p = getenv("PMCS_DECOMP_FAST_COUNT")) {  // Mac statistics: logic steps and the gabi.h counters
         static std::string path = p;
         std::thread([] {
             for (;;) {
@@ -1045,41 +1045,41 @@ void init() {
     }
 #endif
 #ifdef WWHD_DECOMP_FAST_STR
-    {  // WWHD_DECOMP_FAST_STR=0: guest_str's per-thread cache at every call site
-        const char* e = getenv("WWHD_DECOMP_FAST_STR");
+    {  // PMCS_DECOMP_FAST_STR=0: guest_str's per-thread cache at every call site
+        const char* e = getenv("PMCS_DECOMP_FAST_STR");
         g_decomp_fast_str = e && !strcmp(e, "0") ? 0 : 1;
         LOG("[decomp] per-site guest strings: %s", g_decomp_fast_str ? "on" : "off");
     }
 #endif
 #ifdef WWHD_DECOMP_FAST
 #ifdef WWHD_DECOMP_FAST_LEAF
-    if (const char* e = getenv("WWHD_DECOMP_FAST_LEAF"); e && !strcmp(e, "0")) {
+    if (const char* e = getenv("PMCS_DECOMP_FAST_LEAF"); e && !strcmp(e, "0")) {
         g_decomp_leaf_off = 1;
-        LOG("[decomp] fast mode: WWHD_DECOMP_FAST_LEAF=0, leaf bodies take the full native-call scope");
+        LOG("[decomp] fast mode: PMCS_DECOMP_FAST_LEAF=0, leaf bodies take the full native-call scope");
     }
 #ifdef WWHD_DECOMP_FAST_LEAF_CHECK
     LOG("[decomp] fast mode: leaf check build (a call or frame use from a leaf body traps)");
 #endif
 #ifdef WWHD_DECOMP_FAST_LEAF_BARE
-    // gabi.h GABI_LEAF_BARE (cmake WWHD_DECOMP_FAST_LEAF_BARE): no run-time switch; WWHD_DECOMP_FAST_LEAF=0 and
-    // WWHD_DECOMP_FAST_NOCHECK=0 do not reach bare leaves
+    // gabi.h GABI_LEAF_BARE (cmake PMCS_DECOMP_FAST_LEAF_BARE): no run-time switch; PMCS_DECOMP_FAST_LEAF=0 and
+    // PMCS_DECOMP_FAST_NOCHECK=0 do not reach bare leaves
     LOG("[decomp] fast mode: bare leaves (leaves of units without caller=guest or unbased functions keep no call glue)");
 #endif
 #ifdef WWHD_DECOMP_FAST_BARE_ENTRY
-    // gabi.h GABI_BARE_ENTRY (cmake WWHD_DECOMP_FAST_BARE_ENTRY): no run-time switch
+    // gabi.h GABI_BARE_ENTRY (cmake PMCS_DECOMP_FAST_BARE_ENTRY): no run-time switch
     LOG("[decomp] fast mode: bare entry leaves (bare leaves with pointer parameters that only their native entry calls)");
 #endif
 #endif
 #ifdef WWHD_DECOMP_FAST_ACCESSOR
-    // gabi.h GABI_FAST_ACCESSOR (cmake WWHD_DECOMP_FAST_ACCESSOR): no run-time switch
+    // gabi.h GABI_FAST_ACCESSOR (cmake PMCS_DECOMP_FAST_ACCESSOR): no run-time switch
     LOG("[decomp] fast mode: lazy accessors (kankyo_getEnvlight's native entry returns the object once initialised)");
 #endif
 #ifdef WWHD_DECOMP_FAST_STACKARG
-    // gabi.h GABI_STACKARG (cmake WWHD_DECOMP_FAST_STACKARG): no run-time switch
+    // gabi.h GABI_STACKARG (cmake PMCS_DECOMP_FAST_STACKARG): no run-time switch
     LOG("[decomp] fast mode: stack-argument calls native (cM3d_InclusionCheckPosIn3PosBox2d, EnvLight::setLight_palno_get)");
 #endif
 #ifdef WWHD_DECOMP_FAST_NSTATS
-    if (const char* p = getenv("WWHD_DECOMP_FAST_NSTATS")) {
+    if (const char* p = getenv("PMCS_DECOMP_FAST_NSTATS")) {
         g_decomp_nstats = new uint64_t[kNumSlots]();
 #ifdef WWHD_DECOMP_FAST_ACCESSOR
         g_decomp_acc_callers = new uint64_t[kNumSlots + 1]();
@@ -1111,20 +1111,20 @@ void init() {
     }
 #endif
 #ifdef WWHD_DECOMP_FAST_NOCHECK
-    if (const char* e = getenv("WWHD_DECOMP_FAST_NOCHECK"); e && !strcmp(e, "0")) {
+    if (const char* e = getenv("PMCS_DECOMP_FAST_NOCHECK"); e && !strcmp(e, "0")) {
         g_decomp_nocheck_off = 1;
-        LOG("[decomp] fast mode: WWHD_DECOMP_FAST_NOCHECK=0, nested native calls run every entry check again");
+        LOG("[decomp] fast mode: PMCS_DECOMP_FAST_NOCHECK=0, nested native calls run every entry check again");
     }
 #endif
 #ifdef WWHD_DECOMP_FAST_CHECKCOUNT
-    if (const char* p = getenv("WWHD_DECOMP_FAST_CHECKCOUNT")) {
-        // diagnostics: native_enter_ok's checks counted per callee, written every WWHD_DECOMP_FAST_CHECKCOUNT_EVERY seconds
+    if (const char* p = getenv("PMCS_DECOMP_FAST_CHECKCOUNT")) {
+        // diagnostics: native_enter_ok's checks counted per callee, written every PMCS_DECOMP_FAST_CHECKCOUNT_EVERY seconds
         // (default 10) and at exit: totals per check, per callee runs/refusals, every refusal by (callee, check, caller, arg)
         g_cc_fail = new CcFail[kCcFailSize];
         g_decomp_checkcount = new uint64_t[(size_t)kNumSlots * 2 * kCcKinds]();
         static std::string path = p;
         static int every = 10;
-        if (const char* e = getenv("WWHD_DECOMP_FAST_CHECKCOUNT_EVERY"); e && atoi(e) > 0) every = atoi(e);
+        if (const char* e = getenv("PMCS_DECOMP_FAST_CHECKCOUNT_EVERY"); e && atoi(e) > 0) every = atoi(e);
         static auto write = [] {
             static std::mutex m;
             std::lock_guard<std::mutex> lk(m);
@@ -1192,30 +1192,30 @@ void init() {
     }
 #endif
 #ifdef WWHD_DECOMP_FAST_PTR_FRONT
-    if (const char* e = getenv("WWHD_DECOMP_FAST_PTR_FRONT"); e && !strcmp(e, "0")) {
+    if (const char* e = getenv("PMCS_DECOMP_FAST_PTR_FRONT"); e && !strcmp(e, "0")) {
         g_decomp_front_off |= 1;
-        LOG("[decomp] fast mode: WWHD_DECOMP_FAST_PTR_FRONT=0, call_ptr misses take the address table, no front cache");
+        LOG("[decomp] fast mode: PMCS_DECOMP_FAST_PTR_FRONT=0, call_ptr misses take the address table, no front cache");
     }
 #endif
 #ifdef WWHD_DECOMP_FAST_CALL_FRONT
-    if (const char* e = getenv("WWHD_DECOMP_FAST_CALL_FRONT"); e && !strcmp(e, "0")) {
+    if (const char* e = getenv("PMCS_DECOMP_FAST_CALL_FRONT"); e && !strcmp(e, "0")) {
         g_decomp_front_off |= 2;
-        LOG("[decomp] fast mode: WWHD_DECOMP_FAST_CALL_FRONT=0, gabi::call by address takes the address table, no front cache");
+        LOG("[decomp] fast mode: PMCS_DECOMP_FAST_CALL_FRONT=0, gabi::call by address takes the address table, no front cache");
     }
 #endif
 #ifdef WWHD_DECOMP_FAST_PTR_SUB
-    if (const char* e = getenv("WWHD_DECOMP_FAST_PTR_SUB"); e && !strcmp(e, "0")) {
+    if (const char* e = getenv("PMCS_DECOMP_FAST_PTR_SUB"); e && !strcmp(e, "0")) {
         g_decomp_ptr_sub = 0;
-        LOG("[decomp] fast mode: WWHD_DECOMP_FAST_PTR_SUB=0, pointer calls take native entries of their own shape only");
+        LOG("[decomp] fast mode: PMCS_DECOMP_FAST_PTR_SUB=0, pointer calls take native entries of their own shape only");
     }
 #endif
 #ifdef WWHD_DECOMP_FAST_A3_FN
-    if (const char* e = getenv("WWHD_DECOMP_FAST_A3_FN"); e && !strcmp(e, "0")) {
+    if (const char* e = getenv("PMCS_DECOMP_FAST_A3_FN"); e && !strcmp(e, "0")) {
         g_decomp_a3_off = 1;
-        LOG("[decomp] fast mode: WWHD_DECOMP_FAST_A3_FN=0, A3 by source again (the per-function rule's bodies make guest calls)");
+        LOG("[decomp] fast mode: PMCS_DECOMP_FAST_A3_FN=0, A3 by source again (the per-function rule's bodies make guest calls)");
     }
 #endif
-    if (const char* p = getenv("WWHD_DECOMP_FAST_STATS")) {
+    if (const char* p = getenv("PMCS_DECOMP_FAST_STATS")) {
         g_fstats_map = new std::map<std::tuple<uint32_t, uint32_t, int>, uint64_t>();
         g_fstats = true;
         static std::string path = p;
@@ -1231,9 +1231,9 @@ void init() {
     direct_init();
     sites_init();
 #ifdef WWHD_DECOMP_EDGE_LCALL
-    if (const char* e = getenv("WWHD_DECOMP_EDGE_CHECK"); e && *e == '1') {
+    if (const char* e = getenv("PMCS_DECOMP_EDGE_CHECK"); e && *e == '1') {
         g_edge_check = true;
-        LOG("[decomp] WWHD_DECOMP_EDGE_CHECK=1: every edge call compared with call_to");
+        LOG("[decomp] PMCS_DECOMP_EDGE_CHECK=1: every edge call compared with call_to");
     }
 #endif
 }

@@ -403,7 +403,7 @@ void shadows_now() {
     for (int i = 0; i < 4; i++) g.sun[i] = sf.sun[i];
     g.layer[0] = 6000.0f, g.layer[1] = 24000.0f, g.layer[2] = s.eye[1], g.layer[3] = float(s.nShadow);
     auto envf = [](const char* n, float d) { const char* e = getenv(n); return e && *e ? (float)atof(e) : d; };
-    static const float dark = envf("WWHD_CLOUD_SHADOW_DARKNESS", 0.35f), debug = envf("WWHD_CLOUD_SHADOWS_DEBUG", 0.0f);
+    static const float dark = envf("PMCS_CLOUD_SHADOW_DARKNESS", 0.35f), debug = envf("PMCS_CLOUD_SHADOWS_DEBUG", 0.0f);
     g.look[0] = dark * (1.0f - 0.7f * sf.lit[3]) * std::clamp(1.0f - 0.6f * s.strength, 0.3f, 1.0f);
     g.look[1] = 0.04f, g.look[2] = debug;
     if (debug == 0.0f && !cloud_scene::shadows_visible(g.look[0], g.sun[3])) return;  // it cannot change a pixel
@@ -926,7 +926,7 @@ void draw_clouds(uint32_t seq, uint32_t target, bool depthTested) {
     record::vkCmdSetViewport(cmd, 0, 1, &viewport);
     record::vkCmdSetScissor(cmd, 0, 1, &area);
     record::vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, cres.layout, 0, 1, &set, 0, nullptr);
-    static const int repeat = getenv("WWHD_CLOUDS_REPEAT") ? std::max(1, atoi(getenv("WWHD_CLOUDS_REPEAT"))) : 1;
+    static const int repeat = getenv("PMCS_CLOUDS_REPEAT") ? std::max(1, atoi(getenv("PMCS_CLOUDS_REPEAT"))) : 1;
     for (int r = 0; r < repeat; r++) record::vkCmdDraw(cmd, 4, uint32_t(inst.size()), 0, 0);
     end_encoder();  // the game's next draw must not trust its cached pipeline / dynamic state
 }

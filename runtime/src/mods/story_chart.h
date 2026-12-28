@@ -25,7 +25,7 @@ struct Cpu;
 
 namespace story_chart {
 
-// Results of the guest services (wwhd_guest.h: WWHD_CHART_*)
+// Results of the guest services (wwhd_guest.h: PMCS_CHART_*)
 inline constexpr int32_t kResultNone = 0, kResultOwned = 1, kResultDone = 2;
 inline constexpr int32_t kResultInvalid = -1, kResultNoRoom = -2;
 inline constexpr uint32_t kIconStory = 0;

@@ -9,10 +9,10 @@
 // Bindings used twice are drawn in orange. Changes apply at once and are saved to controls.json.
 // While this window is the key window, input.mm's key monitor passes key events to it instead of the game.
 //
-// Debug: WWHD_SHOW_CONTROLS=1 opens the window at start (without the keyboard focus in test runs);
-// WWHD_CONTROLS_SNAPSHOT=<prefix> then writes <prefix>_{gamepad,pro}_{light,dark}.png of the window
-// after WWHD_CONTROLS_SNAPSHOT_AT seconds (default 3); WWHD_CONTROLS_HOVER=<input id, e.g. ZR> shows
-// that input hovered. WWHD_CONTROLS_SELFTEST=1 drives the window with synthetic events.
+// Debug: PMCS_SHOW_CONTROLS=1 opens the window at start (without the keyboard focus in test runs);
+// PMCS_CONTROLS_SNAPSHOT=<prefix> then writes <prefix>_{gamepad,pro}_{light,dark}.png of the window
+// after PMCS_CONTROLS_SNAPSHOT_AT seconds (default 3); PMCS_CONTROLS_HOVER=<input id, e.g. ZR> shows
+// that input hovered. PMCS_CONTROLS_SELFTEST=1 drives the window with synthetic events.
 #import <Cocoa/Cocoa.h>
 #import <GameController/GameController.h>
 #include <Carbon/Carbon.h>  // kVK_* key codes
@@ -1058,7 +1058,7 @@ static NSTextField* label(NSString* s) {
     w.releasedWhenClosed = NO;
     w.contentMinSize = NSMakeSize(960, 778);  // (+34: the Right stick up/down row, #688)
     // remembered window frame (NSUserDefaults); not in portable mode, which keeps nothing outside its folder
-    if (!getenv("WWHD_NO_HOST_INPUT") && !host::portable()) w.frameAutosaveName = @"WWHDControls2";  // test runs: always the default size
+    if (!getenv("PMCS_NO_HOST_INPUT") && !host::portable()) w.frameAutosaveName = @"WWHDControls2";  // test runs: always the default size
     self.window = w;
     WWRootView* root = [[WWRootView alloc] init];
     w.contentView = root;
@@ -1529,7 +1529,7 @@ static NSTextField* label(NSString* s) {
 - (void)tick:(NSTimer*)t { [self poll]; }
 
 - (void)poll {
-    static const bool no_host = getenv("WWHD_NO_HOST_INPUT") != nullptr;
+    static const bool no_host = getenv("PMCS_NO_HOST_INPUT") != nullptr;
     bool dirty = false;
     if (generation() != _gen && _st.capAction < 0) {  // changed elsewhere (another window, reset)
         _st.m = [self bindingView];
@@ -1603,7 +1603,7 @@ static NSTextField* label(NSString* s) {
     _st.capMode = mode;
     _message = nil;
     if (mode == kCapAny || mode == kCapPad) {  // the resting values now (held inputs: not until let go)
-        static const bool no_host = getenv("WWHD_NO_HOST_INPUT") != nullptr;
+        static const bool no_host = getenv("PMCS_NO_HOST_INPUT") != nullptr;
         float v[kPadCount] = {};
         if (!no_host) input::controller_values(v);
         _padCapture.reset();
@@ -1937,7 +1937,7 @@ static bool modifier_down(uint16_t code, NSEventModifierFlags f, bool* known) {
     [self reloadFromModel];
     [self startTimer];
     [self poll];
-    const char* hidden = getenv("WWHD_HIDDEN_WINDOWS");
+    const char* hidden = getenv("PMCS_HIDDEN_WINDOWS");
     if (hidden && *hidden && strcmp(hidden, "0")) return;  // test runs: never on screen (snapshots still work)
     if (takeFocus) [self.window makeKeyAndOrderFront:nil];
     else [self.window orderFront:nil];
@@ -1973,7 +1973,7 @@ static bool modifier_down(uint16_t code, NSEventModifierFlags f, bool* known) {
 @end
 
 // ================================================================= debug self-test
-// WWHD_CONTROLS_SELFTEST=1 drives the window with synthetic events (no focus needed) and logs the
+// PMCS_CONTROLS_SELFTEST=1 drives the window with synthetic events (no focus needed) and logs the
 // results; the window stays open with a sample state (swapped A/B, a conflict, a capture in progress).
 
 static WWControls* g_controls;
@@ -1985,8 +1985,8 @@ static NSEvent* key_event(NSWindow* w, uint16_t code, NSString* chars) {
 }
 
 static int self_test() {
-    if (!getenv("WWHD_CONTROLS")) {  // it rewrites the controls file: never the user's own
-        LOG("[controls-test] needs WWHD_CONTROLS=<scratch file>");
+    if (!getenv("PMCS_CONTROLS")) {  // it rewrites the controls file: never the user's own
+        LOG("[controls-test] needs PMCS_CONTROLS=<scratch file>");
         return 1;
     }
     WWControls* c = g_controls;
@@ -2134,20 +2134,20 @@ NSMenuItem* controls_menu_item() {
     static WWControlsMenuTarget* target = [WWControlsMenuTarget new];
     NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:@"Controls…" action:@selector(open:) keyEquivalent:@""];
     it.target = target;
-    bool selftest = getenv("WWHD_CONTROLS_SELFTEST"), show = getenv("WWHD_SHOW_CONTROLS"), snap = getenv("WWHD_CONTROLS_SNAPSHOT");
+    bool selftest = getenv("PMCS_CONTROLS_SELFTEST"), show = getenv("PMCS_SHOW_CONTROLS"), snap = getenv("PMCS_CONTROLS_SNAPSHOT");
     if (selftest || show || snap)
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
             if (!g_controls) g_controls = [[WWControls alloc] init];
-            // a test run (WWHD_NO_HOST_INPUT) never takes the keyboard focus
-            [g_controls show:!getenv("WWHD_NO_HOST_INPUT")];
+            // a test run (PMCS_NO_HOST_INPUT) never takes the keyboard focus
+            [g_controls show:!getenv("PMCS_NO_HOST_INPUT")];
             if (selftest) self_test();
-            if (const char* h = getenv("WWHD_CONTROLS_HOVER")) {
+            if (const char* h = getenv("PMCS_CONTROLS_HOVER")) {
                 g_controls.padView.hoverAction = action_from_id(h);
                 g_controls.padView.hoverSlot = -1;
                 [g_controls hoverChanged];
             }
-            if (const char* path = getenv("WWHD_CONTROLS_SNAPSHOT")) {
-                double at = getenv("WWHD_CONTROLS_SNAPSHOT_AT") ? atof(getenv("WWHD_CONTROLS_SNAPSHOT_AT")) : 3;
+            if (const char* path = getenv("PMCS_CONTROLS_SNAPSHOT")) {
+                double at = getenv("PMCS_CONTROLS_SNAPSHOT_AT") ? atof(getenv("PMCS_CONTROLS_SNAPSHOT_AT")) : 3;
                 NSString* prefix = ns(path);
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(std::max(0.0, at - 1) * NSEC_PER_SEC)),
                                dispatch_get_main_queue(), ^{ [g_controls snapshotTo:prefix]; });

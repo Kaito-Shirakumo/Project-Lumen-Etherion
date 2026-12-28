@@ -1,13 +1,13 @@
-// native_draw/dfix_timing.h: per-call cost of make_state and of the support-byte build (WWHD_NATIVE_J3D_DESC_D1TIMING=1,
+// native_draw/dfix_timing.h: per-call cost of make_state and of the support-byte build (PMCS_NATIVE_J3D_DESC_D1TIMING=1,
 // measurement only; off: one predicted branch on a static). Lap clock: arm64 cntvct_el0 (else steady_clock).
-// "[j3d-dfix] ..." every 300 frames at the first described draw of a frame. Decomp build, fast mode, WWHD_NATIVE_DRAW only.
+// "[j3d-dfix] ..." every 300 frames at the first described draw of a frame. Decomp build, fast mode, PMCS_NATIVE_DRAW only.
 #pragma once
 #include <chrono>
 #include <cstdint>
 
 namespace dfixt {  // (inside gfxvk::j3ddescvk: j3d_desc_vk.h includes it there)
 inline bool on() {
-  static const bool v = ::native_draw::switch_value("WWHD_NATIVE_J3D_DESC_D1TIMING", 0) != 0;
+  static const bool v = ::native_draw::switch_value("PMCS_NATIVE_J3D_DESC_D1TIMING", 0) != 0;
   return v;
 }
 inline uint64_t ticks() {

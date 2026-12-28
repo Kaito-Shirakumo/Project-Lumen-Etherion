@@ -12,7 +12,7 @@
 // the frame end, his CL model is drawn on those passes between the frame ends' skeletons (each joint blended as frame
 // interpolation draws it); his other body models (sword, shield, hands, the carried items' models of his process) move
 // with the CL joint they are nearest to (within 40 units). Other frames: drawn as before.
-// NC: WWHD_T60_LINK_RATIOPIC_NEGCTRL=1 (drawn as before). Debug WWHD_T60_LINK_RATIOPIC_LOG=1: each frame drawn so.
+// NC: PMCS_T60_LINK_RATIOPIC_NEGCTRL=1 (drawn as before). Debug PMCS_T60_LINK_RATIOPIC_LOG=1: each frame drawn so.
 #pragma once
 #include <cmath>
 #include <cstdint>
@@ -30,11 +30,11 @@
 
 namespace t60::draw::ratiopic {
 inline const bool g_nc = [] {
-    const char* e = getenv("WWHD_T60_LINK_RATIOPIC_NEGCTRL");
+    const char* e = getenv("PMCS_T60_LINK_RATIOPIC_NEGCTRL");
     return e && atoi(e) != 0;
 }();
 inline const bool g_log = [] {
-    const char* e = getenv("WWHD_T60_LINK_RATIOPIC_LOG");
+    const char* e = getenv("PMCS_T60_LINK_RATIOPIC_LOG");
     return e && atoi(e) != 0;
 }();
 constexpr uint32_t kPacks = 0x57F8, kHeaps = 0x5848, kHeapWords = 0x50 / 4, kCLModel = 0x448;
@@ -53,9 +53,9 @@ inline Hist g_hist;
 // shows the frame's whole remaining blend at once. A frame whose morph blends (the rate field the previous frame end
 // left > 0) or whose previous frame blended (its last morph frame) is drawn between its frame ends like a RATIOPIC
 // frame (A's remaining weight falls linearly in the frame: the straight in-between is its picture).
-// NC WWHD_T60_LINK_MORFPIC_NEGCTRL=1.
+// NC PMCS_T60_LINK_MORFPIC_NEGCTRL=1.
 inline const bool g_morf_nc = [] {
-    const char* e = getenv("WWHD_T60_LINK_MORFPIC_NEGCTRL");
+    const char* e = getenv("PMCS_T60_LINK_MORFPIC_NEGCTRL");
     return e && atoi(e) != 0;
 }();
 constexpr uint32_t kOldFdata = 0x65CC, kOldRate = 0x0C;

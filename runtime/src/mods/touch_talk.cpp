@@ -5,15 +5,15 @@
 // TouchControls through nativeTalkFinger, the desktop mouse through tv_pointer.h), and reads what a shop
 // shows (dShop_now_triggercheck's ShopItems_c and its items' actors, projected with the drawn camera).
 //
-// Options (settings.ini; tests: the WWHD_* variable named with each, which also keeps it from being saved):
-//   touchTalk (WWHD_TOUCH_TALK)            talks, answers, shops... by touch (Android, default on) or by the
+// Options (settings.ini; tests: the PMCS_* variable named with each, which also keeps it from being saved):
+//   touchTalk (PMCS_TOUCH_TALK)            talks, answers, shops... by touch (Android, default on) or by the
 //                                          mouse on the TV picture (desktop, default off)
-//   talkHoldFastForward (WWHD_TALK_HOLD_FF)  a held talk also fast forwards (default off)
-//   padHoldA (WWHD_PAD_HOLD_A)             hold A on a controller to go on in talks (default off)
+//   talkHoldFastForward (PMCS_TALK_HOLD_FF)  a held talk also fast forwards (default off)
+//   padHoldA (PMCS_PAD_HOLD_A)             hold A on a controller to go on in talks (default off)
 // Each applies at once.
-// Tests on the Mac: WWHD_TEST_TALK_TOUCH=from-to:x:y[:x2:y2],... holds a finger on the TV picture from TV
+// Tests on the Mac: PMCS_TEST_TALK_TOUCH=from-to:x:y[:x2:y2],... holds a finger on the TV picture from TV
 // frame `from` to `to` at (x, y) in layout units (moving to (x2, y2) on the way), as Android's finger or the
-// mouse would. WWHD_TALKTOUCH_LOG=1 logs fingers, presses, the shop's items, a system question's buttons and the hold ("[talktouch] ...").
+// mouse would. PMCS_TALKTOUCH_LOG=1 logs fingers, presses, the shop's items, a system question's buttons and the hold ("[talktouch] ...").
 //
 // Idea from the GreenNaugahyde Android fork (GreenNaugahyde/ZeldaWWHDRecompAndroid, MPL-2.0),
 // mods/minigames.cpp and turbo.cpp; reimplemented.
@@ -56,7 +56,7 @@ using talktouch::Finger;
 
 bool log_on() {
     static const bool on = [] {
-        const char* e = getenv("WWHD_TALKTOUCH_LOG");
+        const char* e = getenv("PMCS_TALKTOUCH_LOG");
         return e && *e && *e != '0';
     }();
     return on;
@@ -88,9 +88,9 @@ constexpr int kTouchDefault = 1;  // a finger on the picture: there is no other 
 #else
 constexpr int kTouchDefault = 0;  // the mouse: a click to focus the window must not answer a talk
 #endif
-Option g_touch{"WWHD_TOUCH_TALK", "touchTalk", kTouchDefault};
-Option g_hold_ff{"WWHD_TALK_HOLD_FF", "talkHoldFastForward", 0};
-Option g_pad_hold{"WWHD_PAD_HOLD_A", "padHoldA", 0};
+Option g_touch{"PMCS_TOUCH_TALK", "touchTalk", kTouchDefault};
+Option g_hold_ff{"PMCS_TALK_HOLD_FF", "talkHoldFastForward", 0};
+Option g_pad_hold{"PMCS_PAD_HOLD_A", "padHoldA", 0};
 
 talktouch::Options options() {
     talktouch::Options o;
@@ -133,7 +133,7 @@ void pointer_fingers(bool claim) {
 #endif
 }
 
-// test aid: WWHD_TEST_TALK_TOUCH=from-to:x:y[:x2:y2],... (TV frames, layout units)
+// test aid: PMCS_TEST_TALK_TOUCH=from-to:x:y[:x2:y2],... (TV frames, layout units)
 struct Hold {
     uint64_t from, to;
     float x, y, x2, y2;
@@ -141,7 +141,7 @@ struct Hold {
 void test_fingers() {
     static const std::vector<Hold> holds = [] {
         std::vector<Hold> v;
-        const char* e = getenv("WWHD_TEST_TALK_TOUCH");
+        const char* e = getenv("PMCS_TEST_TALK_TOUCH");
         while (e && *e) {
             unsigned long long a, b;
             float x, y, x2, y2;
@@ -182,7 +182,7 @@ void test_fingers() {
 }
 
 // ---- pinches for code mods (guest_live.h): the desktop's mouse wheel over a mod's claim (tv_pointer::take_wheel), each
-// notch 15 % more or less spread, over 0.3 s without a notch; the test aid WWHD_TEST_PINCH=from-to:x:y:s0:s1,... (TV
+// notch 15 % more or less spread, over 0.3 s without a notch; the test aid PMCS_TEST_PINCH=from-to:x:y:s0:s1,... (TV
 // frames, layout units, the spread going from s0 to s1); Android's two fingers (touch_talk_mod_pinch)
 void wheel_pinch() {
 #ifndef __ANDROID__
@@ -209,7 +209,7 @@ void test_pinches() {
     };
     static const std::vector<Pinch> pinches = [] {
         std::vector<Pinch> v;
-        const char* e = getenv("WWHD_TEST_PINCH");
+        const char* e = getenv("PMCS_TEST_PINCH");
         unsigned long long a, b;
         float x, y, s0, s1;
         int n = 0;

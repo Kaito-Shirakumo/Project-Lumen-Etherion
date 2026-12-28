@@ -317,13 +317,13 @@ void water_section(const Value& m, const Value& a) {
     ImGui::TextDisabled("(moving or copying it works like any object)");
 }
 
-// test aid: WWHD_TEST_WATER=<id>[#<point>] opens the Water window on that body of water once it is in the open mod
+// test aid: PMCS_TEST_WATER=<id>[#<point>] opens the Water window on that body of water once it is in the open mod
 // (crops of the outline, the height handle and a river's band; the point selected), or kind:<json> a new draft (with
 // "after": "<id>" once that actor is in the open mod: drawn on a world object of its own)
 void water_test_tick() {
     static bool done = false;
     if (done) return;
-    const char* e = std::getenv("WWHD_TEST_WATER");
+    const char* e = std::getenv("PMCS_TEST_WATER");
     if (!e) return done = true, void();
     const std::string s = e;
     const auto colon = s.find(':');

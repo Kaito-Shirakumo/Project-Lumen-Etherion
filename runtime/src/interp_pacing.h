@@ -335,7 +335,7 @@ inline double adapt_slow_fps(int fps) { return is_fps40(fps) ? fps * 5.0 / 6.0 :
 // of a step (two at 60 fps: 14 ms; 4/3 at 40 fps: 21 ms)
 inline double adapt_resume_ms(int fps) { return is_fps40(fps) ? 21.0 : 14.0; }
 
-// Even frame delivery (on by default on Android; WWHD_INTERP_EVEN_PACING=0/1). The passes of a step
+// Even frame delivery (on by default on Android; PMCS_INTERP_EVEN_PACING=0/1). The passes of a step
 // take different times: a logic pass runs the game, an in-between pass only draws. When the game thread is the bottleneck
 // (a Xiaomi 14 with the record worker on: logic pass 19-20 ms, in-between pass 12-14 ms) frames
 // were ready 20 and 13 ms apart, and its 120 Hz screen showed a third of the 60 fps frames for 1 or

@@ -3,8 +3,8 @@
 // runtime roots (tools/recomp/decomp_hostrt_hooks.txt, read by recomp.py --decomp-hooks) to the host
 // replacements (hostrt_impl.h). The normal build keeps the recompiled originals and has none of this.
 //
-// WWHD_HOSTRT=0      runs the recompiled originals instead (A/B comparisons).
-// WWHD_HOSTRT_CHECK=1 runs both for every call of a register-only root and logs the first differences
+// PMCS_HOSTRT=0      runs the recompiled originals instead (A/B comparisons).
+// PMCS_HOSTRT_CHECK=1 runs both for every call of a register-only root and logs the first differences
 //                    (the original runs first on the thread's CPU state, then the registers are reset
 //                    and the replacement runs; these roots write no guest memory except the stack below
 //                    SP and the LR save word, which both write alike).
@@ -37,9 +37,9 @@ struct Root {
 
 int mode() {  // 0 off, 1 on, 2 on + check
     static const int m = [] {
-        const char* e = getenv("WWHD_HOSTRT");
+        const char* e = getenv("PMCS_HOSTRT");
         if (e && !strcmp(e, "0")) return 0;
-        const char* k = getenv("WWHD_HOSTRT_CHECK");
+        const char* k = getenv("PMCS_HOSTRT_CHECK");
         return k && strcmp(k, "0") ? 2 : 1;
     }();
     return m;

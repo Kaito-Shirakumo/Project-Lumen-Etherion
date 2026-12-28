@@ -1,5 +1,5 @@
-// WWHD_VK_BATCH_AT_PASS_END=1 (decomp build, fast mode: cmake WWHD_NATIVE_DRAW; off by default).
-// A draw-batch submission (WWHD_VK_DRAW_BATCH: 2048 draws, up to 3 per frame) made right after a draw ends the open
+// PMCS_VK_BATCH_AT_PASS_END=1 (decomp build, fast mode: cmake PMCS_NATIVE_DRAW; off by default).
+// A draw-batch submission (PMCS_VK_DRAW_BATCH: 2048 draws, up to 3 per frame) made right after a draw ends the open
 // render pass: the next draw begins it again with LOAD in the next command buffer (a re-open, ~20 us of
 // vkCmdBeginRendering on Adreno) and every lowered packet kind is lowered again (L.submission / L.passCount).
 // With the switch, such a submission is deferred while a pass is open and made at the next GX2 command boundary at

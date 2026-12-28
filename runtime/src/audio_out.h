@@ -13,12 +13,12 @@ bool requested_surround();
 void set_requested_surround(bool enabled);      // save for next start
 // Master volume 0..1 for the game and mod mix (issue #124). Applied live; saved for the next start
 // when `save` is set (the settings slider saves once on release, not on every step).
-// WWHD_AUDIO_VOLUME starts the session at a fixed value whatever was saved, and is not saved.
+// PMCS_AUDIO_VOLUME starts the session at a fixed value whatever was saved, and is not saved.
 float master_volume();
 bool master_volume_from_env();
 void set_master_volume(float gain, bool save = true);
 // GamePad-only effects in TV play. Live host preferences, never part of a save state.
-// WWHD_AUDIO_GAMEPAD_SOUNDS=0|1 and WWHD_AUDIO_GAMEPAD_VOLUME=0..1 override startup preferences;
+// PMCS_AUDIO_GAMEPAD_SOUNDS=0|1 and PMCS_AUDIO_GAMEPAD_VOLUME=0..1 override startup preferences;
 // live edits to overridden preferences are not saved (same rule as the master volume).
 bool gamepad_sounds();
 float gamepad_sounds_volume();

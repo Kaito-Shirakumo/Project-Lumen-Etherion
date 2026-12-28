@@ -1,3 +1,6 @@
+#ifdef __SWITCH__
+#include "../../../../switch/platform.hpp"
+#endif
 #ifdef PMCS_CNFP01
 #include "pmcs_pacing.h"
 #include "pmcs_stage.h"
@@ -5,6 +8,8 @@
 #endif
 #ifdef PMCS_CNFP01
 #include "pmcs_boot.h"
+#include "pmcs_touch.h"
+#include "pmcs_restart.h"
 #endif
 #include "../gamepad_backdrop.h"
 #include "latency_test.h"
@@ -25,7 +30,14 @@ extern "C" int __llvm_profile_write_file(void);
 #ifndef VK_ENABLE_BETA_EXTENSIONS
 #define VK_ENABLE_BETA_EXTENSIONS
 #endif
-#ifndef __ANDROID__
+#ifdef __SWITCH__
+#include <vulkan/vulkan.h>
+namespace pmcs::sd {
+PFN_vkGetInstanceProcAddr loader();
+bool surface(SDL_Window*,VkInstance,const VkAllocationCallbacks*,VkSurfaceKHR*);
+}
+#define WWHD_CREATE_WINDOW_SURFACE pmcs::sd::surface
+#elif !defined(__ANDROID__)
 #define WWHD_CREATE_WINDOW_SURFACE SDL_Vulkan_CreateSurface
 #else
 #define WWHD_CREATE_WINDOW_SURFACE drivers::create_surface
@@ -91,7 +103,7 @@ extern "C" void pmcs_finish_saves();
 #include "present.h"
 #include "present_worker.h"
 #include "reproj.h"
-#include "hidden_tv.h"  // WWHD_VK_SKIP_HIDDEN_TV (gpusave, on by default)
+#include "hidden_tv.h"  // PMCS_VK_SKIP_HIDDEN_TV (gpusave, on by default)
 #include "android_isolated_presenter.h"
 #include "presentation_queue.h"
 #include "gfx/display.h"
@@ -179,7 +191,7 @@ extern "C" void pmcs_finish_saves();
 namespace {
 uint64_t memory_log_interval() {
   static const uint64_t interval=[] {
-    const char* value=std::getenv("WWHD_VK_MEMORY_LOG_FRAMES");
+    const char* value=std::getenv("PMCS_VK_MEMORY_LOG_FRAMES");
     if (!value || !*value || *value=='-') return uint64_t{0};
     char* end=nullptr;
     const auto parsed=std::strtoull(value,&end,10);
@@ -211,9 +223,9 @@ namespace gx2 { uint64_t flips_presented(); void checkpoint_vulkan_caches(); voi
 #include "../../interp.h"
 #include "../../fixed_seed.h"
 #ifdef WWHD_DECOMP_FAST
-#include "../../cheapib/cheapib.h"  // in-between frame dumps (WWHD_CHEAPIB_DUMP)
+#include "../../cheapib/cheapib.h"  // in-between frame dumps (PMCS_CHEAPIB_DUMP)
 #include "../../drawoff/drawoff.h"  // (frame dump names, test aid)
-#include "../../drawoff/gpu_cap.h"  // the paced plan's GPU time per frame (WWHD_DRAWOFF_GPU_CAP)
+#include "../../drawoff/gpu_cap.h"  // the paced plan's GPU time per frame (PMCS_DRAWOFF_GPU_CAP)
 #define DRAWOFF_GPU_TIMING() drawoff::gpu_cap::timing_wanted()
 #define DRAWOFF_GPU_INTERVAL(ns) drawoff::gpu_cap::gpu_interval(ns)
 #else
@@ -361,20 +373,20 @@ const VkFormatProperties& format_properties(VkFormat format) {
 }
 bool warm_prune_enabled() {
   static const bool on = [] {
-    const char* prune = std::getenv("WWHD_VK_WARM_PRUNE");
-    const char* warming = std::getenv("WWHD_WARMING_SHADERS");
+    const char* prune = std::getenv("PMCS_VK_WARM_PRUNE");
+    const char* warming = std::getenv("PMCS_WARMING_SHADERS");
     return prune && !std::strcmp(prune, "1") && warming && !std::strcmp(warming, "1");
   }();
   return on;
 }
 namespace {
 bool perf_enabled() {
-  static const bool enabled = std::getenv("WWHD_VK_STATS") != nullptr;
+  static const bool enabled = std::getenv("PMCS_VK_STATS") != nullptr;
   return enabled;
 }
 bool cpu_only_stats_enabled() {
   static const bool enabled = [] {
-    const char* value = std::getenv("WWHD_VK_CPU_ONLY_STATS");
+    const char* value = std::getenv("PMCS_VK_CPU_ONLY_STATS");
     return value && !std::strcmp(value, "1");
   }();
   return enabled;
@@ -384,7 +396,7 @@ struct PresentTiming { WaitTiming acquire, compose, present, idle; };
 WaitTiming submitWait, presentSubmitWait, queueSubmitTiming;
 // activate_submission(): the render thread waits for the next ring slot's fence (submission_pool.h)
 WaitTiming slotReuseWait;
-// sampled at each swap with WWHD_VK_STATS: submissions/frames the GPU has not finished
+// sampled at each swap with PMCS_VK_STATS: submissions/frames the GPU has not finished
 struct InFlightStats { uint64_t samples=0,submissions=0,frames=0; unsigned maxSubmissions=0,maxFrames=0; };
 InFlightStats inFlight;
 unsigned submissionPoolSlots=0;
@@ -488,11 +500,11 @@ static uint64_t device_memory_budget() {
 }
 
 // The compile journal (compile_journal.h): shaders and pipelines that crashed the process while compiling are left out
-// at the next start. Keyed by this GPU, driver and runtime build; next to a WWHD_SHADER_CACHE file (test runs, so they
-// never touch the player's journal), else with the shader caches. WWHD_VK_COMPILE_JOURNAL=0 turns it off.
+// at the next start. Keyed by this GPU, driver and runtime build; next to a PMCS_SHADER_CACHE file (test runs, so they
+// never touch the player's journal), else with the shader caches. PMCS_VK_COMPILE_JOURNAL=0 turns it off.
 void open_compile_journal() {
-  if (const char* off = getenv("WWHD_VK_COMPILE_JOURNAL"); off && !strcmp(off, "0")) return;
-  const auto shaderStorage = path_environment_utf8("WWHD_SHADER_CACHE");
+  if (const char* off = getenv("PMCS_VK_COMPILE_JOURNAL"); off && !strcmp(off, "0")) return;
+  const auto shaderStorage = path_environment_utf8("PMCS_SHADER_CACHE");
   std::string dir;
   if (shaderStorage && *shaderStorage == "0") return;
   if (shaderStorage) dir = *shaderStorage + ".journal";
@@ -511,9 +523,9 @@ void open_compile_journal() {
 }
 
 void init_pipeline_cache() try {
-  const auto explicitStorage=path_environment_utf8("WWHD_VK_PIPELINE_CACHE");
-  const auto shaderStorage=path_environment_utf8("WWHD_SHADER_CACHE");
-  const auto directoryStorage=path_environment_utf8("WWHD_VK_PIPELINE_CACHE_DIR");
+  const auto explicitStorage=path_environment_utf8("PMCS_VK_PIPELINE_CACHE");
+  const auto shaderStorage=path_environment_utf8("PMCS_SHADER_CACHE");
+  const auto directoryStorage=path_environment_utf8("PMCS_VK_PIPELINE_CACHE_DIR");
   if (const char* explicitPath=explicitStorage ? explicitStorage->c_str() : nullptr) {
     if (std::strcmp(explicitPath,"0")) {
       pipelineCachePath=explicitPath;
@@ -536,7 +548,7 @@ void init_pipeline_cache() try {
              !shaderPath || std::strcmp(shaderPath,"0")) {
     std::array<uint8_t,16> uuid{};
     std::copy(std::begin(R.properties.pipelineCacheUUID),std::end(R.properties.pipelineCacheUUID),uuid.begin());
-    // a WWHD_SHADER_CACHE file (test runs, separate setups) keeps the pipeline cache next to it,
+    // a PMCS_SHADER_CACHE file (test runs, separate setups) keeps the pipeline cache next to it,
     // so such runs never write the user's own cache in the config folder
     auto place=[&](const std::string& name) {
       std::string path=shaderPath ? std::string(shaderPath)+"."+name
@@ -577,7 +589,7 @@ void init_pipeline_cache() try {
       } else bytes.clear();
     }
   }
-  // Pruning (WWHD_VK_WARM_PRUNE=1, setup's preparation only): the driver cache starts empty and the preparation
+  // Pruning (PMCS_VK_WARM_PRUNE=1, setup's preparation only): the driver cache starts empty and the preparation
   // compiles every recipe of the database into it (headstart.cpp), so entries no recipe uses any more (older builds,
   // pipelines dropped from the database) are not carried over. Idea after aurora's driver cache pruning (MIT;
   // lib/webgpu/gpu_cache.cpp); no code taken.
@@ -616,7 +628,7 @@ void init_pipeline_cache() try {
     pipelineFeatures.occlusionQueryPrecise = VK_FALSE;
 #endif
     uint64_t features = pipeline_cache_checksum(reinterpret_cast<const uint8_t*>(&pipelineFeatures), sizeof pipelineFeatures);
-    // Local recipes are specific to the code that interprets them (WWHD_PIPELINE_RUNTIME_ID: the renderer's
+    // Local recipes are specific to the code that interprets them (PMCS_PIPELINE_RUNTIME_ID: the renderer's
     // sources, cmake/pipeline_identity_inputs.txt) as well as to the device; not to the release or commit, so an
     // update that leaves the renderer as it was keeps them. The full current fixed state is independently
     // checked at handoff.
@@ -632,7 +644,7 @@ void init_pipeline_cache() try {
         (R.constantAlphaColorBlendFactors ? 4u : 0u) | (R.vertexAttributeAccessBeyondStride ? 8u : 0u) |
         (R.vertexFormats.fallbackMask << 4) | (R.vertexDiagnostics.cpuVertices ? 0x100u : 0u) |
         (R.vertexDiagnostics.fullPrecision ? 0x200u : 0u) | (R.vertexDiagnostics.cpuClasses << 10));
-    const char* warmup = std::getenv("WWHD_VK_PIPELINE_WARMUP");
+    const char* warmup = std::getenv("PMCS_VK_PIPELINE_WARMUP");
     if (!warmup || std::strcmp(warmup, "0")) try {
 #ifdef PMCS_CNFP01
       // Seed new profiles on the same GPU. The worker validates the full
@@ -641,7 +653,7 @@ void init_pipeline_cache() try {
         namespace fs = std::filesystem;
 
         std::error_code ec;
-        auto shaderDir = path_environment_utf8("WWHD_VK_SHADER_CACHE");
+        auto shaderDir = path_environment_utf8("PMCS_VK_SHADER_CACHE");
         if (shaderDir && !shaderDir->empty() && *shaderDir != "0") {
           const auto modules = fs::u8path(*shaderDir) / "spirv.bin";
           const auto source = fs::path("runtime/assets/pmcs/spirv.bin");
@@ -653,11 +665,15 @@ void init_pipeline_cache() try {
         }
       }
 #endif
-      const auto headstart=path_environment_utf8("WWHD_HEADSTART");
+      const auto headstart=path_environment_utf8("PMCS_HEADSTART");
       set_memory_budget(device_memory_budget());
 #ifdef PMCS_CNFP01
-      if (!std::getenv("WWHD_VK_WARM_HANDOVER"))
-        _putenv_s("WWHD_VK_WARM_HANDOVER", "1");
+      if (!std::getenv("PMCS_VK_WARM_HANDOVER"))
+#ifdef _WIN32
+        _putenv_s("PMCS_VK_WARM_HANDOVER", "1");
+#else
+        setenv("PMCS_VK_WARM_HANDOVER", "1", 0);
+#endif
 #endif
       start_pipeline_worker(R.device, fingerprint, pipelineCachePath + ".recipes", bytes,
           headstart ? *headstart : config::game_dir + "/shadercache/headstart.bin");
@@ -922,15 +938,15 @@ Buffer create_readback_buffer(VkDeviceSize size) {
 // 100 times slower than cached ones. Rule: the CPU never reads mapped upload memory. Reuse checks and
 // index scans use CPU copies kept beside the slices (vertex_snapshot_history.h, uniform_snapshot.h,
 // draw.cpp's index paths, the buffer cache's index shadows); see docs/vulkan.md. The one exception is
-// the buffer cache's opt-in verify mode (WWHD_VK_BUFFER_CACHE_VERIFY=1, a diagnostic).
+// the buffer cache's opt-in verify mode (PMCS_VK_BUFFER_CACHE_VERIFY=1, a diagnostic).
 // Unless the memory is host-cached: if the arena's memory type is HOST_CACHED and HOST_COHERENT (Apple
 // silicon/MoltenVK has only cached types; many UMA drivers too), reads cost what heap reads cost and the
 // copies only add time, so R.uploadReadsDirect lets the reuse caches and the native index scan read the
 // slices. CACHED without COHERENT never counts: the arena requires COHERENT (no flush/invalidate).
-// WWHD_VK_UPLOAD_READS=auto (default) | shadow (always keep CPU copies) | direct (always read slices).
+// PMCS_VK_UPLOAD_READS=auto (default) | shadow (always keep CPU copies) | direct (always read slices).
 #ifdef WWHD_NATIVE_DRAW
 #include "gx2/native_draw.h"
-// packets and multi-draw batches on (gx2/native_draw.h; by default, unless WWHD_NATIVE_DRAW=0 or WWHD_NATIVE_DRAW_MDI=0):
+// packets and multi-draw batches on (gx2/native_draw.h; by default, unless PMCS_NATIVE_DRAW=0 or PMCS_NATIVE_DRAW_MDI=0):
 // the device and upload buffers get what the packets' multi-draw batches need
 static bool packet_mdi_requested() {
   static const bool on = native_draw::mdi_requested();
@@ -941,11 +957,11 @@ namespace {
 enum class UploadReads { Auto, Shadow, Direct };
 UploadReads upload_reads_mode() {
   static const UploadReads mode = [] {
-    const char* e = std::getenv("WWHD_VK_UPLOAD_READS");
+    const char* e = std::getenv("PMCS_VK_UPLOAD_READS");
     if (!e || !*e || !std::strcmp(e, "auto")) return UploadReads::Auto;
     if (!std::strcmp(e, "shadow")) return UploadReads::Shadow;
     if (!std::strcmp(e, "direct")) return UploadReads::Direct;
-    LOG("[vulkan] WWHD_VK_UPLOAD_READS=%s unknown (auto|shadow|direct): auto", e);
+    LOG("[vulkan] PMCS_VK_UPLOAD_READS=%s unknown (auto|shadow|direct): auto", e);
     return UploadReads::Auto;
   }();
   return mode;
@@ -958,7 +974,7 @@ void note_upload_block(const Buffer& buffer) {
   const auto mode = upload_reads_mode();
   const bool direct = mode == UploadReads::Direct || (mode == UploadReads::Auto && cached);
   if (first || direct != R.uploadReadsDirect)
-    LOG("[vulkan] upload arena memory: %s; reuse checks %s (WWHD_VK_UPLOAD_READS=%s)",
+    LOG("[vulkan] upload arena memory: %s; reuse checks %s (PMCS_VK_UPLOAD_READS=%s)",
         cached ? "host-cached" : "not host-cached", direct ? "read the slices" : "keep CPU copies",
         mode == UploadReads::Auto ? "auto" : mode == UploadReads::Shadow ? "shadow" : "direct");
   R.uploadCached = cached;
@@ -967,7 +983,7 @@ void note_upload_block(const Buffer& buffer) {
 }  // namespace
 static UploadSlice upload_slice(VkDeviceSize& size, VkDeviceSize& alignment, bool grow);
 #ifdef WWHD_DECOMP_FAST
-// (cheapib b1, WWHD_CHEAPIB_B1_CHECK=1: the slices a captured or checked call allocates)
+// (cheapib b1, PMCS_CHEAPIB_B1_CHECK=1: the slices a captured or checked call allocates)
 #define CHEAPIB_B1_ALLOC(s) if (cheapib::g_b1_capturing && s.buffer) cheapib::b1_note_alloc(uint64_t(s.buffer), s.offset, s.size, s.mapped);
 #else
 #define CHEAPIB_B1_ALLOC(s)
@@ -1132,8 +1148,8 @@ static void destroy_gpu_timestamp_queries() {
   }
 }
 static void init_gpu_timestamp_queries() {
-  const char* requested = std::getenv("WWHD_VK_GPU_TIMESTAMPS");
-  const char* passes = std::getenv("WWHD_VK_GPU_PASS_TIMESTAMPS");
+  const char* requested = std::getenv("PMCS_VK_GPU_TIMESTAMPS");
+  const char* passes = std::getenv("PMCS_VK_GPU_PASS_TIMESTAMPS");
   const bool passRequested = passes && !std::strcmp(passes, "1");
   if ((!requested || std::strcmp(requested, "1")) && !passRequested) return;
   if (!timestamp_capable(R.gpuTimestampValidBits, R.properties.limits.timestampPeriod)) {
@@ -1403,11 +1419,11 @@ void end_encoder() {
 }
 bool narrow_barriers() {
   static const bool enabled = [] {
-    const char* e = std::getenv("WWHD_VK_NARROW_BARRIERS");
-    // Precise resource dependencies: opt-in everywhere (WWHD_VK_NARROW_BARRIERS=1). Measured on an
+    const char* e = std::getenv("PMCS_VK_NARROW_BARRIERS");
+    // Precise resource dependencies: opt-in everywhere (PMCS_VK_NARROW_BARRIERS=1). Measured on an
     // OnePlus 8 Pro (Adreno 650, Mesa Turnip, issue #104): no speed difference, but device-lost in 4 of
     // 10 runs with them on and 0 of 18 with them off or with Turnip's sysmem rendering; neutral on
-    // MoltenVK. WWHD_VK_NARROW_BARRIERS=1|0 overrides the default.
+    // MoltenVK. PMCS_VK_NARROW_BARRIERS=1|0 overrides the default.
     if (e && *e) return std::strcmp(e, "0") != 0;
     return false;
   }();
@@ -1490,7 +1506,7 @@ static VkResult try_initialize_submission(Renderer::Submission& slot) {
   pool.queueFamilyIndex=R.queueFamily;
   pool.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
 #ifdef WWHD_VK_SMOOTH
-  pool.flags=pool_reset::pool_flags(pool.flags);  // WWHD_VK_ASYNC_POOL_RESET (pool_reset.h)
+  pool.flags=pool_reset::pool_flags(pool.flags);  // PMCS_VK_ASYNC_POOL_RESET (pool_reset.h)
 #endif
   VkResult result=vkCreateCommandPool(R.device,&pool,nullptr,&slot.commandPool);
   if(result!=VK_SUCCESS)return result;
@@ -1639,7 +1655,7 @@ static void drain_submissions() {
 static size_t next_submission_slot() {
   size_t from=R.activeSubmission;
 #ifdef WWHD_DECOMP_FAST
-  // cheapib b1 (WWHD_CHEAPIB_B1_SKIP=1): the held logic slot is passed over while its in-betweens replay
+  // cheapib b1 (PMCS_CHEAPIB_B1_SKIP=1): the held logic slot is passed over while its in-betweens replay
   if (cheapib::b1_skip(&R.submissions[(from+1)%R.submissions.size()])) from=(from+1)%R.submissions.size();
 #endif
   const auto choice=subpool::next_slot(from,R.submissions.size(),
@@ -1841,13 +1857,13 @@ void flush() {
 static void wait_secondary_present();
 #endif
 // ---------------------------------------------------------------- even frame delivery
-// Android by default, WWHD_INTERP_EVEN_PACING=0/1 (interp_pacing.h EvenSchedule): the GX2 swap carries the frame's
+// Android by default, PMCS_INTERP_EVEN_PACING=0/1 (interp_pacing.h EvenSchedule): the GX2 swap carries the frame's
 // intended distance to the previous one (set_present_interval); present() submits the TV frame's
 // work as always but holds the present call of a frame that is ready before its slot. The render
 // thread goes on with the next frame's commands and presents the held frame at an op boundary or
 // while it waits for commands (gx2_core.cpp), at the latest when the next frame presents or the
 // swapchain changes. frames_completed() advances as before, so the game never waits for a held frame.
-// WWHD_VK_PRESENT_TRACE=file writes a line per TV frame of a swap: frame, in-between frame (1),
+// PMCS_VK_PRESENT_TRACE=file writes a line per TV frame of a swap: frame, in-between frame (1),
 // interval, ready, planned and actual present call (steady clock, ns).
 struct HeldPresent {
   bool pending = false;
@@ -1871,7 +1887,7 @@ static int64_t even_now_ns() {
   return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 static FILE* even_trace_file() {
-  static FILE* out = getenv("WWHD_VK_PRESENT_TRACE") ? fopen(getenv("WWHD_VK_PRESENT_TRACE"), "w") : nullptr;
+  static FILE* out = getenv("PMCS_VK_PRESENT_TRACE") ? fopen(getenv("PMCS_VK_PRESENT_TRACE"), "w") : nullptr;
   return out;
 }
 struct EvenTraceLine { uint64_t frame; int hold; uint32_t interval; int64_t ready, due; };
@@ -1905,9 +1921,9 @@ void wait_idle() {
 void with_autorelease_pool(void (*fn)()) { host::with_autorelease_pool(fn); }
 uint64_t frames_completed() { return R.completed.load(); }
 void set_present_interval(uint32_t ns, bool hold) {
-  // tuning aid: WWHD_INTERP_EVEN_PACING_LEAK=n sets the schedule's leak to 1/n of the interval
+  // tuning aid: PMCS_INTERP_EVEN_PACING_LEAK=n sets the schedule's leak to 1/n of the interval
   static const bool leakSet = [] {
-    if (const char* e = getenv("WWHD_INTERP_EVEN_PACING_LEAK")) evenSchedule.leakDivisor = std::max(1, atoi(e));
+    if (const char* e = getenv("PMCS_INTERP_EVEN_PACING_LEAK")) evenSchedule.leakDivisor = std::max(1, atoi(e));
     return true;
   }();
   (void)leakSet;
@@ -2115,7 +2131,23 @@ static void make_swapchain(Screen &s) {
   VkSurfaceFormatKHR format{};
   bool found = false;
 #ifdef WWHD_SDL_HOST
-  const VkFormat preferred = VK_FORMAT_B8G8R8A8_SRGB;
+  VkFormat preferred = VK_FORMAT_B8G8R8A8_SRGB;
+#if defined(PMCS_CNFP01) && defined(__ANDROID__)
+  // Use one explicit sRGB encode in the SDR compositor. Keep WSI on
+  // SRGB_NONLINEAR, but avoid relying on Adreno attachment conversion.
+  const bool explicitSdr=!wantHdr && R.properties.vendorID==0x5143 &&
+      R.properties.deviceID==0x44050a31 && (caps.supportedUsageFlags&VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+  if (explicitSdr) {
+    for (auto f:fs) {
+      if (f.colorSpace!=VK_COLOR_SPACE_SRGB_NONLINEAR_KHR ||
+          (f.format!=VK_FORMAT_R8G8B8A8_UNORM && f.format!=VK_FORMAT_B8G8R8A8_UNORM)) continue;
+      VkFormatProperties props{};
+      vkGetPhysicalDeviceFormatProperties(R.physicalDevice,f.format,&props);
+      constexpr auto required=VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT|VK_FORMAT_FEATURE_BLIT_DST_BIT;
+      if ((props.optimalTilingFeatures&required)==required) { preferred=f.format; break; }
+    }
+  }
+#endif
 #else
   // AppKit windows: like the Metal layer, an sRGB drawable only for an sRGB scan buffer (the
   // composition, overlay blending included, then matches the Metal renderer's)
@@ -2229,7 +2261,7 @@ static void make_swapchain(Screen &s) {
   std::vector<VkPresentModeKHR> modes(modeCount);
   vk_check(vkGetPhysicalDeviceSurfacePresentModesKHR(R.physicalDevice,
       s.surface, &modeCount, modes.data()), "presentation modes");
-  // Presentation (Graphics > Presentation in the settings overlay, WWHD_VK_PRESENT_MODE): FIFO (vsync)
+  // Presentation (Graphics > Presentation in the settings overlay, PMCS_VK_PRESENT_MODE): FIFO (vsync)
   // by default; mailbox (low latency) or immediate (may tear) when chosen and the surface offers them.
   // Guest GX2 pacing still controls game flips in every mode.
   static const VkPresentModeKHR kModes[kPresentModes] = {VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR,
@@ -2364,7 +2396,7 @@ static bool SDLCALL lifecycle_watch(void *, SDL_Event *event) {
   return true;
 }
 #endif
-// Asynchronous presentation (the default on every platform since 2026-10-07; WWHD_VK_ASYNC_PRESENT=0
+// Asynchronous presentation (the default on every platform since 2026-10-07; PMCS_VK_ASYNC_PRESENT=0
 // restores the waiting path): the presentation submission goes into the submission ring (submission_pool.h) like GX2Flush
 // work instead of waiting for the GPU, and swap() does not drain the queue, so the render thread
 // records frame N+1 while the GPU draws frame N. Each frame in flight has its own acquire semaphore
@@ -2372,7 +2404,7 @@ static bool SDLCALL lifecycle_watch(void *, SDL_Event *event) {
 // render-finished semaphore. Captures and frame dumps keep the waiting path.
 static bool async_present() {
   static const bool on = [] {
-    const char *e = std::getenv("WWHD_VK_ASYNC_PRESENT");
+    const char *e = std::getenv("PMCS_VK_ASYNC_PRESENT");
     return !e || std::atoi(e) != 0;
   }();
   return on;
@@ -2876,7 +2908,7 @@ static void update_secondary_surface() {
 static gpu_guard::StartPlan gpuStartPlan;
 static gpu_guard::FirstPicture firstPicture;
 static std::string firstPictureIdentity;  // the chosen GPU being watched
-static int testSurfaceLosses = 0;         // WWHD_TEST_GPU_SURFACE_LOSS
+static int testSurfaceLosses = 0;         // PMCS_TEST_GPU_SURFACE_LOSS
 static bool firstPictureRetrying = false;
 struct SurfaceRetry {
   std::atomic<bool> pending{false}, ready{false};
@@ -2899,7 +2931,7 @@ static void plan_gpu_start() {
     unsetenv(gpu_guard::kRelaunchEnv);  // this relaunch only: a later restart may try the GPU again
 #endif
   }
-  if (device_from_env()) in.saved.clear();  // WWHD_VK_DEVICE chooses; the guard watches the setting only
+  if (device_from_env()) in.saved.clear();  // PMCS_VK_DEVICE chooses; the guard watches the setting only
   gpuStartPlan = gpu_guard::plan_start(in);
   const auto& plan = gpuStartPlan;
   if (plan.resetSetting) {
@@ -2953,7 +2985,7 @@ static void fall_back_to_automatic_gpu(const std::string& why) {
     // no restart here (Windows): end; the next start uses the automatic choice and says so
     LOG("[vulkan] the game ends; the next start uses the automatic GPU choice");
 #ifdef WWHD_SDL_HOST
-    const char* hidden = getenv("WWHD_HIDDEN_WINDOWS");
+    const char* hidden = getenv("PMCS_HIDDEN_WINDOWS");
     if (!hidden || !*hidden || !strcmp(hidden, "0"))
       SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Paper Mario: Color Splash",
                                "Your chosen GPU couldn't show the picture. The game now uses the automatic "
@@ -2986,10 +3018,14 @@ static void begin_surface_retry(Screen& s, const char* op) {
   surfaceRetry[k].pending.store(true);
   hostui::post([k, old] {
     Screen& screen = k == 0 ? R.tv : R.drc;
+#ifdef __SWITCH__
+    if (old) vkDestroySurfaceKHR(R.instance, old, nullptr);
+#else
     if (old) SDL_Vulkan_DestroySurface(R.instance, old, nullptr);
+#endif
     VkSurfaceKHR fresh = VK_NULL_HANDLE;
     SDL_Window* window = screen.window.load();
-    if (!window || !SDL_Vulkan_CreateSurface(window, R.instance, nullptr, &fresh)) {
+    if (!window || !WWHD_CREATE_WINDOW_SURFACE(window, R.instance, nullptr, &fresh)) {
       LOG("[vulkan] new surface: %s", window ? SDL_GetError() : "no window");
       fresh = VK_NULL_HANDLE;
     }
@@ -3401,7 +3437,7 @@ static bool present(Screen &s) {
 #else
     if (!secondary && firstPicture.armed && testSurfaceLosses > 0) {
       --testSurfaceLosses;
-      return VK_ERROR_SURFACE_LOST_KHR;  // WWHD_TEST_GPU_SURFACE_LOSS
+      return VK_ERROR_SURFACE_LOST_KHR;  // PMCS_TEST_GPU_SURFACE_LOSS
     }
 #endif
     if (handoff_trace::enabled()) handoff_trace::emit(handoff_trace::Lane::Producer, handoff_trace::Kind::AcquireBegin, 0, R.frame, &s == &R.tv ? 1 : 2, acquireIndex);
@@ -3685,7 +3721,7 @@ static bool present(Screen &s) {
 static void copy_to_scan_now(uint32_t cb, uint32_t target);
 static void copy_surface_to_scan(Surface* src, uint32_t target);
 void copy_to_scan(uint32_t cb, uint32_t target) {
-  // WWHD_VK_SKIP_HIDDEN_TV (hidden_tv.h): the TV copy waits while no output shows the TV picture
+  // PMCS_VK_SKIP_HIDDEN_TV (hidden_tv.h): the TV copy waits while no output shows the TV picture
 #ifdef PMCS_CNFP01
   if (!R.tv.scan || !R.tv.scan->image || !R.drc.scan || !R.drc.scan->image ||
       !pmcs::scan_ready.load(std::memory_order_relaxed)) {
@@ -3696,7 +3732,7 @@ void copy_to_scan(uint32_t cb, uint32_t target) {
   if (target == 1 && hidden_tv::on() && hidden_tv::defer(cb, surface_from_color_buffer(cb))) return;
   copy_to_scan_now(cb, target);
 }
-// WWHD_VK_SKIP_HIDDEN_TV: the waiting TV copy, recorded now and published (swap: after the scans are published)
+// PMCS_VK_SKIP_HIDDEN_TV: the waiting TV copy, recorded now and published (swap: after the scans are published)
 void hidden_tv_materialize(const char* why) {
   if (!hidden_tv::pending()) return;
   bool unchanged = false;
@@ -3811,6 +3847,23 @@ static void copy_surface_to_scan(Surface* src, uint32_t target) {
     draw_mod_overlay(*s.buildingScan,s.buildingScanDisplayExtent);
   mark_gpu_written(s.buildingScan.get());
   s.buildingScanSrgb = s.srgb.load();
+#if defined(PMCS_CNFP01) && defined(__ANDROID__)
+  // Stamp the TV scan before it can be queued, interpolated or copied
+  // to the independent presenter. Pointer checks during composition
+  // miss previousTV and presentation snapshots.
+  if (&s==&R.tv && !s.hdrOutput && R.properties.vendorID==0x5143 &&
+      R.properties.deviceID==0x44050a31) {
+    switch (src->fmt.pixel) {
+      case VK_FORMAT_B10G11R11_UFLOAT_PACK32:
+      case VK_FORMAT_R16G16B16A16_SFLOAT:
+      case VK_FORMAT_R8G8B8A8_UNORM:
+      case VK_FORMAT_B8G8R8A8_UNORM:
+        s.buildingScanSrgb=true;
+        break;
+      default: break;
+    }
+  }
+#endif
   s.buildingScanDirty = true;
 }
 #ifdef PMCS_CNFP01
@@ -3818,8 +3871,8 @@ static void copy_surface_to_scan(Surface* src, uint32_t target) {
 // frames for debug captures, even when launched from a test environment.
 void request_capture() {}
 #else
-// debug: WWHD_DUMP_FRAMES=100,300 writes the TV image of those frames to frame_<n>.png (and
-// frame_<n>_drc.png; WWHD_DUMP_PRESENT=1 adds the composed window, frame_<n>_present.png), as Metal
+// debug: PMCS_DUMP_FRAMES=100,300 writes the TV image of those frames to frame_<n>.png (and
+// frame_<n>_drc.png; PMCS_DUMP_PRESENT=1 adds the composed window, frame_<n>_present.png), as Metal
 static void dump_scan(Screen &s, const std::string &path) {
   if (&s == &R.tv && !hidden_tv::stale_dumps()) hidden_tv_materialize("a frame dump");  // (hidden_tv.h)
   if (!s.scan || !s.scan->image)
@@ -3828,7 +3881,7 @@ static void dump_scan(Screen &s, const std::string &path) {
     write_rgba_png(path, s.scan->extent.width, s.scan->extent.height,
                    read_surface_rgba(*s.scan, s.scanSrgb));
     LOG("[gfx] wrote %s (%ux%u)", path.c_str(), s.scan->extent.width, s.scan->extent.height);
-    if(&s==&R.tv && getenv("WWHD_HDR_CURVE_DUMP"))dump_hdr_curves(s,path);
+    if(&s==&R.tv && getenv("PMCS_HDR_CURVE_DUMP"))dump_hdr_curves(s,path);
   } catch (const std::exception &e) {
     LOG("[gfx] cannot write %s: %s", path.c_str(), e.what());
   }
@@ -3839,17 +3892,17 @@ static std::atomic<bool> captureRequested{false};
 void request_capture() { captureRequested = true; }
 static void frame_dumps(uint64_t frame) {
 #ifdef WWHD_DECOMP_FAST
-  if (const std::string l = cheapib::swap_dump_label(); !l.empty()) dump_scan(R.tv, l);  // (WWHD_CHEAPIB_DUMP)
+  if (const std::string l = cheapib::swap_dump_label(); !l.empty()) dump_scan(R.tv, l);  // (PMCS_CHEAPIB_DUMP)
 #endif
-  static const auto frames = gfx::capture_schedule::parse(getenv("WWHD_DUMP_FRAMES"));
+  static const auto frames = gfx::capture_schedule::parse(getenv("PMCS_DUMP_FRAMES"));
 #ifdef WWHD_DECOMP_FAST
   uint64_t dumpFrame = drawoff::dump_script_frame(frame, fixed_seed::script_frame(frame));  // (test: drawoff.h)
 #else
-  uint64_t dumpFrame = fixed_seed::script_frame(frame);  // (TV frame unless WWHD_TEST_FIXED_SEED)
+  uint64_t dumpFrame = fixed_seed::script_frame(frame);  // (TV frame unless PMCS_TEST_FIXED_SEED)
 #endif
-  // test aid: WWHD_BG_SHADERS_DUMP=n writes the TV image of the first n frames that left a draw out
+  // test aid: PMCS_BG_SHADERS_DUMP=n writes the TV image of the first n frames that left a draw out
   // (Shader compile Fast) and of the two frames after each, to check what went missing
-  static const uint64_t leftOutDumps = getenv("WWHD_BG_SHADERS_DUMP") ? strtoull(getenv("WWHD_BG_SHADERS_DUMP"), nullptr, 10) : 0;
+  static const uint64_t leftOutDumps = getenv("PMCS_BG_SHADERS_DUMP") ? strtoull(getenv("PMCS_BG_SHADERS_DUMP"), nullptr, 10) : 0;
   if (leftOutDumps) {
     static uint64_t until = 0, count = 0;
     const bool leftOut = bgshaders::skipped_in_frame(frame - 1);  // the frame just drawn
@@ -3859,34 +3912,34 @@ static void frame_dumps(uint64_t frame) {
       dump_scan(R.tv, "frame_" + std::to_string(dumpFrame) + ".png");
     }
   }
-  // test aid WWHD_DUMP_PASS: only the pass the swap named (gx2_core.cpp), by its step
-  static const bool passDumps = gfx::capture_schedule::pass_select(getenv("WWHD_DUMP_PASS")) != -2;
+  // test aid PMCS_DUMP_PASS: only the pass the swap named (gx2_core.cpp), by its step
+  static const bool passDumps = gfx::capture_schedule::pass_select(getenv("PMCS_DUMP_PASS")) != -2;
   const bool due = passDumps ? gfx::capture_schedule::g_pass_dump != 0 : gfx::capture_schedule::contains(frames, dumpFrame);
   if (passDumps && due) dumpFrame = gfx::capture_schedule::g_pass_dump - 1;
   if (due) {
     dump_scan(R.tv, "frame_" + std::to_string(dumpFrame) + ".png");
     dump_scan(R.drc, "frame_" + std::to_string(dumpFrame) + "_drc.png");
-    if (getenv("WWHD_DUMP_PRESENT"))
+    if (getenv("PMCS_DUMP_PRESENT"))
       request_present_dump("frame_" + std::to_string(dumpFrame) + "_present.png");
   }
   // Test captures relative to the completed full-state load, whose actual
-  // renderer frame can vary even when WWHD_STATE_LOAD_AT is fixed.
-  static const auto loadFrames = gfx::capture_schedule::parse(getenv("WWHD_DUMP_LOAD_FRAMES"));
+  // renderer frame can vary even when PMCS_STATE_LOAD_AT is fixed.
+  static const auto loadFrames = gfx::capture_schedule::parse(getenv("PMCS_DUMP_LOAD_FRAMES"));
   const uint64_t loaded = loadFrames.empty() ? 0 : ss::last_load_frame();
   if (gfx::capture_schedule::relative_due(loadFrames, frame, loaded)) {
     const auto stem = gfx::capture_schedule::stem(frame - loaded, true);
     dump_scan(R.tv, stem + ".png");
     dump_scan(R.drc, stem + "_drc.png");
-    if (getenv("WWHD_DUMP_PRESENT")) request_present_dump(stem + "_present.png");
+    if (getenv("PMCS_DUMP_PRESENT")) request_present_dump(stem + "_present.png");
     LOG("[gfx] load-relative capture: load frame %llu, frame %llu, offset %llu, load step %llu, step %llu",
         (unsigned long long)loaded, (unsigned long long)frame,
         (unsigned long long)(frame - loaded), (unsigned long long)ss::last_load_step(),
         (unsigned long long)interp::logic_steps());
   }
-  // P / F12 (Graphics menu): the pictures of this frame in captures/<time>/ (WWHD_CAPTURE=<frame>
-  // scripts it when WWHD_CAPTURE_PATH is not used); the Metal renderer also writes a draw log
-  static const uint64_t scripted = getenv("WWHD_CAPTURE") && !getenv("WWHD_CAPTURE_PATH")
-                                       ? strtoull(getenv("WWHD_CAPTURE"), nullptr, 10) : ~0ull;
+  // P / F12 (Graphics menu): the pictures of this frame in captures/<time>/ (PMCS_CAPTURE=<frame>
+  // scripts it when PMCS_CAPTURE_PATH is not used); the Metal renderer also writes a draw log
+  static const uint64_t scripted = getenv("PMCS_CAPTURE") && !getenv("PMCS_CAPTURE_PATH")
+                                       ? strtoull(getenv("PMCS_CAPTURE"), nullptr, 10) : ~0ull;
   if (captureRequested.exchange(false) || frame == scripted) {
     char dir[64];
     time_t t = time(nullptr);
@@ -4001,9 +4054,9 @@ struct PendingPictureProof {
 };
 PendingPictureProof begin_pending_picture_proof() {
   static bool attempted = false;
-  const char* directory = std::getenv("WWHD_VK_PENDING_CAPTURE_DIR");
+  const char* directory = std::getenv("PMCS_VK_PENDING_CAPTURE_DIR");
   if (attempted || !directory || !*directory) return {};
-  const char* afterLoad = std::getenv("WWHD_VK_PENDING_CAPTURE_AFTER_LOAD");
+  const char* afterLoad = std::getenv("PMCS_VK_PENDING_CAPTURE_AFTER_LOAD");
   if (afterLoad && std::strcmp(afterLoad, "0") && !ss::last_load_frame()) return {};
   // Both separately published scans are required. Never inspect buildingScan.
   if (!R.tv.scan || !R.drc.scan || !R.tv.scan->image || !R.drc.scan->image) return {};
@@ -4193,10 +4246,10 @@ static void attach_gamepad_window() {
 // snapshot reuse caches never outlive a submission generation, and a retired slot's fence has completed), the compiled pipelines
 // no draw has taken yet, CPU textures unused for a while (full: all but the last few frames'), then free heap pages.
 static void trim_memory_step() {
-  // test switch: WWHD_TEST_MEMORY_TRIM=f[,f..] asks for a full trim at those render frames (headless checks)
+  // test switch: PMCS_TEST_MEMORY_TRIM=f[,f..] asks for a full trim at those render frames (headless checks)
   static const std::vector<uint64_t> testFrames = [] {
     std::vector<uint64_t> frames;
-    if (const char* e = std::getenv("WWHD_TEST_MEMORY_TRIM"))
+    if (const char* e = std::getenv("PMCS_TEST_MEMORY_TRIM"))
       for (const char* p = e; *p;) {
         char* end = nullptr;
         const uint64_t f = std::strtoull(p, &end, 10);
@@ -4241,7 +4294,10 @@ static void trim_memory_step() {
       level == memory_trim::kFull ? memory_trim::kFullIdleFrames : memory_trim::kLightIdleFrames, textures);
 #ifdef __ANDROID__
   // freed heap pages back to the system: everything (Android 14 and newer), else the usual purge
-  if (!mallopt(M_PURGE_ALL, 0)) mallopt(M_PURGE, 0);
+#ifdef M_PURGE_ALL
+  if (!mallopt(M_PURGE_ALL, 0))
+#endif
+    mallopt(M_PURGE, 0);
 #endif
   constexpr double mib = 1024.0 * 1024.0;
   const uint64_t rssAfter = resident_bytes();
@@ -4251,7 +4307,7 @@ static void trim_memory_step() {
       pipelines, (unsigned long long)textures, textureBytes / mib, rssBefore / mib, rssAfter / mib,
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
 }
-// 60 fps (generated, reproj.cpp; WWHD_FRAMEGEN=1): after the real TV frame of a swap, the in-between
+// 60 fps (generated, reproj.cpp; PMCS_FRAMEGEN=1): after the real TV frame of a swap, the in-between
 // frame. Its picture is the published TV scan reprojected (reproj::generate, recorded into the next
 // submission); it is presented through the normal window composition with the TV screen's scan
 // exchanged for it, and held (heldPresent, as even frame delivery holds frames) until half the real
@@ -4262,12 +4318,12 @@ static void present_generated(bool tvShown) {
   const int64_t now = even_now_ns();
   const int64_t delay = reproj::real_presented(tvShown, now);
   Skip skip = reproj::kNone;
-  // test aid (headless runs, hidden windows): WWHD_FRAMEGEN_TEST_DUMP=f[,f...] makes the in-between frame although
-  // nothing is shown, and writes the ones after those TV frames to framegen_<f>.png (the real one: WWHD_DUMP_FRAMES)
+  // test aid (headless runs, hidden windows): PMCS_FRAMEGEN_TEST_DUMP=f[,f...] makes the in-between frame although
+  // nothing is shown, and writes the ones after those TV frames to framegen_<f>.png (the real one: PMCS_DUMP_FRAMES)
 #ifdef PMCS_CNFP01
   constexpr bool headlessTest = false;
 #else
-  static const auto testDumps = gfx::capture_schedule::parse(getenv("WWHD_FRAMEGEN_TEST_DUMP"));
+  static const auto testDumps = gfx::capture_schedule::parse(getenv("PMCS_FRAMEGEN_TEST_DUMP"));
   const bool headlessTest = !testDumps.empty();
 #endif
   if (!tvShown && !headlessTest) skip = reproj::kNotShown;
@@ -4330,11 +4386,11 @@ void swap() {
   attach_gamepad_window();
 #endif
 #ifdef PMCS_CNFP01
-  // boot_drc first submits an incomplete 854x480 placeholder. Only a
-  // completed title scan at swap (or the subsequent menu) can release it.
-  if (!pmcs::scan_ready && R.drc.buildingScanDirty &&
-      (pmcs::menu_drawn || (pmcs::title_loaded && R.drc.buildingScanDisplayExtent.width >= 1280 &&
-                            R.drc.buildingScanDisplayExtent.height >= 720))) {
+  // The inactive output is a placeholder (854x480 on the TV path).
+  auto& startupScan = gfx::g_mode==gfx::kDrcOff ? R.tv : R.drc;
+  if (!pmcs::scan_ready && startupScan.buildingScanDirty &&
+      (pmcs::menu_drawn || (pmcs::title_loaded && startupScan.buildingScanDisplayExtent.width >= 1280 &&
+                            startupScan.buildingScanDisplayExtent.height >= 720))) {
     pmcs::scan_ready = true;
     LOG("[pmcs] title scan ready at frame %llu", (unsigned long long)R.frame + 1);
   }
@@ -4416,7 +4472,7 @@ void swap() {
 #else
   const float layerW = float(R.tv.swapExtent.width), layerH = float(R.tv.swapExtent.height);
 #endif
-  // (a function: WWHD_VK_SKIP_HIDDEN_TV makes it again once the TV scan is recorded late with another size)
+  // (a function: PMCS_VK_SKIP_HIDDEN_TV makes it again once the TV scan is recorded late with another size)
   auto make_plan = [&] {
     tvScan = R.tv.scan && R.tv.scan->image ? R.tv.scan.get() : nullptr;
     tvDisplay = scan_display_extent(R.tv);
@@ -4458,7 +4514,7 @@ void swap() {
   GamepadBackdropDemandFrame backdropDemandFrame;
   set_present_plan(&plan);
   if (hidden_tv::on()) {
-    // WWHD_VK_SKIP_HIDDEN_TV (hidden_tv.h): this frame's quads on every surface presented decide; a TV picture
+    // PMCS_VK_SKIP_HIDDEN_TV (hidden_tv.h): this frame's quads on every surface presented decide; a TV picture
     // shown gets its waiting copy now, before anything draws or reads it
     const bool shown = hidden_tv_scan_shown(plan.drc_window || gfx::g_has_drc_window);
     if (shown && hidden_tv::pending()) {
@@ -4507,7 +4563,7 @@ void swap() {
       [](float width, float height) { return overlay::frame(width, height, overlay_renderer_init); },
       [] { overlay::set_open(false); });
 #ifdef WWHD_SDL_HOST
-  static const bool traceOverlay = getenv("WWHD_OVERLAY_TRACE") && std::string(getenv("WWHD_OVERLAY_TRACE")) == "1";
+  static const bool traceOverlay = getenv("PMCS_OVERLAY_TRACE") && std::string(getenv("PMCS_OVERLAY_TRACE")) == "1";
   static Window previousTarget = Window::None;
   static bool previousOpen = false;
   const bool menuOpen = overlay::is_open();
@@ -4733,9 +4789,13 @@ void swap() {
     static gx2::ShaderKeyDirtyStats previousShaderDirty;
 #ifndef _WIN32
     auto threadCpuNs = []() -> uint64_t {
+#ifdef __SWITCH__
+      return pmcs::sd::thread_cpu_ns();
+#else
       timespec time{};
       if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)) return 0;
       return uint64_t(time.tv_sec) * 1000000000ull + uint64_t(time.tv_nsec);
+#endif
     };
     static uint64_t previousThreadCpu = threadCpuNs();
 #endif
@@ -4755,7 +4815,7 @@ void swap() {
             double(currentThreadCpu - previousThreadCpu) / 1e6 / (R.frame - frame));
       previousThreadCpu = currentThreadCpu;
 #endif
-      // pass_reuse.h (WWHD_PASS_SUBSET, WWHD_PASS_PREFETCH): appended while either is on
+      // pass_reuse.h (PMCS_PASS_SUBSET, PMCS_PASS_PREFETCH): appended while either is on
       char passReuse[256]="";
       if (pass_reuse::subset_on() || pass_reuse::prefetch_on())
         std::snprintf(passReuse,sizeof passReuse,"; pass subset %s %.1f kept/frame; textures ready before their pass %s %.1f/frame "
@@ -5009,13 +5069,13 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debug_message(
   });
   return VK_FALSE;
 }
-// Test aids for the paths of older drivers (docs/vulkan.md): WWHD_VK_FORCE_API=1.2 treats every GPU as
+// Test aids for the paths of older drivers (docs/vulkan.md): PMCS_VK_FORCE_API=1.2 treats every GPU as
 // if it reported that Vulkan version (Vulkan 1.3 GPUs then take the VK_KHR_dynamic_rendering path);
-// WWHD_VK_HIDE_EXTENSIONS=VK_KHR_dynamic_rendering,... hides device extensions from the renderer.
+// PMCS_VK_HIDE_EXTENSIONS=VK_KHR_dynamic_rendering,... hides device extensions from the renderer.
 static uint32_t device_api_version(const VkPhysicalDeviceProperties &p) {
   static const uint32_t forced = [] {
     unsigned major, minor;
-    const char *e = getenv("WWHD_VK_FORCE_API");
+    const char *e = getenv("PMCS_VK_FORCE_API");
     return e && sscanf(e, "%u.%u", &major, &minor) == 2 ? VK_MAKE_API_VERSION(0, major, minor, 0) : ~0u;
   }();
   return forced < VK_MAKE_API_VERSION(0, VK_API_VERSION_MAJOR(p.apiVersion), VK_API_VERSION_MINOR(p.apiVersion), 0)
@@ -5027,7 +5087,7 @@ static std::vector<VkExtensionProperties> device_extensions(VkPhysicalDevice dev
   std::vector<VkExtensionProperties> des(n);
   vkEnumerateDeviceExtensionProperties(device, nullptr, &n, des.data());
   des.resize(n);
-  if (const char *hide = getenv("WWHD_VK_HIDE_EXTENSIONS"))
+  if (const char *hide = getenv("PMCS_VK_HIDE_EXTENSIONS"))
     std::erase_if(des, [&](const VkExtensionProperties &e) {
       for (const char *p = hide; *p;) {
         size_t len = strcspn(p, ",");
@@ -5086,8 +5146,14 @@ static RenderingChoice rendering_path(VkPhysicalDevice device, const VkPhysicalD
 #else
   constexpr bool windows = false;
 #endif
+  bool preferPasses = kRenderPassesByDefault;
+#if defined(PMCS_CNFP01) && defined(__ANDROID__)
+  // Keep the desktop attachment path for Adreno 840.
+  // Explicit overrides, driver rules and capability fallback still apply.
+  if (properties.vendorID==0x5143 && properties.deviceID==0x44050a31) preferPasses=false;
+#endif
   return choose_rendering_path(caps, properties.vendorID, properties.driverVersion, windows,
-                               getenv("WWHD_VK_FORCE_RENDERPASS"));
+                               getenv("PMCS_VK_FORCE_RENDERPASS"),preferPasses);
 }
 static const char kUpdateDriver[] =
 #ifdef _WIN32
@@ -5207,7 +5273,7 @@ static void init_device(std::vector<const char *> extensions,
   bool validationAvailable = std::any_of(layers.begin(), layers.end(), [layer](const auto& p) {
     return !strcmp(p.layerName, layer);
   }) && has_extension(ies, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
-  bool validationWanted = getenv("WWHD_VK_VALIDATION") != nullptr;
+  bool validationWanted = getenv("PMCS_VK_VALIDATION") != nullptr;
 #ifdef __ANDROID__
   validationWanted = true;
 #endif
@@ -5224,7 +5290,7 @@ static void init_device(std::vector<const char *> extensions,
                         VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
     debug.pfnUserCallback = debug_message;
     ci.pNext = &debug;
-    if (getenv("WWHD_VK_VALIDATION")) {
+    if (getenv("PMCS_VK_VALIDATION")) {
       // Validation features are provided by the enabled layer; they need not be
       // advertised by vkEnumerateInstanceExtensionProperties(nullptr, ...).
       uint32_t validationExtensionCount = 0;
@@ -5250,7 +5316,7 @@ static void init_device(std::vector<const char *> extensions,
   ci.enabledExtensionCount = extensions.size();
   ci.ppEnabledExtensionNames = extensions.data();
   VkResult instanceResult = vkCreateInstance(&ci, nullptr, &R.instance);
-  if (instanceResult != VK_SUCCESS && validationEnabled && !getenv("WWHD_VK_VALIDATION")) {
+  if (instanceResult != VK_SUCCESS && validationEnabled && !getenv("PMCS_VK_VALIDATION")) {
     // Optional Android diagnostics must not prevent a working driver from starting
     // when a layer is advertised but cannot be loaded (or its initialization fails).
     log_vulkan_result(instanceResult, "create instance with optional validation");
@@ -5339,7 +5405,7 @@ static void init_device(std::vector<const char *> extensions,
     if (!info.usable()) unsuitable += "\n" + info.name + ": " + info.unavailable;
     device_inventory.push_back(info);
   }
-  const char* deviceEnv = getenv("WWHD_VK_DEVICE");
+  const char* deviceEnv = getenv("PMCS_VK_DEVICE");
   const auto choice = choose_device(device_inventory, device_setting(), deviceEnv ? deviceEnv : "");
   if (choice.index >= 0) {
     const auto i = size_t(choice.index);
@@ -5371,6 +5437,15 @@ static void init_device(std::vector<const char *> extensions,
   vkGetPhysicalDeviceProperties(R.physicalDevice, &R.properties);
 #ifdef __ANDROID__
   drivers::set_vulkan_identity(std::string(R.properties.deviceName)+"; Vulkan driver "+driver_version_text(R.properties));
+#ifdef PMCS_CNFP01
+  // CNFP01 renders gameplay to TV. Record it even while the touch menu owns the display.
+  setenv("PMCS_VK_SKIP_HIDDEN_TV","0",0);
+  if (R.properties.vendorID==0x5143 && R.properties.deviceID==0x44050a31) {
+    // Use the ordinary GX2 depth shader and precision settings as on RADV.
+    LOG("[vulkan] CNFP01 Adreno 840 | dynamic=%d, desktop GX2 depth path",int(!R.renderPasses));
+  }
+  LOG("[display] CNFP01 TV output, native GX2 depth and lighting passes");
+#endif
 #endif
   const uint32_t deviceApi = device_api_version(R.properties);
   {
@@ -5378,16 +5453,17 @@ static void init_device(std::vector<const char *> extensions,
     const bool def = pass_reuse::configure(R.properties.vendorID, R.properties.deviceName, &why);
     auto src = [](const char* n) { const char* e = getenv(n); return e && *e ? "env" : "GPU default"; };
     LOG("[vulkan] pass reduction: subset %s (%s), prefetch %s (%s); GPU default %s: %s (vendor 0x%04X)",
-        pass_reuse::subset_on() ? "on" : "off", src("WWHD_PASS_SUBSET"), pass_reuse::prefetch_on() ? "on" : "off",
-        src("WWHD_PASS_PREFETCH"), def ? "on" : "off", why, R.properties.vendorID);
+        pass_reuse::subset_on() ? "on" : "off", src("PMCS_PASS_SUBSET"), pass_reuse::prefetch_on() ? "on" : "off",
+        src("PMCS_PASS_PREFETCH"), def ? "on" : "off", why, R.properties.vendorID);
   }
+  LOG("[gfx] initial internal resolution %gx", requested_res_scale());
   LOG("[vulkan] device: %s (Vulkan %s, driver %s%s)", R.properties.deviceName,
       version_text(R.properties.apiVersion).c_str(), driver_version_text(R.properties).c_str(),
       R.dynamicRenderingKHR ? "; dynamic rendering through VK_KHR_dynamic_rendering" : "");
   R.attachmentViewUsage =
-      attachment_view_usage_wanted(R.properties.vendorID, getenv("WWHD_VK_ATTACHMENT_VIEW_USAGE"));
+      attachment_view_usage_wanted(R.properties.vendorID, getenv("PMCS_VK_ATTACHMENT_VIEW_USAGE"));
   if (R.attachmentViewUsage)
-    LOG("[vulkan] attachment views name their usage (issue #144; WWHD_VK_ATTACHMENT_VIEW_USAGE=0 turns it off)");
+    LOG("[vulkan] attachment views name their usage (issue #144; PMCS_VK_ATTACHMENT_VIEW_USAGE=0 turns it off)");
   if (perf_enabled()) {
     const auto& limits=R.properties.limits;
     LOG("[vulkan uniforms] dynamic/set %u; uniform/stage %u; uniform/set %u; resources/stage %u; alignment %llu; range %u",
@@ -5415,7 +5491,7 @@ static void init_device(std::vector<const char *> extensions,
       vertexLimits.maxVertexInputAttributeOffset, vertexLimits.maxVertexInputBindingStride,
       vertexLimits.maxVertexInputAttributes, vertexLimits.maxVertexInputBindings, vertexLimits.maxDrawIndexedIndexValue);
   // Graphics > Advanced "Record graphics on a second thread", read once per start (the worker
-  // starts with the device); WWHD_VK_RECORD_WORKER takes precedence (record_worker.cpp)
+  // starts with the device); PMCS_VK_RECORD_WORKER takes precedence (record_worker.cpp)
   {
     std::string value;
     bool defaultWorker=record_worker_default();
@@ -5433,7 +5509,7 @@ static void init_device(std::vector<const char *> extensions,
   }
   nativeWorkerPresentation = false;
   if (record_worker_requested()) {
-    const char* nativeOption = std::getenv("WWHD_R5_NATIVE_PRESENT");
+    const char* nativeOption = std::getenv("PMCS_R5_NATIVE_PRESENT");
     bool nativeRequested = nativeOption && !std::strcmp(nativeOption, "1");
 #ifdef WWHD_VK_SMOOTH
     if (!nativeOption) nativeRequested = record_mt::native_present_default();  // (record_mt.h)
@@ -5551,8 +5627,23 @@ static void init_device(std::vector<const char *> extensions,
 #endif
   VkPhysicalDeviceFeatures available;
   vkGetPhysicalDeviceFeatures(R.physicalDevice, &available);
+#if defined(__ANDROID__) && defined(PMCS_CNFP01)
+  if (R.properties.vendorID == 0x5143) {
+    // Respect reported depth features for shadow draws and preserve
+    // precise occlusion for GX2 queries that return sample counts.
+    available.fillModeNonSolid = available.largePoints = VK_FALSE;
+    available.dualSrcBlend = available.logicOp = VK_FALSE;
+    available.multiDrawIndirect = available.drawIndirectFirstInstance = VK_FALSE;
+    LOG("[vulkan] Adreno: depthClamp=%u depthBiasClamp=%u preciseOcclusion=%u",
+        available.depthClamp, available.depthBiasClamp, available.occlusionQueryPrecise);
+  }
+#endif
   VkPhysicalDeviceFeatures enabled{};
 #ifdef PMCS_CNFP01
+  // Latte emits samplerCubeArray even for the first six faces of a
+  // reflection map. Enable the corresponding SPIR-V capability explicitly.
+  enabled.imageCubeArray = available.imageCubeArray;
+  LOG("[vulkan] GX2 environment maps: %s", enabled.imageCubeArray ? "cube arrays" : "single cube fallback");
   enabled.occlusionQueryPrecise = available.occlusionQueryPrecise;
   enabled.robustBufferAccess = available.robustBufferAccess;
 #endif
@@ -5563,9 +5654,9 @@ static void init_device(std::vector<const char *> extensions,
   enabled.independentBlend = available.independentBlend;
   enabled.depthClamp = available.depthClamp;
   // test switch: the path of devices without depth clamp (vertex shaders clamp at the near plane)
-  if (const char* e = getenv("WWHD_VK_FORCE_DEPTH_CLAMP_EMULATION"); e && strcmp(e, "0")) {
+  if (const char* e = getenv("PMCS_VK_FORCE_DEPTH_CLAMP_EMULATION"); e && strcmp(e, "0")) {
     enabled.depthClamp = VK_FALSE;
-    LOG("[vulkan] WWHD_VK_FORCE_DEPTH_CLAMP_EMULATION: depth clamp emulated in vertex shaders");
+    LOG("[vulkan] PMCS_VK_FORCE_DEPTH_CLAMP_EMULATION: depth clamp emulated in vertex shaders");
   } else if (!available.depthClamp)
     LOG("[vulkan] device has no depth clamp: emulated in vertex shaders");
   enabled.depthBiasClamp = available.depthBiasClamp;
@@ -5576,7 +5667,7 @@ static void init_device(std::vector<const char *> extensions,
   enabled.dualSrcBlend = available.dualSrcBlend;
   enabled.logicOp = available.logicOp;
 #ifdef WWHD_NATIVE_DRAW
-  // native draw packets' multi-draw batches (gx2/native_draw.h; on unless WWHD_NATIVE_DRAW=0 or _MDI=0): the
+  // native draw packets' multi-draw batches (gx2/native_draw.h; on unless PMCS_NATIVE_DRAW=0 or _MDI=0): the
   // feature only when they are asked for (the enabled features are part of the pipeline cache's checksum); without it
   // the batches draw one vkCmdDrawIndexed per instance
   if (packet_mdi_requested()) {
@@ -5657,7 +5748,7 @@ static void init_device(std::vector<const char *> extensions,
     candidates[family]={queueProperties[family].queueCount,
         bool(queueProperties[family].queueFlags&VK_QUEUE_GRAPHICS_BIT),support==VK_SUCCESS && bool(present)};
   }
-  const bool forceIsolated=getenv("WWHD_VK_ISOLATED_SECONDARY") && !strcmp(getenv("WWHD_VK_ISOLATED_SECONDARY"),"1");
+  const bool forceIsolated=getenv("PMCS_VK_ISOLATED_SECONDARY") && !strcmp(getenv("PMCS_VK_ISOLATED_SECONDARY"),"1");
   const auto secondary=R.secondaryPresentFences && !forceIsolated ? secondary_presentation_queue(candidates,R.queueFamily) : std::nullopt;
   const bool isolateSecondary=!secondary &&
       has_extension(des,"VK_ANDROID_external_memory_android_hardware_buffer") &&
@@ -5697,7 +5788,7 @@ static void init_device(std::vector<const char *> extensions,
   }
   if (!missingVertexFormats.empty())
     LOG("[vulkan] vertex formats without vertex-buffer support: %s", missingVertexFormats.c_str());
-  const char* forceVertexFallback = std::getenv("WWHD_VK_VERTEX_FALLBACK");
+  const char* forceVertexFallback = std::getenv("PMCS_VK_VERTEX_FALLBACK");
   std::string fallbackSetting;
   const bool forceFallback = forceVertexFallback ? !std::strcmp(forceVertexFallback, "1") :
       (hostui::get("vkVertexFallback", fallbackSetting) && fallbackSetting == "1");
@@ -5710,15 +5801,15 @@ static void init_device(std::vector<const char *> extensions,
   std::string cpuOption, cpuClasses;
   const bool hasCpuOption = hostui::get("vkCpuVertices", cpuOption);
   hostui::get("vkCpuVertexClasses", cpuClasses);
-  const char* classesEnv = std::getenv("WWHD_VK_CPU_VERTEX_CLASSES");
+  const char* classesEnv = std::getenv("PMCS_VK_CPU_VERTEX_CLASSES");
   const auto cpuChoice = vk::choose_cpu_vertices(R.properties.vendorID,
-      hasCpuOption ? cpuOption.c_str() : nullptr, std::getenv("WWHD_VK_CPU_VERTICES"),
+      hasCpuOption ? cpuOption.c_str() : nullptr, std::getenv("PMCS_VK_CPU_VERTICES"),
       classesEnv ? classesEnv : (cpuClasses.empty() ? nullptr : cpuClasses.c_str()));
   R.vertexDiagnostics.cpuClasses = cpuChoice.mask;
   R.vertexDiagnostics.cpuVertices = cpuChoice.mask != 0;
   LOG("[vulkan] %s; CPU vertex classes=%s", cpuChoice.reason, vk::cpu_vertex_class_names(cpuChoice.mask).c_str());
-  R.vertexDiagnostics.fullPrecision = diagnostic("WWHD_VK_FULL_PRECISION", "vkFullPrecision");
-  R.vertexDiagnostics.noVertexReuse = diagnostic("WWHD_VK_NO_VERTEX_REUSE", "vkNoVertexReuse");
+  R.vertexDiagnostics.fullPrecision = diagnostic("PMCS_VK_FULL_PRECISION", "vkFullPrecision");
+  R.vertexDiagnostics.noVertexReuse = diagnostic("PMCS_VK_NO_VERTEX_REUSE", "vkNoVertexReuse");
   g_latteCpuVertexDecode = R.vertexDiagnostics.cpuVertices;
   g_latteCpuVertexClasses = R.vertexDiagnostics.cpuClasses;
   vk::set_full_precision(R.vertexDiagnostics.fullPrecision);
@@ -5743,31 +5834,31 @@ static void init_device(std::vector<const char *> extensions,
     vkGetPhysicalDeviceProperties2(R.physicalDevice, &props);
   }
   const bool serialPipelines = serial_pipelines_wanted(driver.driverID, R.properties.driverVersion,
-                                                     getenv("WWHD_SERIAL_PIPELINES"));
+                                                     getenv("PMCS_SERIAL_PIPELINES"));
   serialize_pipeline_creation(serialPipelines);
   if (driver.driverID == VK_DRIVER_ID_QUALCOMM_PROPRIETARY || serialPipelines)
-    LOG("[vulkan] serial pipeline creation %s (driver id %d, Qualcomm release v%u; WWHD_SERIAL_PIPELINES=0/1 overrides)",
+    LOG("[vulkan] serial pipeline creation %s (driver id %d, Qualcomm release v%u; PMCS_SERIAL_PIPELINES=0/1 overrides)",
         serialPipelines ? "on" : "off", int(driver.driverID), qualcomm_driver_release(R.properties.driverVersion));
   {
     const BcDecoderChoice bc = choose_bc_decoder(driver.driverID, R.properties.vendorID, R.properties.driverVersion,
-                                                 getenv("WWHD_VK_BC_CPU"));
+                                                 getenv("PMCS_VK_BC_CPU"));
     R.bcCpuDecode = bc.decoder == BcDecoder::Cpu;
-    const char* forced = getenv("WWHD_VK_FORCE_BC_DECODE");
+    const char* forced = getenv("PMCS_VK_FORCE_BC_DECODE");
     if (!R.enabledFeatures.textureCompressionBC || (forced && strcmp(forced, "0")))
-      LOG("[vulkan] %s; %s upload decoder enabled (%s; WWHD_VK_BC_CPU=0/1 overrides)",
-          R.enabledFeatures.textureCompressionBC ? "WWHD_VK_FORCE_BC_DECODE" : "device has no BC texture support",
+      LOG("[vulkan] %s; %s upload decoder enabled (%s; PMCS_VK_BC_CPU=0/1 overrides)",
+          R.enabledFeatures.textureCompressionBC ? "PMCS_VK_FORCE_BC_DECODE" : "device has no BC texture support",
           R.bcCpuDecode ? "CPU" : "compute", bc.reason);
   }
   {
     // panvk has no geometric clipper; see clip_emulation_wanted_regs in shaders.cpp.
-    const char* forced = getenv("WWHD_VK_CLIP_EMULATION");
+    const char* forced = getenv("PMCS_VK_CLIP_EMULATION");
     const bool wanted = forced ? strcmp(forced, "0") != 0 : driver.driverID == VK_DRIVER_ID_MESA_PANVK;
     R.clipEmulation = wanted && R.enabledFeatures.depthClamp;
     if (R.clipEmulation || forced)
       LOG("[vulkan] depth clipping in shaders %s (%s)", R.clipEmulation ? "on" : "off",
-          forced && !R.enabledFeatures.depthClamp ? "WWHD_VK_CLIP_EMULATION, but the device has no depthClamp" :
-          forced ? "set by WWHD_VK_CLIP_EMULATION" :
-          "panvk culls fragments for depth clipping; WWHD_VK_CLIP_EMULATION=0/1 overrides");
+          forced && !R.enabledFeatures.depthClamp ? "PMCS_VK_CLIP_EMULATION, but the device has no depthClamp" :
+          forced ? "set by PMCS_VK_CLIP_EMULATION" :
+          "panvk culls fragments for depth clipping; PMCS_VK_CLIP_EMULATION=0/1 overrides");
   }
 #ifdef WWHD_HDR_OUTPUT
   R.setHdrMetadata = hdrMetadata ? reinterpret_cast<PFN_vkSetHdrMetadataEXT>(vkGetDeviceProcAddr(R.device, "vkSetHdrMetadataEXT")) : nullptr;
@@ -5816,9 +5907,9 @@ static void init_device(std::vector<const char *> extensions,
   if (SDL_IsMainThread()) pmcs::draw_warmup(R.tv.window, -1);
 #endif
   {
-    // WWHD_VK_SUBMISSION_POOL (submission_pool.h): slots created now; overflow adds more up to 16 only
+    // PMCS_VK_SUBMISSION_POOL (submission_pool.h): slots created now; overflow adds more up to 16 only
     // while a captured tail holds the next slot
-    auto pool=subpool::choose(std::getenv("WWHD_VK_SUBMISSION_POOL"),std::getenv("WWHD_VK_SUBMISSION_POOL8"));
+    auto pool=subpool::choose(std::getenv("PMCS_VK_SUBMISSION_POOL"),std::getenv("PMCS_VK_SUBMISSION_POOL8"));
 #ifdef WWHD_VK_SMOOTH
     if (!std::strcmp(pool.source, "default") && smooth_defaults::submission_slots()) {  // (smooth_defaults.h)
       pool.slots = smooth_defaults::submission_slots(); pool.source = "phone / Steam Deck default";
@@ -5829,7 +5920,7 @@ static void init_device(std::vector<const char *> extensions,
 #endif
     bool held=false;
 #ifdef WWHD_DECOMP_FAST
-    // "Faster rendering" (cheapib b1 with WWHD_CHEAPIB_B1_SKIP) holds the logic pass's slot out of the rotation for its
+    // "Faster rendering" (cheapib b1 with PMCS_CHEAPIB_B1_SKIP) holds the logic pass's slot out of the rotation for its
     // in-between frames: one more slot, so the rotation keeps the chosen count, and the default rotates 5 (issue #721)
     held=cheapib::b1_holds_slot();
 #endif
@@ -5846,7 +5937,7 @@ static void init_device(std::vector<const char *> extensions,
   pool.queueFamilyIndex = R.queueFamily;
   pool.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
 #ifdef WWHD_VK_SMOOTH
-  pool.flags = pool_reset::pool_flags(pool.flags);  // WWHD_VK_ASYNC_POOL_RESET (pool_reset.h)
+  pool.flags = pool_reset::pool_flags(pool.flags);  // PMCS_VK_ASYNC_POOL_RESET (pool_reset.h)
 #endif
   vk_check(vkCreateCommandPool(R.device, &pool, nullptr, &slot.commandPool),
            "create command pool");
@@ -5893,8 +5984,8 @@ static void init_device(std::vector<const char *> extensions,
   set_graphics_feature_available(GraphicsFeature::Anisotropy,
                                  R.enabledFeatures.samplerAnisotropy);
 #ifndef PMCS_CNFP01
-  if (const char* path = getenv("WWHD_CAPTURE_PATH")) {
-    const char* frame = getenv("WWHD_CAPTURE");
+  if (const char* path = getenv("PMCS_CAPTURE_PATH")) {
+    const char* frame = getenv("PMCS_CAPTURE");
     request_tv_dump(path, frame ? std::max(0, atoi(frame)) : 120);
   }
 #endif
@@ -5915,7 +6006,7 @@ static void init_device(std::vector<const char *> extensions,
 
 #ifdef WWHD_SDL_HOST
 static bool hidden_windows() {
-  static const bool hidden = [] { const char* e = getenv("WWHD_HIDDEN_WINDOWS"); return e && *e && strcmp(e, "0"); }();
+  static const bool hidden = [] { const char* e = getenv("PMCS_HIDDEN_WINDOWS"); return e && *e && strcmp(e, "0"); }();
   return hidden;
 }
 // The game's own icon on the windows (title bar, taskbar): meta/iconTex.tga of the game folder, an
@@ -5950,7 +6041,7 @@ bool gamepad_window_available() {
 #ifdef __ANDROID__
   return false;
 #else
-  return !getenv("WWHD_NO_GAMEPAD");
+  return !getenv("PMCS_NO_GAMEPAD");
 #endif
 }
 SDL_Window* ensure_gamepad_window(bool create) {
@@ -6005,8 +6096,17 @@ void init() {
   }
 #endif
   // Steam Deck: the built-in controller's gyro next to Steam Input's virtual pad (issue #566)
+#if defined(PMCS_CNFP01) && !defined(__ANDROID__)
+  SDL_SetHintWithPriority(SDL_HINT_TOUCH_MOUSE_EVENTS, pmcs::handheld() ? "0" : "1", SDL_HINT_OVERRIDE);
+  SDL_SetHintWithPriority(SDL_HINT_MOUSE_TOUCH_EVENTS, "0", SDL_HINT_OVERRIDE);
+#endif
   input::prepare_deck_gyro(smooth_defaults::steam_deck());
+#ifdef __SWITCH__
+  SDL_SetHint(SDL_HINT_VIDEO_DRIVER,"dummy"); // VI presents the frames directly
+  if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
+#else
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO))
+#endif
     exception_report::raise(SDL_GetError());
 #if defined(WWHD_HDR_OUTPUT) && !defined(_WIN32)
   {
@@ -6017,6 +6117,9 @@ void init() {
   wayland_startup::configure();
   // the Vulkan loader (vulkan-1.dll, libvulkan.so.1), loaded here rather than imported (loader.h); the
   // windows below use the same one
+#ifdef __SWITCH__
+  auto gipa = pmcs::sd::loader();
+#else
   if (!SDL_Vulkan_LoadLibrary(nullptr))
     exception_report::raise(std::string("Vulkan is not installed on this computer: the Vulkan runtime "
 #ifdef _WIN32
@@ -6027,12 +6130,13 @@ void init() {
 #ifdef __ANDROID__
   if (auto custom = drivers::open_custom()) gipa = custom;
 #endif
+  #endif
   load_global_functions(gipa);
 #ifdef __ANDROID__
   SDL_AddEventWatch(lifecycle_watch, nullptr);
   const SDL_WindowFlags windowFlags = SDL_WINDOW_VULKAN | SDL_WINDOW_FULLSCREEN;
 #else
-  // test runs: WWHD_HIDDEN_WINDOWS=1 never puts the windows on screen (nothing pops up or takes the
+  // test runs: PMCS_HIDDEN_WINDOWS=1 never puts the windows on screen (nothing pops up or takes the
   // focus); the swapchains still exist, so frame dumps and present dumps work as with visible windows
   // Linux (issue #201): high pixel density, so Wayland with desktop scaling gives a swapchain at the
   // screen's real pixel size instead of the logical size the compositor then stretches (blurry). The
@@ -6043,7 +6147,14 @@ void init() {
 #endif
                                       (hidden_windows() ? SDL_WINDOW_HIDDEN : 0);
 #endif
+#ifdef __SWITCH__
+  const bool docked = !pmcs::sd::handheld_mode();
+  R.tv.window = SDL_CreateWindow("Paper Mario: Color Splash Recompiled",
+                                 docked ? 1920 : 1280, docked ? 1080 : 720, SDL_WINDOW_RESIZABLE);
+  if (R.tv.window && !pmcs::sd::attach(R.tv.window)) exception_report::raise(SDL_GetError());
+#else
   R.tv.window = SDL_CreateWindow("Paper Mario: Color Splash — Vulkan", 1280, 720, windowFlags);
+#endif
   if (!R.tv.window)
     exception_report::raise(SDL_GetError());
 #ifdef WWHD_HDR_OUTPUT
@@ -6054,7 +6165,7 @@ void init() {
   // one surface: the GamePad picture is drawn into it (display_modes.h: picture-in-picture, GamePad
   // only), never a window of its own
 #elif !defined(PMCS_CNFP01)
-  if (!getenv("WWHD_NO_GAMEPAD") && (!overlay::window_target::gamescope_session() ||
+  if (!getenv("PMCS_NO_GAMEPAD") && (!overlay::window_target::gamescope_session() ||
       ::hostui::startup_drc_mode() == gfx::kDrcWindow)) {
     // made hidden: the GamePad screen mode (load_saved_options below) shows it in window mode only;
     // the other modes draw the GamePad picture into the TV window (gfx/display_modes.h)
@@ -6068,8 +6179,13 @@ void init() {
   if (!gfx::hidden::mode().presents())
     R.tv.visible = R.drc.visible = false;  // no drawables: pictures only reach frame / present dumps
   set_window_icons();
+#ifdef __SWITCH__
+  const char *se[] = {VK_KHR_SURFACE_EXTENSION_NAME,"VK_NN_vi_surface"};
+  constexpr uint32_t n = 2;
+#else
   uint32_t n;
   const char *const *se = SDL_Vulkan_GetInstanceExtensions(&n);
+#endif
   if (!se)
     exception_report::raise(SDL_GetError());
   for (Screen *s : {&R.tv, &R.drc})
@@ -6136,6 +6252,7 @@ void shutdown_renderer_caches() {
 #ifdef PMCS_CNFP01
   for (auto& [slot,q] : visibility) if (q.pool) vkDestroyQueryPool(R.device,q.pool,nullptr);
   visibility.clear();
+  shutdown_depth_transfer();
 #endif
   bc_decode_shutdown();
 #ifdef __ANDROID__
@@ -6288,7 +6405,7 @@ bool android_display_touch_event(const SDL_Event& event) {
   }
   const bool dual = gfx::g_has_drc_window;
   if (android_mod_touch_event(f, event.type, dual)) return true;
-  if (event.type == SDL_EVENT_FINGER_DOWN && SDL_GetHintBoolean("WWHD_DISPLAY_SMOKE_INPUT_TRACE", false)) {
+  if (event.type == SDL_EVENT_FINGER_DOWN && SDL_GetHintBoolean("PMCS_DISPLAY_SMOKE_INPUT_TRACE", false)) {
     std::lock_guard<std::mutex> guard(secondaryMutex);
     LOG("[display smoke input] down layout=%llu fingerHeld=%lld capture=%d changed=%d viewport=%f,%f,%f,%f",
         (unsigned long long)currentGeneration, (long long)touchFinger, int(overlay::captures()),
@@ -6386,6 +6503,67 @@ extern "C" JNIEXPORT jboolean JNICALL Java_org_wwhdrecomp_wwhd_TouchControls_nat
   return mods::touch_talk_mod_pinch(phase, spread, px - 640.0f, 360.0f - py) ? JNI_TRUE : JNI_FALSE;
 }
 #endif
+#if defined(PMCS_CNFP01) && !defined(__ANDROID__)
+// Receive physical contacts before controller-only filtering. SDL's normalized
+// coordinates include the letterbox bars, so map through the displayed image.
+static bool handheld_event(const SDL_Event& e) {
+  static SDL_FingerID uiFinger{};
+  static SDL_TouchID uiDevice{};
+  static bool uiHeld=false;
+  if (e.type==SDL_EVENT_WINDOW_FOCUS_LOST || e.type==SDL_EVENT_WINDOW_HIDDEN ||
+      e.type==SDL_EVENT_WILL_ENTER_BACKGROUND) {
+    pmcs::panel.reset();
+    if (uiHeld) overlay::mouse_button(0,false,true);
+    uiHeld=false;
+    return false;
+  }
+  if (e.type!=SDL_EVENT_FINGER_DOWN && e.type!=SDL_EVENT_FINGER_MOTION &&
+      e.type!=SDL_EVENT_FINGER_UP && e.type!=SDL_EVENT_FINGER_CANCELED) return false;
+  const auto& f=e.tfinger;
+  if (f.touchID==SDL_MOUSE_TOUCHID) return true;
+  const bool down=e.type==SDL_EVENT_FINGER_DOWN;
+  const bool up=e.type==SDL_EVENT_FINGER_UP || e.type==SDL_EVENT_FINGER_CANCELED;
+  if (up) pmcs::panel.lift(f.touchID,f.fingerID,e.type==SDL_EVENT_FINGER_CANCELED);
+  if (uiHeld && uiFinger==f.fingerID && uiDevice==f.touchID) {
+    overlay::mouse_move(f.x,f.y,true);
+    if (up) { overlay::mouse_button(0,false,true); uiHeld=false; }
+    return true;
+  }
+#ifdef __SWITCH__
+  if (up || f.touchID!=1) return true;
+#else
+  if (up || SDL_GetTouchDeviceType(f.touchID)!=SDL_TOUCH_DEVICE_DIRECT) return true;
+#endif
+  const bool drc=R.drc.window && f.windowID==SDL_GetWindowID(R.drc.window);
+  if (!drc && f.windowID!=SDL_GetWindowID(R.tv.window)) return true;
+  if (overlay::captures() || overlay::is_open()) {
+    pmcs::panel.reset();
+    // The overlay queues ImGuiMouseSource_TouchScreen. No SDL mouse events
+    // are injected and there is no cursor warp or guest input from the UI.
+    if (down && !uiHeld) {
+      uiHeld=true; uiFinger=f.fingerID; uiDevice=f.touchID;
+      overlay::mouse_move(f.x,f.y,true);
+      overlay::mouse_button(0,true,true);
+    }
+    return true;
+  }
+  float x=0,y=0;
+  if (drc) {
+    int w=0,h=0;
+    if (!SDL_GetWindowSize(R.drc.window,&w,&h)) return true;
+    if (!drc_window_point(f.x*w,f.y*h,x,y) && down) return true;
+  } else {
+    float bx,by,bw,bh;
+    if (!gfx::main_picture(&bx,&by,&bw,&bh)) return true;
+    x=(f.x-bx)/bw; y=(f.y-by)/bh;
+    if (down && (x<0 || y<0 || x>1 || y>1)) return true;
+  }
+  if (down) pmcs::panel.press(f.touchID,f.fingerID,f.windowID,x,y);
+  else pmcs::panel.move(f.touchID,f.fingerID,f.windowID,x,y);
+  return true;
+}
+#endif
+
 static bool gamepad_touch(const SDL_Event& event) {
   // In gamescope the GamePad may host the menu. Let SDL overlay input receive its clicks,
   // including touch-emulated mouse events, before the guest GamePad touch router consumes them.
@@ -6532,9 +6710,9 @@ static std::vector<uint64_t> test_frames(const char *var) {
     }
   return f;
 }
-// debug: WWHD_TEST_DRC_KEY=3500,3700 simulates Ctrl+G at those frames (as display.mm's Cmd+G)
+// debug: PMCS_TEST_DRC_KEY=3500,3700 simulates Ctrl+G at those frames (as display.mm's Cmd+G)
 static void test_drc_key() {
-  static const std::vector<uint64_t> frames = test_frames("WWHD_TEST_DRC_KEY");
+  static const std::vector<uint64_t> frames = test_frames("PMCS_TEST_DRC_KEY");
   static size_t i = 0;
   if (test_frame_due(frames, i)) {
     LOG("[display] test: Ctrl+G at frame %llu", (unsigned long long)frame_count());
@@ -6556,9 +6734,9 @@ static void toggle_fullscreen(SDL_Window* window) {
 // F11 or Alt+Enter toggles the focused window (TV or GamePad)
 static bool fullscreen_key(const SDL_Event& event) {
   if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat) return false;
-  if (overlay::captures() || getenv("WWHD_NO_HOST_INPUT")) return false;
+  if (overlay::captures() || getenv("PMCS_NO_HOST_INPUT")) return false;
 #ifdef __ANDROID__
-  if (!getenv("WWHD_ANDROID_KEYBOARD")) return false;
+  if (!getenv("PMCS_ANDROID_KEYBOARD")) return false;
 #endif
   const int code = input::physical_keycode(event.key.scancode);
   int mods = (event.key.mod & SDL_KMOD_SHIFT ? 1 : 0) | (event.key.mod & SDL_KMOD_CTRL ? 2 : 0) |
@@ -6568,10 +6746,10 @@ static bool fullscreen_key(const SDL_Event& event) {
   toggle_fullscreen(window ? window : R.tv.window.load());
   return true;
 }
-// debug: WWHD_TEST_FULLSCREEN_KEY=3500,3700 simulates F11 on the TV window at those frames (with
-// WWHD_HIDDEN_WINDOWS the window stays hidden: SDL only notes the state for when it is shown)
+// debug: PMCS_TEST_FULLSCREEN_KEY=3500,3700 simulates F11 on the TV window at those frames (with
+// PMCS_HIDDEN_WINDOWS the window stays hidden: SDL only notes the state for when it is shown)
 static void test_fullscreen_key() {
-  static const std::vector<uint64_t> frames = test_frames("WWHD_TEST_FULLSCREEN_KEY");
+  static const std::vector<uint64_t> frames = test_frames("PMCS_TEST_FULLSCREEN_KEY");
   static size_t i = 0;
   if (test_frame_due(frames, i)) {
     LOG("[display] test: F11 at frame %llu", (unsigned long long)frame_count());
@@ -6583,14 +6761,17 @@ static void test_fullscreen_key() {
 // Settings > Quit Game on Android: the activity closes the app and removes it from the recent apps
 // (WwhdActivity.quitApp: finishAndRemoveTask, then the process ends); a bare _Exit would leave the
 // game's task in the recent apps. False if the activity could not be asked.
-static bool android_end_task() {
+static bool android_end_task(bool restart) {
   auto* env=static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
   if(!env)return false;
   jobject activity=static_cast<jobject>(SDL_GetAndroidActivity());
   if(!activity)return false;
   bool asked=false;
   if(jclass cls=env->GetObjectClass(activity)) {
-    if(jmethodID method=env->GetStaticMethodID(cls,"quitApp","()Z"))
+    if (restart) {
+      if (jmethodID method=env->GetMethodID(cls,"restartGame","()Z"))
+        asked=env->CallBooleanMethod(activity,method);
+    } else if(jmethodID method=env->GetStaticMethodID(cls,"quitApp","()Z"))
       asked=env->CallStaticBooleanMethod(cls,method);
     env->DeleteLocalRef(cls);
   }
@@ -6604,7 +6785,7 @@ static bool android_end_task() {
 #endif
 // Closing the TV window ends the game. SDL only sends SDL_EVENT_QUIT once every window is closed, so
 // with the GamePad window open the close button of the TV window did nothing. Closing the GamePad
-// window only hides it (WWHD_NO_GAMEPAD=1 starts without it).
+// window only hides it (PMCS_NO_GAMEPAD=1 starts without it).
 // Settings > Quit Game ends the game the same way (hostui::quit: SDL_EVENT_QUIT).
 static void quit_game() {
   ss::save_last_session(1500);  // the "Last session" state (a few KB; skipped outside gameplay)
@@ -6618,15 +6799,24 @@ static void quit_game() {
   save_folder::release_lock();  // a chosen save folder's lock: this computer stops playing
   gx2::shutdown_vulkan_caches();
 #ifdef __ANDROID__
-  if (::hostui::quit_from_menu() && android_end_task()) {
+  if (pmcs::restart_requested) {
+    log_flush();
+    if (!android_end_task(true)) LOG("[restart] Android launch failed");
+  } else if (::hostui::quit_from_menu() && android_end_task(false)) {
     LOG("[quit] closing the app");
     for (int i = 0; i < 50; i++) SDL_Delay(100);  // the activity ends the process; this is a fallback
   }
 #endif
 #ifdef WWHD_PGO_GENERATE_BUILD
-  __llvm_profile_write_file();  // instrumented build (CMake WWHD_PGO_GENERATE): _Exit skips the profile's atexit writer
+  __llvm_profile_write_file();  // instrumented build (CMake PMCS_PGO_GENERATE): _Exit skips the profile's atexit writer
 #endif
   log_flush();  // _Exit skips the atexit flush: the queued log lines first
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+  if (pmcs::restart_requested && !pmcs::restart_desktop()) {
+    LOG("[restart] could not relaunch the runtime");
+    log_flush();
+  }
+#endif
   std::_Exit(0);
 }
 static bool close_request(const SDL_Event& event) {
@@ -6643,15 +6833,55 @@ void run_main_loop() {
   auto titleTime = std::chrono::steady_clock::now();
   uint64_t titleFrames = gx2::flips_presented();
   // Deterministic shutdown hook for cache durability tests.
-  const char* exitAt=getenv("WWHD_EXIT_AT_FRAME");
+  const char* exitAt=getenv("PMCS_EXIT_AT_FRAME");
   const uint64_t exitFrame=exitAt ? std::strtoull(exitAt,nullptr,10) : 0;
   // Issue #109: the mouse pointer hides after 2 s without mouse use while the game window has focus
   // (not while the settings overlay is open, which needs it; the mouse camera captures it itself).
   auto mouseUsed = std::chrono::steady_clock::now();
   bool pointerHidden = false, pointerKept = false;
+#if defined(PMCS_CNFP01) && !defined(__ANDROID__)
+  bool handheld=pmcs::handheld();
+  if (handheld) { SDL_HideCursor(); pointerHidden=true; }
+#endif
   for (;;) {
     SDL_Event event;
+#if defined(PMCS_CNFP01) && !defined(__ANDROID__)
+#ifdef __SWITCH__
+    pmcs::sd::pump();
+    static uint64_t nextMemorySample=0;
+    if (SDL_GetTicks()>=nextMemorySample) {
+      nextMemorySample=SDL_GetTicks()+10000;
+      LOG("[switch] Horizon process memory: %llu MiB", (unsigned long long)(pmcs::sd::used_bytes()>>20));
+    }
+    static bool docked = !pmcs::sd::handheld_mode();
+    if (docked != !pmcs::sd::handheld_mode()) {
+      docked = !docked;
+      pmcs::panel.reset();
+      SDL_SetWindowSize(R.tv.window, docked ? 1920 : 1280, docked ? 1080 : 720);
+    }
+#endif
+    if (handheld!=pmcs::handheld()) {
+      handheld=pmcs::handheld();
+      SDL_SetHintWithPriority(SDL_HINT_TOUCH_MOUSE_EVENTS,handheld ? "0" : "1",SDL_HINT_OVERRIDE);
+      input::set_touch(false,0,0);
+      touchHeld=TouchIn::None;
+      mouseUsed=std::chrono::steady_clock::now();
+    }
+    if (handheld && (overlay::captures() || overlay::is_open())) pmcs::panel.reset();
+#endif
     while (SDL_PollEvent(&event)) {
+#if defined(PMCS_CNFP01) && !defined(__ANDROID__)
+      if (handheld && handheld_event(event)) continue;
+#ifdef __linux__
+      if (!handheld && !overlay::is_open() && !overlay::captures() &&
+          ((event.type==SDL_EVENT_MOUSE_MOTION && event.motion.which==SDL_TOUCH_MOUSEID) ||
+           ((event.type==SDL_EVENT_MOUSE_BUTTON_DOWN || event.type==SDL_EVENT_MOUSE_BUTTON_UP) &&
+            event.button.which==SDL_TOUCH_MOUSEID))) continue;
+#endif
+      if (handheld && !overlay::is_open() && !overlay::captures() &&
+          (event.type==SDL_EVENT_MOUSE_MOTION || event.type==SDL_EVENT_MOUSE_BUTTON_DOWN ||
+           event.type==SDL_EVENT_MOUSE_BUTTON_UP || event.type==SDL_EVENT_MOUSE_WHEEL)) continue;
+#endif
 #ifdef PMCS_CNFP01
       if (input::route_desktop_event(event)) continue;
 #endif
@@ -6735,11 +6965,16 @@ void run_main_loop() {
       if (keep && !pointerKept && pointerHidden) mouseUsed = std::chrono::steady_clock::now();
       pointerKept = keep;
       const bool idle=std::chrono::steady_clock::now()-mouseUsed>std::chrono::seconds(2);
-      const bool stereoPointer=overlay::window_target::selected.load()==overlay::window_target::Window::TV &&
+#ifdef PMCS_CNFP01
+      const bool hideForTouch=handheld;
+#else
+      constexpr bool hideForTouch=false;
+#endif
+      const bool stereoPointer=!hideForTouch && overlay::window_target::selected.load()==overlay::window_target::Window::TV &&
           stereo::requestedMode!=stereo::Off && SDL_GetMouseFocus()==R.tv.window &&
           !mods::mouse_captured() && (overlay::captures() || !idle);
       overlay::set_stereo_pointer_visible(stereoPointer);
-      const bool hide=stereoPointer || (!keep && idle);
+      const bool hide=hideForTouch || stereoPointer || (!keep && idle);
       if(hide!=pointerHidden) {
         if(hide)SDL_HideCursor();else SDL_ShowCursor();
         pointerHidden=hide;
@@ -6787,7 +7022,7 @@ void run_main_loop() {
     SDL_Delay(1);
   }
 }
-#endif  // WWHD_SDL_HOST
+#endif  // PMCS_SDL_HOST
 
 #if defined(__APPLE__) && !defined(WWHD_SDL_HOST)
 // AppKit host: the TV / GamePad windows of gfx/display.mm, shared with the Metal renderer. Each view
@@ -6816,8 +7051,8 @@ static void use_bundled_driver() {
   LOG("[vulkan] driver: bundled MoltenVK (%s)", icd.c_str());
 }
 void init_appkit(void *tvLayer, void *drcLayer) {
-  if (const char *e = getenv("WWHD_VK_FORCE_INIT_FAIL"); e && *e && strcmp(e, "0"))
-    exception_report::raise("Vulkan start-up failure forced for testing (WWHD_VK_FORCE_INIT_FAIL)");
+  if (const char *e = getenv("PMCS_VK_FORCE_INIT_FAIL"); e && *e && strcmp(e, "0"))
+    exception_report::raise("Vulkan start-up failure forced for testing (PMCS_VK_FORCE_INIT_FAIL)");
   // weak imports (CMakeLists.txt): a Mac without them still starts the game with Metal
   const char *loader = image_loaded("/libvulkan");
   if (!loader)

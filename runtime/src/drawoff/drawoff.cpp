@@ -50,23 +50,23 @@ int64_t now_ns() {
 
 int read_mode() {
 #ifdef WWHD_DECOMP_FAST
-    const char* e = cheapib::render_replay::env("WWHD_DRAWOFF");  // (the setting's set when not set: cheapib/render_replay.h)
+    const char* e = cheapib::render_replay::env("PMCS_DRAWOFF");  // (the setting's set when not set: cheapib/render_replay.h)
     const int m = e ? atoi(e) : 0;
     if (m == 1) {
-        LOG("[drawoff] WWHD_DRAWOFF=1 (c1): GX2DrawDone queues a fence, the game waits for it before the next painter");
+        LOG("[drawoff] PMCS_DRAWOFF=1 (c1): GX2DrawDone queues a fence, the game waits for it before the next painter");
         return m;
     }
     if (m == 2) {
         if (!render::vulkan()) {
-            LOG("[drawoff] WWHD_DRAWOFF=2 (c2): off, the Vulkan renderer only (its vertex reads take the submitted copies)");
+            LOG("[drawoff] PMCS_DRAWOFF=2 (c2): off, the Vulkan renderer only (its vertex reads take the submitted copies)");
             return 0;
         }
         g_vertex_on = true;
-        LOG("[drawoff] WWHD_DRAWOFF=2 (c2): one pass in flight (the flips may be one swap behind; the first GX2DrawDone "
+        LOG("[drawoff] PMCS_DRAWOFF=2 (c2): one pass in flight (the flips may be one swap behind; the first GX2DrawDone "
             "of a pass waits for the previous pass's fence); dynamic vertex ranges copied at each list call");
         return m;
     }
-    if (m) LOG("[drawoff] WWHD_DRAWOFF=%d: unknown mode, off", m);
+    if (m) LOG("[drawoff] PMCS_DRAWOFF=%d: unknown mode, off", m);
 #endif
     return 0;
 }
@@ -115,7 +115,7 @@ struct Ring {
     std::unordered_map<uint32_t, Made> made_at;  // census: ring address -> its copy (render-side check)
     std::atomic<uint64_t> ring_reads{0}, ring_bad{0}, ring_unknown{0};
     std::atomic<uint64_t> uncovered_pass{0};  // a pass (+1) whose copy did not fit: its next DrawDone drains
-    // verify (WWHD_DRAWOFF_COPY_VERIFY=1, with the drain): the copies of a pass against guest memory once its list is done
+    // verify (PMCS_DRAWOFF_COPY_VERIFY=1, with the drain): the copies of a pass against guest memory once its list is done
     std::mutex mu;
     struct Copy { uint32_t from, to, size; uint64_t swap; };
     std::vector<Copy> made;
@@ -124,20 +124,20 @@ struct Ring {
 Ring& ring() { static Ring r; return r; }
 int read_copy_mode() {
 #ifdef WWHD_DECOMP_FAST
-    // WWHD_DRAWOFF_COPY: 1 copies with or without c1 (test: the census and verify see the copies with the drain), 0 never;
+    // PMCS_DRAWOFF_COPY: 1 copies with or without c1 (test: the census and verify see the copies with the drain), 0 never;
     // default: with c1
-    if (const char* e = getenv("WWHD_DRAWOFF_COPY")) return atoi(e) ? 1 : 0;
+    if (const char* e = getenv("PMCS_DRAWOFF_COPY")) return atoi(e) ? 1 : 0;
     return -1;
 #else
     return 0;
 #endif
 }
-int copy_what() {  // debug: WWHD_DRAWOFF_COPY_WHAT bits: 1 GX2SetAttribBuffer, 2 packet instances (default 3)
-    static const int w = [] { const char* e = getenv("WWHD_DRAWOFF_COPY_WHAT"); return e ? atoi(e) : 3; }();
+int copy_what() {  // debug: PMCS_DRAWOFF_COPY_WHAT bits: 1 GX2SetAttribBuffer, 2 packet instances (default 3)
+    static const int w = [] { const char* e = getenv("PMCS_DRAWOFF_COPY_WHAT"); return e ? atoi(e) : 3; }();
     return w;
 }
 bool copy_verify() {
-    static const bool on = [] { const char* e = getenv("WWHD_DRAWOFF_COPY_VERIFY"); return e && atoi(e) != 0; }();
+    static const bool on = [] { const char* e = getenv("PMCS_DRAWOFF_COPY_VERIFY"); return e && atoi(e) != 0; }();
     return on;
 }
 
@@ -393,9 +393,9 @@ void census_point() {
 thread_local uint32_t g_tag = 0;
 bool g_census = [] {
 #ifdef WWHD_DECOMP_FAST
-    const char* e = getenv("WWHD_DRAWOFF_CENSUS");
+    const char* e = getenv("PMCS_DRAWOFF_CENSUS");
     if (e && atoi(e)) {
-        if (const char* n = getenv("WWHD_DRAWOFF_CENSUS_EVERY")) cs().every = std::max(1, atoi(n));
+        if (const char* n = getenv("PMCS_DRAWOFF_CENSUS_EVERY")) cs().every = std::max(1, atoi(n));
         cs().sample = std::max(1, atoi(e));
         LOG("[drawoff] hazard census on (every %llu. list, report every %llu passes)", (unsigned long long)cs().sample,
             (unsigned long long)cs().every);
@@ -406,7 +406,7 @@ bool g_census = [] {
 }();
 bool g_trace = [] {
 #ifdef WWHD_DECOMP_FAST
-    const char* e = getenv("WWHD_DRAWOFF_TRACE");
+    const char* e = getenv("PMCS_DRAWOFF_TRACE");
     unsigned long long a = 0, n = 0;
     if (e && sscanf(e, "%llu:%llu", &a, &n) == 2 && n) {
         tr().from = a;
@@ -670,7 +670,7 @@ void copy_check(uint64_t done_swap) {
     r.made.resize(keep);
 }
 uint32_t debug_addr() {
-    static const uint32_t a = [] { const char* e = getenv("WWHD_DRAWOFF_DEBUG_ADDR"); return e ? uint32_t(strtoul(e, nullptr, 16)) : 0u; }();
+    static const uint32_t a = [] { const char* e = getenv("PMCS_DRAWOFF_DEBUG_ADDR"); return e ? uint32_t(strtoul(e, nullptr, 16)) : 0u; }();
     return a;
 }
 void debug_seen(const char* where, uint32_t cls, uint32_t addr, uint32_t size) {
@@ -914,7 +914,7 @@ uint32_t swaps_ahead() {
 namespace {
 int dump_by_swap_mode() {  // 0 off, 1 the swap's script frame, 2 that x 10 + the swap's index in it (each pass of a step),
                           // 3 the game's world clock (mTimer) at the swap x 10 + the swap's index in it
-    static const int m = [] { const char* e = getenv("WWHD_DRAWOFF_DUMP_BY_SWAP"); return e ? atoi(e) : 0; }();
+    static const int m = [] { const char* e = getenv("PMCS_DRAWOFF_DUMP_BY_SWAP"); return e ? atoi(e) : 0; }();
     return m;
 }
 bool dump_by_swap() { return dump_by_swap_mode() != 0; }
@@ -943,27 +943,27 @@ uint64_t dump_script_frame(uint64_t frame, uint64_t live) {
 int frames_in_flight() { return c2() ? 1 : 0; }
 int grid_keep_frames() {
     static const int n = [] {
-        const char* e = getenv("WWHD_DRAWOFF_GRID_KEEP");
+        const char* e = getenv("PMCS_DRAWOFF_GRID_KEEP");
         const bool on = !e || atoi(e) != 0;
-        if (c2()) LOG("[drawoff] c2 flips: %s (WWHD_DRAWOFF_GRID_KEEP=%d)", on ? "a flip up to a frame later than a vsync keeps the grid" : "one vsync late moves the grid (as before)", on ? 1 : 0);
+        if (c2()) LOG("[drawoff] c2 flips: %s (PMCS_DRAWOFF_GRID_KEEP=%d)", on ? "a flip up to a frame later than a vsync keeps the grid" : "one vsync late moves the grid (as before)", on ? 1 : 0);
         return on ? frames_in_flight() : 0;
     }();
     return n;
 }
 bool flip_time() {
     static const bool on = [] {
-        const char* e = getenv("WWHD_DRAWOFF_FLIP_TIME");
+        const char* e = getenv("PMCS_DRAWOFF_FLIP_TIME");
         const bool v = c2() && (!e || atoi(e) != 0);
-        if (c2()) LOG("[drawoff] c2 flip times: %s (WWHD_DRAWOFF_FLIP_TIME=%d)", v ? "a flip counts when its frame was rendered (or due), not when the game next looks" : "when the game next looks (as before)", v ? 1 : 0);
+        if (c2()) LOG("[drawoff] c2 flip times: %s (PMCS_DRAWOFF_FLIP_TIME=%d)", v ? "a flip counts when its frame was rendered (or due), not when the game next looks" : "when the game next looks (as before)", v ? 1 : 0);
         return v;
     }();
     return on;
 }
 int64_t step_slot(int64_t slot, int64_t last, int64_t lead, int64_t step) {
     static const bool on = [] {
-        const char* e = getenv("WWHD_DRAWOFF_SLOT_AHEAD");
+        const char* e = getenv("PMCS_DRAWOFF_SLOT_AHEAD");
         const bool v = c2() && (!e || atoi(e) != 0);
-        if (c2()) LOG("[drawoff] c2 step slots: %s (WWHD_DRAWOFF_SLOT_AHEAD=%d)", v ? "a slot the last logic pass already used counts as the next one" : "as gx2 has it (as before)", v ? 1 : 0);
+        if (c2()) LOG("[drawoff] c2 step slots: %s (PMCS_DRAWOFF_SLOT_AHEAD=%d)", v ? "a slot the last logic pass already used counts as the next one" : "as gx2 has it (as before)", v ? 1 : 0);
         return v;
     }();
     if (!on || last <= 0 || step <= 0) return slot;
@@ -975,9 +975,9 @@ int64_t step_slot(int64_t slot, int64_t last, int64_t lead, int64_t step) {
 }
 bool render_cost() {
     static const bool on = [] {
-        const char* e = getenv("WWHD_DRAWOFF_RENDER_COST");
+        const char* e = getenv("PMCS_DRAWOFF_RENDER_COST");
         const bool v = !e || atoi(e) != 0;
-        if (c2()) LOG("[drawoff] c2 pass cost: %s (WWHD_DRAWOFF_RENDER_COST=%d)", v ? "waits for the render thread count, the in-between decision counts the pass" : "all flip waits left out (as before)", v ? 1 : 0);
+        if (c2()) LOG("[drawoff] c2 pass cost: %s (PMCS_DRAWOFF_RENDER_COST=%d)", v ? "waits for the render thread count, the in-between decision counts the pass" : "all flip waits left out (as before)", v ? 1 : 0);
         return v;
     }();
     return c2() && on;
@@ -1044,7 +1044,7 @@ void read_slow(int kind, uint32_t addr, uint64_t size) {
                     (unsigned long long)g_pass.load(), size > it->second.size ? "read longer than the copy" : "overwritten");
         }
     }
-    static const uint32_t debug_addr = [] { const char* e = getenv("WWHD_DRAWOFF_DEBUG_ADDR"); return e ? uint32_t(strtoul(e, nullptr, 16)) : 0u; }();
+    static const uint32_t debug_addr = [] { const char* e = getenv("PMCS_DRAWOFF_DEBUG_ADDR"); return e ? uint32_t(strtoul(e, nullptr, 16)) : 0u; }();
     if (debug_addr && addr == debug_addr) {  // debug: who reads this range (host stack, a few times)
         static int left = 3;
         if (left > 0) {

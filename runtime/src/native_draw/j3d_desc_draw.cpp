@@ -1,5 +1,5 @@
 // Native J3D material descriptions, stage D1, render side (gx2/native_j3d_desc_draw.h). Decomp build, fast mode,
-// WWHD_NATIVE_DRAW=ON only.
+// PMCS_NATIVE_DRAW=ON only.
 #if defined(WWHD_DECOMP_FAST)
 #include "native_draw/pardecide_ops.h"
 #endif
@@ -41,25 +41,25 @@ void execute(const uint32_t* words, uint32_t count);
 namespace native_draw::j3ddesc::d1 {
 
 bool on() {
-    static const bool v = mode() == 2 && std::getenv("WWHD_NO_RENDER_THREAD") == nullptr;
+    static const bool v = mode() == 2 && std::getenv("PMCS_NO_RENDER_THREAD") == nullptr;
     return v;
 }
 bool debug_on() {
-    static const bool v = switch_value("WWHD_NATIVE_J3D_DESC_D1DEBUG", 0) != 0;
+    static const bool v = switch_value("PMCS_NATIVE_J3D_DESC_D1DEBUG", 0) != 0;
     return v;
 }
 uint32_t verify_every() {
-    static const uint32_t v = uint32_t(switch_value("WWHD_NATIVE_J3D_DESC_VERIFY", 0));
+    static const uint32_t v = uint32_t(switch_value("PMCS_NATIVE_J3D_DESC_VERIFY", 0));
     return v;
 }
 bool timing_on() {
-    static const bool v = switch_value("WWHD_NATIVE_J3D_DESC_D1TIMING", 0) != 0;
+    static const bool v = switch_value("PMCS_NATIVE_J3D_DESC_D1TIMING", 0) != 0;
     return v;
 }
 inline uint64_t tnow() {
     return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
 }
-struct Timed {  // (WWHD_NATIVE_J3D_DESC_D1TIMING=1) ns into a counter
+struct Timed {  // (PMCS_NATIVE_J3D_DESC_D1TIMING=1) ns into a counter
     Count c;
     uint64_t t0;
     explicit Timed(Count k) : c(k), t0(timing_on() ? tnow() : 0) {}
@@ -109,9 +109,9 @@ void count(Count c, uint64_t n) { g_counts[c] += n; }
 void note(const char* why) {
     if (debug_on() && why) ++g_why[why];
 }
-// (WWHD_NATIVE_J3D_DESC_D1DEBUG=2) a fallback reason per site: desc id, pass, env id
+// (PMCS_NATIVE_J3D_DESC_D1DEBUG=2) a fallback reason per site: desc id, pass, env id
 void note_site(const char* why, const Item& it) {
-    static const bool v = switch_value("WWHD_NATIVE_J3D_DESC_D1DEBUG", 0) >= 2;
+    static const bool v = switch_value("PMCS_NATIVE_J3D_DESC_D1DEBUG", 0) >= 2;
     if (!v || !why) return;
     char k[160];
     std::snprintf(k, sizeof k, "[desc %u pass %u env %u] %s", it.desc->id, it.desc->pass, it.env->id, why);
@@ -243,7 +243,7 @@ uint64_t g_seen[0x10000 / 64];
 uint32_t g_vals[0x10000];
 std::vector<uint32_t> g_list;
 bool runcheck_on() {
-    static const bool v = switch_value("WWHD_NATIVE_J3D_DESC_RUNCHECK", 0) != 0;
+    static const bool v = switch_value("PMCS_NATIVE_J3D_DESC_RUNCHECK", 0) != 0;
     return v;
 }
 std::vector<uint32_t> g_check;  // (RUNCHECK) the register file with the run applied one draw at a time
@@ -444,7 +444,7 @@ void draw(uint32_t* regs, Apply apply, const uint32_t* p, uint32_t n) {
     // this draw (flag kFlagProgramBind: setProgramShaderMode runs). Refused items: in their commands.
     if (!in.item->refused) {
         Timed timedInv(tInvalidateNs);
-        static const bool allInv = switch_value("WWHD_NATIVE_J3D_DESC_D1ALLINV", 0) != 0;  // (before flag 8: every draw)
+        static const bool allInv = switch_value("PMCS_NATIVE_J3D_DESC_D1ALLINV", 0) != 0;  // (before flag 8: every draw)
         if ((p[5] & kFlagProgramBind) || allInv)
             for (size_t k = 0; k + 2 < in.item->programInvalidates.size(); k += 3) {
                 const uint32_t* v = in.item->programInvalidates.data() + k;
@@ -462,9 +462,9 @@ void draw(uint32_t* regs, Apply apply, const uint32_t* p, uint32_t n) {
         note(in.item->refused);
         return full(in);
     }
-    // WWHD_NATIVE_J3D_DESC_D1FULL=1 (profile baseline): every described draw the translated way (effects applied, the
+    // PMCS_NATIVE_J3D_DESC_D1FULL=1 (profile baseline): every described draw the translated way (effects applied, the
     // full draw), timed in the same scope as the described draws
-    static const bool allFull = switch_value("WWHD_NATIVE_J3D_DESC_D1FULL", 0) != 0;
+    static const bool allFull = switch_value("PMCS_NATIVE_J3D_DESC_D1FULL", 0) != 0;
     if (allFull) return full(in);
 #ifdef WWHD_HAS_VULKAN
     if (render::vulkan()) {

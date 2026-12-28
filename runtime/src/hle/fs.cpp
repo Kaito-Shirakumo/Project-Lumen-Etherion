@@ -5,6 +5,9 @@
 //   /vol/save/...     -> <save dir>/...
 #ifdef PMCS_CNFP01
 #include "../pmcs_boot.h"
+#ifdef __ANDROID__
+#include <SDL3/SDL_system.h>
+#endif
 #include <condition_variable>
 #include <deque>
 #include <vector>
@@ -98,7 +101,7 @@ struct OpenDir {
 };
 
 bool trace_story() {
-    static const bool on = [] { const char* e = getenv("WWHD_STORY_STORE_TRACE"); return e && *e == '1'; }();
+    static const bool on = [] { const char* e = getenv("PMCS_STORY_STORE_TRACE"); return e && *e == '1'; }();
     return on;
 }
 
@@ -168,8 +171,19 @@ std::string resolve_case(const std::string& p) {
 
 std::string host_path(const std::string& guest) {
     constexpr std::string_view sci = "/vol/storage_mlc01/sys/title/0005001b/1005c000/content";
-    if (guest == sci) return "runtime/assets/sci";
-    if (guest == std::string(sci)+"/language.txt") return "runtime/assets/sci/language.txt";
+    if (guest == sci || guest == std::string(sci)+"/language.txt") {
+#if defined(__ANDROID__) && defined(PMCS_CNFP01)
+        // Setup installs the ISO language table in Context.getFilesDir().
+        // Both FSOpenDir and FSOpenFile must resolve to that same directory.
+        const char* files = SDL_GetAndroidInternalStoragePath();
+        if (!files) return {};
+        const std::string dir = std::string(files) + "/sci";
+        LOG("[sci] %s -> %s", guest.c_str(), dir.c_str());
+#else
+        const std::string dir = "runtime/assets/sci";
+#endif
+        return guest == sci ? dir : dir + "/language.txt";
+    }
 #ifdef _WIN32
     return host_path_exact(guest);  // Windows file systems are case-insensitive
 #else
@@ -221,7 +235,7 @@ std::string merged_language_pack(const std::string& guest, const std::string& mo
 // chose, read under the name the game asks for), then the installed game.
 std::string read_path(const std::string& guest,const std::string& mode="rb") {
     if (guest.starts_with("/vol/save/")) return host_path(guest);
-    if(const char* trace=std::getenv("WWHD_MOD_ACTOR_HEAPS");trace&&std::string(trace)=="1"&&guest.find("/mod")!=std::string::npos)LOG("[mod_actor_fs] %s mode=%s override=%s",guest.c_str(),mode.c_str(),actor_model_cache::archive_for(guest).c_str());
+    if(const char* trace=std::getenv("PMCS_MOD_ACTOR_HEAPS");trace&&std::string(trace)=="1"&&guest.find("/mod")!=std::string::npos)LOG("[mod_actor_fs] %s mode=%s override=%s",guest.c_str(),mode.c_str(),actor_model_cache::archive_for(guest).c_str());
     if(mode=="r"||mode=="rb")if(auto model=actor_model_cache::archive_for(guest);!model.empty())return model;
     if(mode=="r"||mode=="rb")if(auto copy=game_archive_copies::path_for(guest);!copy.empty())return copy;  // a game archive's renamed copy (game_archive_copies.h)
     if(mode=="r"||mode=="rb")if(auto model=story_mail::model_override(guest);!model.empty())return model;  // the story notebook's model
@@ -230,7 +244,7 @@ std::string read_path(const std::string& guest,const std::string& mode="rb") {
     auto override=mods::content::replacement(guest,mode);
     if(!override.empty())override=merged_language_pack(guest,override);  // a text mod over the seed's or game's text (#740)
     if(override.empty()&&(mode=="r"||mode=="rb"))override=overlay_path(guest);
-    if(!override.empty())if(const char* trace=std::getenv("WWHD_TEST_CONTENT_TRACE");trace&&std::string(trace)=="1")LOG("[content-mod] read %s -> %s",guest.c_str(),override.c_str());
+    if(!override.empty())if(const char* trace=std::getenv("PMCS_TEST_CONTENT_TRACE");trace&&std::string(trace)=="1")LOG("[content-mod] read %s -> %s",guest.c_str(),override.c_str());
     if(override.empty()&&(mode=="r"||mode=="rb"))override=game_lang::redirect(guest);
     const std::string path=override.empty()?host_path(guest):override;
     if(mode=="r"||mode=="rb")game_layouts::note_open(guest,path);  // the game's layout art for mods (game_layouts.h)
@@ -547,9 +561,9 @@ HLE(coreinit, FSReadFile) {
         // (EFAULT) instead of faulting into the write tracker (write_watch.h)
         wwatch::HostWrite w(dst, (uint32_t)std::min<uint64_t>((uint64_t)size * count, 0x100000000ull - dst));
         n = fread(mem::ptr(dst), 1, (size_t)size * count, f);
-        // test only: WWHD_TEST_FS_MBPS=x reads at x MB/s (slow or cold storage, e.g. a phone's first
+        // test only: PMCS_TEST_FS_MBPS=x reads at x MB/s (slow or cold storage, e.g. a phone's first
         // start; used for the ResMgr boot race, runtime/src/resmgr_sync.cpp)
-        static const double mbps = getenv("WWHD_TEST_FS_MBPS") ? atof(getenv("WWHD_TEST_FS_MBPS")) : 0;
+        static const double mbps = getenv("PMCS_TEST_FS_MBPS") ? atof(getenv("PMCS_TEST_FS_MBPS")) : 0;
         if (mbps > 0) std::this_thread::sleep_for(std::chrono::microseconds((int64_t)(n / mbps)));
     }
     if (start >= 0) repair_save_stamps(f, (uint64_t)start, dst, n);
@@ -709,6 +723,22 @@ HLE(nn_save, SAVEOpenDir) {
 
 #include "../savestate.h"
 #include "../state_file_section.h"
+#ifdef PMCS_CNFP01
+// nn_save handles refer to the current profile on disk. A staged writer
+// has no FILE* yet, and a reader may point into a different playthrough
+// after restore. Snapshot only between transactions, with workers parked.
+bool pmcs_fs_idle(std::string& why) {
+    {
+        std::lock_guard lock(g_fs_mutex);
+        if (!staged.empty()) { why="save write in progress"; return false; }
+        for (auto& [h,f]:g_files) if (f.path.starts_with("/vol/save/")) {
+            why="save file open"; return false;
+        }
+    }
+    if (!drain_save()) { why="save commit failed"; return false; }
+    return true;
+}
+#endif
 void fs_ss_save(ss::Writer& w) {
     std::lock_guard<std::mutex> lk(g_fs_mutex);
     w.u32(g_next_handle);

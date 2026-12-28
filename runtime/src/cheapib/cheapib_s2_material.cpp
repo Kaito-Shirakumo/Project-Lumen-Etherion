@@ -1,4 +1,4 @@
-// cheapib stage 2, material animations (WWHD_CHEAPIB_S2 bit 32; decomp build, fast mode; cheapib/stage2/PLAN.md §4).
+// cheapib stage 2, material animations (PMCS_CHEAPIB_S2 bit 32; decomp build, fast mode; cheapib/stage2/PLAN.md §4).
 //
 // A material animation (btk texture SRT, brk/bpk colours, ...) is a key animator (material_layout::MaterialWork: +0 its
 // time block: +0 frame, +4 start, +8 end, +0x10 the frame mapping; +0x34 its methods) that an actor's Draw evaluates
@@ -102,10 +102,10 @@ void begin() {
     g.valid = false;
 }
 
-// debug WWHD_CHEAPIB_S2_MATLOG=STEP: the logic pass of STEP logs every model call: its material uniform slices in the
-// slot its list binds (to match the verify's WWHD_CHEAPIB_VERIFY_DETAIL block addresses)
+// debug PMCS_CHEAPIB_S2_MATLOG=STEP: the logic pass of STEP logs every model call: its material uniform slices in the
+// slot its list binds (to match the verify's PMCS_CHEAPIB_VERIFY_DETAIL block addresses)
 void debug_map(uint32_t model, uint32_t data, uint8_t index_before) {
-    static const uint64_t at = getenv("WWHD_CHEAPIB_S2_MATLOG") ? strtoull(getenv("WWHD_CHEAPIB_S2_MATLOG"), nullptr, 10) : 0;
+    static const uint64_t at = getenv("PMCS_CHEAPIB_S2_MATLOG") ? strtoull(getenv("PMCS_CHEAPIB_S2_MATLOG"), nullptr, 10) : 0;
     if (!at || interp::logic_steps() != at) return;
     const uint32_t counts = ld32(model + kCounts);
     const int32_t divisor = counts ? ld8(counts + 6) : 0;
@@ -198,7 +198,7 @@ void s2_mat_logic_done() {
         if (!k.flagged) k.flagged = direct_moving.count(k.model) != 0;
         if (k.flagged) g.logic_flagged++;
     }
-    static const uint64_t at = getenv("WWHD_CHEAPIB_S2_MATLOG") ? strtoull(getenv("WWHD_CHEAPIB_S2_MATLOG"), nullptr, 10) : 0;
+    static const uint64_t at = getenv("PMCS_CHEAPIB_S2_MATLOG") ? strtoull(getenv("PMCS_CHEAPIB_S2_MATLOG"), nullptr, 10) : 0;
     if (at && interp::logic_steps() == at)
         for (const Item& it : g.items) {
             if (it.call) {

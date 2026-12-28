@@ -21,8 +21,8 @@
 //   from the shown actor's on) that is not the title's is deleted with it, drawn or not; deleted actors are held
 //   still until their delete completes, and one still being created is deleted once it exists (its delete during its
 //   resource load stops the game), or its create aborted after a while (the auction's people, Auc0-7, wait for their
-//   manager for good, and a title scene change waits for the creates of its layer). WWHD_DSWEEP_ACTOR_CHILDREN=0
-//   keeps the old way (drawn actors only, no wait); WWHD_DSWEEP_SCENE_GUARD=0 shows actors across scene changes.
+//   manager for good, and a title scene change waits for the creates of its layer). PMCS_DSWEEP_ACTOR_CHILDREN=0
+//   keeps the old way (drawn actors only, no wait); PMCS_DSWEEP_SCENE_GUARD=0 shows actors across scene changes.
 #pragma once
 #include <cstdint>
 #include <map>

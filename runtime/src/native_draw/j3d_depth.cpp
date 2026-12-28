@@ -1,5 +1,5 @@
 // Native depth shaders for J3D's depth-only pass: the debug tools (j3d_depth.h). Decomp build fast mode,
-// WWHD_NATIVE_DRAW=ON only.
+// PMCS_NATIVE_DRAW=ON only.
 #include "../../third_party/cemu/cemu_shim.h"  // (as the gx2 sources get it: -include)
 #include "native_draw/j3d_depth.h"
 #include "Cafe/HW/Latte/Core/FetchShader.h"
@@ -42,7 +42,7 @@ struct DumpCfg {
 DumpCfg& dump_cfg() {
     static DumpCfg c = [] {
         DumpCfg c;
-        const char* e = std::getenv("WWHD_J3D_DEPTH_DUMP");
+        const char* e = std::getenv("PMCS_J3D_DEPTH_DUMP");
         if (!e || !*e) return c;
         std::string s(e);
         unsigned long long a = 0, b = ~0ull, w = 0;
@@ -197,7 +197,7 @@ void note(const DrawInfo& d) {
     if (!g_named) return;
     g_named = false;
     if (c.dir.empty() || c.done) return;
-    const uint64_t frame = fixed_seed::script_frame(d.frame);  // (as WWHD_DUMP_FRAMES counts)
+    const uint64_t frame = fixed_seed::script_frame(d.frame);  // (as PMCS_DUMP_FRAMES counts)
     if (frame < c.from) return;
     if (frame >= c.to) {
         c.done = true;
@@ -257,7 +257,7 @@ void note(const DrawInfo& d) {
 }
 
 
-// ---------------------------------------------------------------- proof harness (WWHD_J3D_DEPTH_PROOF)
+// ---------------------------------------------------------------- proof harness (PMCS_J3D_DEPTH_PROOF)
 const char* family_of(const ProofDraw& d, std::string& name);  // j3d_depth_family.cpp
 bool record_native(VkCommandBuffer cmd, const ProofDraw& d, bool lod0);  // j3d_depth_family.cpp
 bool record_translated_lod0(VkCommandBuffer cmd, const ProofDraw& d);    // j3d_depth_family.cpp
@@ -271,21 +271,21 @@ using gfxvk::R;
 struct ProofCfg {
     uint32_t every = 0;
     std::string dir;
-    bool self = false;  // WWHD_J3D_DEPTH_PROOF_SELF=1: the second proof draw is the translated one again (harness check)
-    bool lod0 = false;  // WWHD_J3D_DEPTH_PROOF_LOD0=1: texture-reading draws compared with both programs reading LOD 0
+    bool self = false;  // PMCS_J3D_DEPTH_PROOF_SELF=1: the second proof draw is the translated one again (harness check)
+    bool lod0 = false;  // PMCS_J3D_DEPTH_PROOF_LOD0=1: texture-reading draws compared with both programs reading LOD 0
     uint32_t maxPending = 64;
 };
 const ProofCfg& proof_cfg() {
     static const ProofCfg c = [] {
         ProofCfg c;
-        const char* e = std::getenv("WWHD_J3D_DEPTH_PROOF");
+        const char* e = std::getenv("PMCS_J3D_DEPTH_PROOF");
         if (!e || !*e) return c;
         c.every = uint32_t(std::max(1, std::atoi(e)));
         if (const char* k = std::strchr(e, ':')) c.dir = k + 1;
         if (!c.dir.empty()) { std::error_code ec; std::filesystem::create_directories(c.dir, ec); }
-        const char* sf = std::getenv("WWHD_J3D_DEPTH_PROOF_SELF");
+        const char* sf = std::getenv("PMCS_J3D_DEPTH_PROOF_SELF");
         c.self = sf && std::atoi(sf);
-        const char* l0 = std::getenv("WWHD_J3D_DEPTH_PROOF_LOD0");
+        const char* l0 = std::getenv("PMCS_J3D_DEPTH_PROOF_LOD0");
         c.lod0 = l0 && std::atoi(l0);
         LOG("[j3d-depth] proof: every %u depth-only J3D draw%s%s", c.every, c.self ? " (harness check: translated twice)" : "",
             c.dir.empty() ? "" : (", mismatches to " + c.dir).c_str());
@@ -461,8 +461,8 @@ void proof(const ProofDraw& d) {
     });
 }
 
-// a described depth draw (j3d_desc_depth.h, WWHD_NATIVE_J3D_DESC_DEPTH=1): D's translated binds against the description
-// path's native binding (SECOND records it on the same streams); WWHD_J3D_DEPTH_PROOF_SELF=1: translated twice
+// a described depth draw (j3d_desc_depth.h, PMCS_NATIVE_J3D_DESC_DEPTH=1): D's translated binds against the description
+// path's native binding (SECOND records it on the same streams); PMCS_J3D_DEPTH_PROOF_SELF=1: translated twice
 bool proof_desc_wanted() {
     const ProofCfg& c = proof_cfg();
     if (!c.every) return false;

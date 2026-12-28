@@ -1,4 +1,4 @@
-// Diagnostic "Full precision in shaders" (issue #207, WWHD_VK_FULL_PRECISION=1): removes every
+// Diagnostic "Full precision in shaders" (issue #207, PMCS_VK_FULL_PRECISION=1): removes every
 // RelaxedPrecision decoration (OpDecorate / OpMemberDecorate ... RelaxedPrecision) from a SPIR-V
 // module, so a driver cannot evaluate any value at reduced (mediump) precision.
 #pragma once

@@ -89,11 +89,11 @@ bool any_built() {
 }
 const char* name_of(const Slot& s) { return s.client.layout.c_str(); }
 
-// Test aid (WWHD_STORY_LYT_HEAP=1): the free room of the heaps the layout manager and the UI use, logged
+// Test aid (PMCS_STORY_LYT_HEAP=1): the free room of the heaps the layout manager and the UI use, logged
 // around our build and when the item screen goes (JKRHeap: getFreeSize vtable +0x74, getTotalFreeSize).
 const uint32_t kHeapTotalFree = GC(0x027EC1FC);  // JKRHeap::getTotalFreeSize(this)
 void heap_report(Cpu* c, const char* where) {
-    static const bool on = std::getenv("WWHD_STORY_LYT_HEAP") != nullptr;
+    static const bool on = std::getenv("PMCS_STORY_LYT_HEAP") != nullptr;
     if (!on) return;
     const uint32_t mgr = ld32(kLayoutResMgr), ui = ld32(kUiSystem);
     // and the game's main heaps (mDoExt_getArchiveHeap / GameHeap / ZeldaHeap / CommandHeap)
@@ -181,9 +181,9 @@ void build(Cpu* c, Slot& s, uint32_t projection, uint32_t matrix) {
     const uint32_t mgr = ld32(kLayoutResMgr), ui = ld32(kUiSystem), heap = ui ? ld32(ui + 0x10) : 0;
     if (!mgr || !heap) return LOG("[lyt] %s: no layout manager / UI heap", name_of(s));
     heap_report(c, "before cache");
-    // Test aid (WWHD_TEST_ICON_FRAME=n): every item's icon frame in the game's item -> frame table (itemForSlot,
+    // Test aid (PMCS_TEST_ICON_FRAME=n): every item's icon frame in the game's item -> frame table (itemForSlot,
     // 57 entries of 16 bytes: item, frame), to see the extended item icons (item_icons.h) without a mod item
-    static const char* icon_frame = std::getenv("WWHD_TEST_ICON_FRAME");
+    static const char* icon_frame = std::getenv("PMCS_TEST_ICON_FRAME");
     if (icon_frame) {
         for (uint32_t e = GD(0x100E7AB8); e < GD(0x100E7AB8) + 57 * 16; e += 16) st32(e + 4, uint32_t(atoi(icon_frame)));
         LOG("[lyt] test: every item icon shows frame %d", atoi(icon_frame));
@@ -306,7 +306,7 @@ void load_item_screen(Cpu* c) {
     const uint32_t projection = c->r[4], matrix = c->r[5];
     g_original(c, kLoadItemScreen);
     Keep keep(c);
-    static const bool check_view = std::getenv("WWHD_STORY_LYT_VIEW_CHECK") != nullptr;  // test aid
+    static const bool check_view = std::getenv("PMCS_STORY_LYT_VIEW_CHECK") != nullptr;  // test aid
     if (check_view) {
         uint32_t p = 0, m = 0;
         const bool ok = item_screen_view(p, m);

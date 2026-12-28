@@ -134,7 +134,7 @@ void tick(Cpu* c) {
             mod_stages::rewrite_next_stage(g_req.stage, g_req.room, g_req.point);
             return finish("the catch event ended: Link goes to the lamp's place");
         }
-    static const bool trace = std::getenv("WWHD_SEARCH_FIND_TRACE") != nullptr;
+    static const bool trace = std::getenv("PMCS_SEARCH_FIND_TRACE") != nullptr;
     if (trace && (++g_steps % 30) == 0)
         LOG("[search_find] in the event: step %u, lamp command %u, staff %d, event id %d", g_steps, unsigned(ld16(g_req.lamp + kEventCommand)),
             int32_t(call(c, kStaff, {evm, scratch_string("Search"), 0, 0})), int(int16_t(ld16(g_req.lamp + kEventCommand + 4))));

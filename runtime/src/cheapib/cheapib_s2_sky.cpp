@@ -1,4 +1,4 @@
-// cheapib stage 2, CPU-written sprite sites: sky clouds (WWHD_CHEAPIB_S2 bit 128) and wave crests (bit 256); decomp
+// cheapib stage 2, CPU-written sprite sites: sky clouds (PMCS_CHEAPIB_S2 bit 128) and wave crests (bit 256); decomp
 // build, fast mode. See cheapib_s2.h and cheapib_s2_vertex.cpp (the sea: the same delivery).
 //
 // Both sites write each sprite's 4 vertices (20 bytes each: position, u, v) into a double-buffered slot per sprite while
@@ -483,8 +483,8 @@ void s2_sky_rerun(Cpu* c) {
                         g.c_match++;
                     } else {
                         g.c_differ++;
-                        // debug: WWHD_CHEAPIB_SKY_DBG=n logs the first n cards that differ (computed vs both slots)
-                        static int dbg = getenv("WWHD_CHEAPIB_SKY_DBG") ? atoi(getenv("WWHD_CHEAPIB_SKY_DBG")) : 0;
+                        // debug: PMCS_CHEAPIB_SKY_DBG=n logs the first n cards that differ (computed vs both slots)
+                        static int dbg = getenv("PMCS_CHEAPIB_SKY_DBG") ? atoi(getenv("PMCS_CHEAPIB_SKY_DBG")) : 0;
                         if (dbg > 0) {
                             dbg--;
                             cloud_card(cc, g.cloud_in, layer, i, fars[0], buf);
@@ -533,8 +533,8 @@ void s2_sky_rerun(Cpu* c) {
                     if (!col_setup) cloud_colour_setup(cc, scr + 0x100), col_setup = true;
                     cloud_colour(cc, scr + 0x100, now.rec.data() + kCloudStride * id, buf);
                     const uint32_t mat = pk + kCloudUniforms + kUniformStride * id;
-                    {   // debug: WWHD_CHEAPIB_SKY_COLTEST=1 writes alpha 0 (does the replayed colour reach the picture?)
-                        static const int ct = getenv("WWHD_CHEAPIB_SKY_COLTEST") ? atoi(getenv("WWHD_CHEAPIB_SKY_COLTEST")) : 0;
+                    {   // debug: PMCS_CHEAPIB_SKY_COLTEST=1 writes alpha 0 (does the replayed colour reach the picture?)
+                        static const int ct = getenv("PMCS_CHEAPIB_SKY_COLTEST") ? atoi(getenv("PMCS_CHEAPIB_SKY_COLTEST")) : 0;
                         if (ct == 1) st32(scr + 0x26C, 0), st32(scr + 0x27C, 0);
                     }
                     guest_call(&cc, kSetTriplet, {mat, scr + 0x260, 0});
@@ -542,9 +542,9 @@ void s2_sky_rerun(Cpu* c) {
                     guest_call(&cc, kUploadPrevious, {mat});
                     g.colours++;
                 }
-                {   // debug: WWHD_CHEAPIB_SKY_JUMP=n logs the first n cards whose corner 0 moved more than 1 % of the far
+                {   // debug: PMCS_CHEAPIB_SKY_JUMP=n logs the first n cards whose corner 0 moved more than 1 % of the far
                     // plane from the logic pass's
-                    static int jn = getenv("WWHD_CHEAPIB_SKY_JUMP") ? atoi(getenv("WWHD_CHEAPIB_SKY_JUMP")) : 0;
+                    static int jn = getenv("PMCS_CHEAPIB_SKY_JUMP") ? atoi(getenv("PMCS_CHEAPIB_SKY_JUMP")) : 0;
                     if (jn > 0) {
                         const uint8_t* lg = ppc_ptr(s.bufs[k]);
                         float d = 0;

@@ -34,7 +34,7 @@ enum class ReadBack { Match, Mismatch };
 // The created actor at `actor` against what it was created with.
 ReadBack read_back(uint32_t actor, const Native& n);
 
-// WWHD_MOD_ACTOR_HEAPS=1: the game heaps before a creation and the instance's own heap once it exists.
+// PMCS_MOD_ACTOR_HEAPS=1: the game heaps before a creation and the instance's own heap once it exists.
 bool heap_trace();
 void trace_before_create(Cpu* c, Call call, const std::string& mod, const std::string& id);
 void trace_created(Cpu* c, Call call, const std::string& mod, const std::string& id, uint32_t actor);

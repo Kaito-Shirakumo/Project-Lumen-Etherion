@@ -100,7 +100,7 @@ uint64_t identity(Surface* s) {
 }
 }
 void gamepad_backdrop_debug(const char* event,uint64_t a,uint64_t b,uint64_t c,uint64_t d) {
- static const uint64_t first=[] {const char* e=std::getenv("WWHD_GAMEPAD_BACKDROP_LOG");return e&&*e?std::strtoull(e,nullptr,10):~uint64_t{0};}();
+ static const uint64_t first=[] {const char* e=std::getenv("PMCS_GAMEPAD_BACKDROP_LOG");return e&&*e?std::strtoull(e,nullptr,10):~uint64_t{0};}();
  static unsigned emitted=0;
  if(R.frame<first||emitted>=100)return;
  ++emitted;

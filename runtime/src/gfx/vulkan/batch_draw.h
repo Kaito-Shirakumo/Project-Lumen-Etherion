@@ -1,4 +1,4 @@
-// Same-state draw runs drawn as one instanced draw (on by default in the normal build; WWHD_VK_BATCH_RUNS=0 turns it off): the renderer's side of
+// Same-state draw runs drawn as one instanced draw (on by default in the normal build; PMCS_VK_BATCH_RUNS=0 turns it off): the renderer's side of
 // gx2/draw_runs.h. Included by draw.cpp only, inside namespace gfxvk: part 1 (BatchDraw, the per-piece uniform bytes)
 // before bind_stage, part 2 (batch_draw_part2.h: the variant, the acceptance, the chunked draw) before draw_stereo.
 // PROVENANCE: follows VR-WakerHD's batch_* hooks in its gfx/vulkan/draw.cpp (commit e06fb7b99cbb, MPL-2.0 like every

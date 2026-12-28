@@ -676,9 +676,9 @@ void wait_jobs() {
     g_jobs_cv.wait(lock, [] { return g_unfinished == 0; });
 }
 
-// WWHD_MOD_STAGES_SYNC=1: start-up builds every stage before the game starts, as before background builds
+// PMCS_MOD_STAGES_SYNC=1: start-up builds every stage before the game starts, as before background builds
 bool background_builds() {
-    const char* sync = std::getenv("WWHD_MOD_STAGES_SYNC");
+    const char* sync = std::getenv("PMCS_MOD_STAGES_SYNC");
     return !(sync && std::strcmp(sync, "1") == 0);
 }
 
@@ -1079,7 +1079,7 @@ void enemy_override_tick() {
             it->second.own += own, it->second.taken += std::sqrt(tdx * tdx + tdz * tdz);
         }
         it->second.last = now;
-        static const bool trace = std::getenv("WWHD_ENEMY_OVERRIDE_TRACE") != nullptr;  // its place every 15 steps
+        static const bool trace = std::getenv("PMCS_ENEMY_OVERRIDE_TRACE") != nullptr;  // its place every 15 steps
         if (trace && ++it->second.steps % 15 == 0)
             LOG("[enemy-overrides] %s room %d: the %s from %.0f,%.0f: step %u at %.1f,%.1f,%.1f health %d; went %.0f (its own code moved it %.0f)", stage.c_str(), room,
                 e->kind.c_str(), e->position[0], e->position[2], it->second.steps, now[0], now[1], now[2], int(int8_t(ld8(actor + kHealth))), it->second.taken, it->second.own);
@@ -1518,8 +1518,8 @@ extern "C" void hook_02079D08(Cpu* c) {
                        m3 = ld32(actor + kModels + 3 * kModelStride);
         order = stage.size() == 7 && m1 && (m2 || m3) && by_name(stage);
     }
-    static const bool off = [] {  // test aid WWHD_MOD_STAGE_BG_ORDER=0: the game's order 0, 1, 2, 3 (before/after captures)
-        const char* e = std::getenv("WWHD_MOD_STAGE_BG_ORDER");
+    static const bool off = [] {  // test aid PMCS_MOD_STAGE_BG_ORDER=0: the game's order 0, 1, 2, 3 (before/after captures)
+        const char* e = std::getenv("PMCS_MOD_STAGE_BG_ORDER");
         return e && *e == '0';
     }();
     if (!order || off) return f_02079D08_orig(c);
@@ -1700,8 +1700,8 @@ PatrolSight::PatrolSight(uint32_t proc, uint32_t execute_fn) {
     const Built* b = nullptr;
     const RoomActor* a = placed_of(proc, b);
     if (!a || a->actor != "bokoblin" || a->puzzle.path.empty()) return;
-    // WWHD_PATROL_TRACE: the distance a mod stage's patrol notices Link at (with "sight_m" or the game's 10 m)
-    static const bool trace = std::getenv("WWHD_PATROL_TRACE") != nullptr;
+    // PMCS_PATROL_TRACE: the distance a mod stage's patrol notices Link at (with "sight_m" or the game's 10 m)
+    static const bool trace = std::getenv("PMCS_PATROL_TRACE") != nullptr;
     if (trace) proc_ = proc, action_ = int16_t(ld16(proc + kBkAction)), id_ = a->id;
     const float distance = patrol_sight(*a) ? sight_distance(ld8(proc + kBkSightByte)) : 0.f;
     if (distance <= 0) return;
@@ -2053,7 +2053,7 @@ void group_tick() {
         const std::string group = gate_kind(o->actor) ? o->gate.group : o->actor == "enemies_dead_switch" ? o->puzzle.group : std::string();
         const bool alive = std::any_of(enemies.begin(), enemies.end(), [&](const auto& e) { return group.empty() ? e.second == o : e.second->puzzle.group == group; });
         const uint8_t state = ld8(a + kState);
-        static const bool trace = std::getenv("WWHD_GROUP_TRACE") != nullptr;  // each watch's owner, state and enemies, twice a second
+        static const bool trace = std::getenv("PMCS_GROUP_TRACE") != nullptr;  // each watch's owner, state and enemies, twice a second
         static unsigned ticks = 0;
         if (trace && (++ticks % 15) == 0)
             LOG("[mod-stages] group trace: ALLdie %08X switch %u owner %s %s group '%s' state %u timer %d alive %d (%zu enemies of the stage)", a, sw,
@@ -2587,10 +2587,10 @@ bool map_context(MapContext& m, bool test_items) {
     const uint32_t save = ld32(kSavePtr);
     if (!save || !m.place.valid) return false;
     m.record = save + 0x20 + 0x778;
-    // test aid: WWHD_TEST_MOD_STAGE_MAP_ITEMS=map,compass gives the stage's map and compass (its save group's
+    // test aid: PMCS_TEST_MOD_STAGE_MAP_ITEMS=map,compass gives the stage's map and compass (its save group's
     // bits, kept with its saves) while its map page is shown, for map screenshots without the chests
     static const uint8_t items = [] {
-        const char* e = getenv("WWHD_TEST_MOD_STAGE_MAP_ITEMS");
+        const char* e = getenv("PMCS_TEST_MOD_STAGE_MAP_ITEMS");
         return uint8_t(!e ? 0 : (strstr(e, "map") ? 1 : 0) | (strstr(e, "compass") ? 2 : 0));
     }();
     if (test_items && items && (ld8(m.record + 0x21) & items) != items) st8(m.record + 0x21, ld8(m.record + 0x21) | items);
@@ -2670,7 +2670,7 @@ void draw_map(Cpu* c) {
     const uint32_t coord = mod_stages_map::g_coordinator;
     const Built* b = by_name(current_stage());
     const bool shown = b && b->stage.map && !b->map_rooms.empty() && coord && ld32(coord + 0x60) == 1 && ld8(coord + 0x69);
-    static const bool trace = [] { const char* e = getenv("WWHD_MOD_STAGE_MAP_TRACE"); return e && *e == '1'; }();
+    static const bool trace = [] { const char* e = getenv("PMCS_MOD_STAGE_MAP_TRACE"); return e && *e == '1'; }();
     if (trace) {
         static int last = -1;
         const int now = (b ? 1 : 0) | (b && b->stage.map ? 2 : 0) | (b && !b->map_rooms.empty() ? 4 : 0) | (coord && ld32(coord + 0x60) == 1 ? 8 : 0) |

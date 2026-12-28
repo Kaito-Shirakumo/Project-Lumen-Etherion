@@ -2,7 +2,7 @@
 // another MCP client").
 //
 // Only in the editor launch mode (--editor), off until the switch in Settings -> Editor turns it on (or the game
-// was started with --editor --mcp), and left out of builds configured with -DWWHD_EDITOR_MCP=OFF. Never on
+// was started with --editor --mcp), and left out of builds configured with -DPMCS_EDITOR_MCP=OFF. Never on
 // Android.
 //
 //   - Transport: MCP "Streamable HTTP", JSON-RPC 2.0 over POST /mcp with plain application/json replies
@@ -91,7 +91,7 @@ LaunchMcp launch_choice(bool editor, bool mcp, bool available_here);
 std::string claude_code_command(int port, const std::string& token);
 // Claude Desktop (claude_desktop_config.json, "mcpServers"): the desktop app starts local servers as programs,
 // so the mcp-remote bridge (npx, Node.js 18 or newer) connects it to this Streamable HTTP address. The header
-// is "Authorization:${WWHD_EDITOR_AUTH}" with the value in "env": Claude Desktop on Windows does not quote
+// is "Authorization:${PMCS_EDITOR_AUTH}" with the value in "env": Claude Desktop on Windows does not quote
 // arguments with spaces, and the token stays out of the process list.
 std::string claude_desktop_config(int port, const std::string& token);
 // `path` is `root` or inside it, after resolving "..", "." and symbolic links (component-wise)

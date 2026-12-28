@@ -62,10 +62,10 @@ using namespace Latte;
 namespace gfx {
 static float bitsf_(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 
-// debug: WWHD_LOG_FRAME=n or n-m logs every draw of those frames
+// debug: PMCS_LOG_FRAME=n or n-m logs every draw of those frames
 static uint64_t g_log_frame = ~0ull, g_log_frame_end = 0;
 static bool g_log_init = [] {
-    if (const char* e = getenv("WWHD_LOG_FRAME")) {
+    if (const char* e = getenv("PMCS_LOG_FRAME")) {
         g_log_frame = strtoull(e, (char**)&e, 10);
         g_log_frame_end = *e == '-' ? strtoull(e + 1, nullptr, 10) : g_log_frame;
     }
@@ -95,7 +95,7 @@ static void dlog(const char* fmt, ...) {
 // called from swap() after R.frame advanced; returns the capture directory when this frame is captured
 const char* capture_begin_frame() {
     if (g_capture_log) { fclose(g_capture_log); g_capture_log = nullptr; }
-    static uint64_t envFrame = getenv("WWHD_CAPTURE") ? strtoull(getenv("WWHD_CAPTURE"), nullptr, 10) : ~0ull;  // scripted F12
+    static uint64_t envFrame = getenv("PMCS_CAPTURE") ? strtoull(getenv("PMCS_CAPTURE"), nullptr, 10) : ~0ull;  // scripted F12
     if (!g_capture_requested.exchange(false) && R.frame != envFrame) return nullptr;
     char dir[64];
     time_t t = time(nullptr);
@@ -181,21 +181,21 @@ static Upload upload(const void* data, uint32_t size) {
     return u;
 }
 
-// Texture staging (WWHD_MTL_TEXTURE_STAGING): "pool" copies each level through the upload pool (recycled
+// Texture staging (PMCS_MTL_TEXTURE_STAGING): "pool" copies each level through the upload pool (recycled
 // when the command buffer completes) while the command buffer's texture staging stays within
-// WWHD_MTL_TEXTURE_STAGING_MB (default 16) and the level fits a pool chunk; anything else, and "buffer" (the
+// PMCS_MTL_TEXTURE_STAGING_MB (default 16) and the level fits a pool chunk; anything else, and "buffer" (the
 // default), gets its own buffer (newBufferWithBytes). Idea after aurora's per-frame staging (MIT;
 // lib/gfx/texture.cpp); no code taken.
 static size_t g_texture_staging_bytes;  // in the recording command buffer (pool_retire resets it)
 uint64_t g_stat_staging_pool, g_stat_staging_pool_bytes, g_stat_staging_buffers, g_stat_staging_buffer_bytes;
 bool texture_staging(const void* data, size_t size, id<MTLBuffer>* buf, NSUInteger* offset) {
     static const bool pool = [] {
-        const char* e = getenv("WWHD_MTL_TEXTURE_STAGING");
-        if (e && *e) LOG("[gfx] texture staging: %s (WWHD_MTL_TEXTURE_STAGING=%s)", strcmp(e, "pool") ? "own buffers" : "upload pool", e);
+        const char* e = getenv("PMCS_MTL_TEXTURE_STAGING");
+        if (e && *e) LOG("[gfx] texture staging: %s (PMCS_MTL_TEXTURE_STAGING=%s)", strcmp(e, "pool") ? "own buffers" : "upload pool", e);
         return e && !strcmp(e, "pool");
     }();
     static const size_t budget = [] {
-        const char* e = getenv("WWHD_MTL_TEXTURE_STAGING_MB");
+        const char* e = getenv("PMCS_MTL_TEXTURE_STAGING_MB");
         return size_t(e && *e ? std::max(0, atoi(e)) : 16) << 20;
     }();
     if (!pool || !size || size > kPoolChunk || g_texture_staging_bytes + size > budget) {
@@ -245,7 +245,7 @@ static Upload submitted_upload(uint32_t addr, uint32_t size, const uint8_t* byte
 // (write_watch.h), it is copied at record time like Vulkan does, and that copy is reused by later
 // draws while the range is unchanged and its upload chunk is current. Without write tracking: as
 // before. (Uniform blocks of display lists use their submitted bytes, gx2/submitted_uniforms.h.)
-// WWHD_METAL_VB_COPY=0 / WWHD_METAL_UBO_COPY=0 bind those from guest memory again (comparisons).
+// PMCS_METAL_VB_COPY=0 / PMCS_METAL_UBO_COPY=0 bind those from guest memory again (comparisons).
 enum GuestRangeKind { kRangeVertex, kRangeUniform, kRangeKinds };
 struct GuestRange {
     uint64_t stamp = 0;          // write stamp when armed (static) or when copied (dynamic)
@@ -258,8 +258,8 @@ static std::unordered_map<uint64_t, GuestRange> g_guest_ranges[kRangeKinds];
 static uint64_t g_range_copy_bytes[kRangeKinds], g_range_copies[kRangeKinds];
 static bool rewritten_copy(GuestRangeKind kind, uint32_t addr, uint32_t size, Upload& out) {
     static const bool off[kRangeKinds] = {
-        getenv("WWHD_METAL_VB_COPY") && !atoi(getenv("WWHD_METAL_VB_COPY")),
-        getenv("WWHD_METAL_UBO_COPY") && !atoi(getenv("WWHD_METAL_UBO_COPY"))};
+        getenv("PMCS_METAL_VB_COPY") && !atoi(getenv("PMCS_METAL_VB_COPY")),
+        getenv("PMCS_METAL_UBO_COPY") && !atoi(getenv("PMCS_METAL_UBO_COPY"))};
     if (off[kind] || !wwatch::active() || !size) return false;
     GuestRange& r = g_guest_ranges[kind][(uint64_t)addr << 32 | size];
     if (!r.dynamic) {
@@ -361,9 +361,9 @@ static LatteFetchShader* get_fetch_shader(const uint32_t* regs, uint64_t* keyOut
 }
 
 // ---------------------------------------------------------------- shaders
-// Shaders and pipelines compile in the background (WWHD_SYNC_SHADERS=1 waits instead); draws that
+// Shaders and pipelines compile in the background (PMCS_SYNC_SHADERS=1 waits instead); draws that
 // need one still compiling are skipped for those frames rather than stalling the game.
-static const bool g_sync_shaders = getenv("WWHD_SYNC_SHADERS") != nullptr;
+static const bool g_sync_shaders = getenv("PMCS_SYNC_SHADERS") != nullptr;
 enum CompileState { CS_PENDING, CS_READY, CS_FAILED, CS_DEFERRED };  // deferred: translated from the cache, not compiled yet
 
 // Metal's completion handlers publish results through compile_done, which wakes the render thread
@@ -402,10 +402,10 @@ struct Shader {
 // occlusion pass missing left every shadowed area black until the next launch). Failed compiles are
 // retried a few times on later frames (backoff kRetryFrames * attempts); translation errors (no
 // MSL at all) still fail at once.
-// test aid: WWHD_TEST_FAIL_COMPILES=n fails the first n attempts of every shader and pipeline compile
+// test aid: PMCS_TEST_FAIL_COMPILES=n fails the first n attempts of every shader and pipeline compile
 constexpr int kCompileAttempts = 4;
 constexpr uint64_t kRetryFrames = 30;
-static const int g_test_fail_compiles = getenv("WWHD_TEST_FAIL_COMPILES") ? atoi(getenv("WWHD_TEST_FAIL_COMPILES")) : 0;
+static const int g_test_fail_compiles = getenv("PMCS_TEST_FAIL_COMPILES") ? atoi(getenv("PMCS_TEST_FAIL_COMPILES")) : 0;
 
 // render thread: true when a failed compile with attempts left is due for its retry (schedules the
 // retry on the first call after the failure)
@@ -445,7 +445,7 @@ static void report_compile_error(const char* src, uint64_t key, NSError* err, in
 // neighbour depending on interpolation noise, which shows up as streaks in ambient occlusion.
 // Snapping 2D float-texture coordinates to the 1/256 grid makes those picks consistent again.
 static std::string snap_texcoords(const char* src) {
-    static const bool off = getenv("WWHD_NO_UV_SNAP") != nullptr;
+    static const bool off = getenv("PMCS_NO_UV_SNAP") != nullptr;
     std::string s = src;
     if (off) return s;
     // one pass each over the declarations and the sample calls (this runs on the render thread for
@@ -500,7 +500,7 @@ static std::string snap_texcoords(const char* src) {
 }
 
 // A shader's MSL (dec->strBuf_shaderSource, 5-25 KB) is the only copy of its translation: it stays while a
-// compile may still need it (a deferred compile, a retry after a failure, WWHD_MTL_SHADER_KEY_VERIFY's
+// compile may still need it (a deferred compile, a retry after a failure, PMCS_MTL_SHADER_KEY_VERIFY's
 // comparisons) and goes once the compile succeeded. The cache replay translates every known shader at
 // startup and compiles them a few per frame afterwards: their texts waiting meanwhile (over 100 MB) left
 // holes all over the heap that it could not hand back once freed, so a deferred compile's text waits
@@ -554,14 +554,14 @@ static void release_compiled_sources() {
 // which depends on the order records are replayed in, while equal sources are one function. A shader whose
 // source differs (another setting, a mod, a game update) finds nothing and compiles as before.
 // Setup makes it with Xcode 26 or newer (its Metal compiler), as shaders.metallib next to the generation's
-// headstart.bin: the Metal warm (--warm-shaders) with WWHD_SHADERLIB_SOURCES=<folder> writes every shader's
+// headstart.bin: the Metal warm (--warm-shaders) with PMCS_SHADERLIB_SOURCES=<folder> writes every shader's
 // source, and tools/installer/shader_library.py compiles them into one library. Without it the game compiles
 // its shaders as before.
-// WWHD_SHADERLIB=<path> overrides the location (else next to WWHD_HEADSTART, then the app's resources);
-// WWHD_SHADERLIB=0: none.
+// PMCS_SHADERLIB=<path> overrides the location (else next to PMCS_HEADSTART, then the app's resources);
+// PMCS_SHADERLIB=0: none.
 static NSDictionary<NSString*, id<MTLLibrary>>* g_shaderlibs = nil;  // function name -> its library
 static size_t g_shaderlib_hits = 0, g_shaderlib_misses = 0;
-static const char* g_shaderlib_sources = [] { const char* e = getenv("WWHD_SHADERLIB_SOURCES"); return e && *e ? e : nullptr; }();
+static const char* g_shaderlib_sources = [] { const char* e = getenv("PMCS_SHADERLIB_SOURCES"); return e && *e ? e : nullptr; }();
 static size_t g_shaderlib_sources_written = 0;
 
 static std::string library_name(const std::string& msl) {
@@ -572,12 +572,12 @@ static std::string library_name(const std::string& msl) {
 
 static void shaderlib_load() {
     if (g_shaderlib_sources) return;  // every shader written, none taken from an older library
-    const char* env = getenv("WWHD_SHADERLIB");
+    const char* env = getenv("PMCS_SHADERLIB");
     if (env && !strcmp(env, "0")) return;
     NSFileManager* fm = [NSFileManager defaultManager];
     NSString* path = env && *env ? [NSString stringWithUTF8String:env] : nil;
     if (!path) {
-        if (const char* headstart = getenv("WWHD_HEADSTART"); headstart && *headstart && strcmp(headstart, "0")) {
+        if (const char* headstart = getenv("PMCS_HEADSTART"); headstart && *headstart && strcmp(headstart, "0")) {
             NSString* next = [[[NSString stringWithUTF8String:headstart] stringByDeletingLastPathComponent]
                 stringByAppendingPathComponent:@"shaders.metallib"];
             if ([fm fileExistsAtPath:next]) path = next;
@@ -650,11 +650,11 @@ static void compile_msl(Shader* sh, const char* rawSrc, uint64_t key) {
     std::string snapped = snap_texcoords(rawSrc);
     const char* src = snapped.c_str();
     NSString* source = [NSString stringWithUTF8String:src];
-    // test aid: WWHD_MSL_NONCE=<text> changes every source so the system Metal cache misses (fresh install).
+    // test aid: PMCS_MSL_NONCE=<text> changes every source so the system Metal cache misses (fresh install).
     // The entry point is renamed too: the GPU-code cache behind pipeline creation is keyed by the compiled
     // function, which a comment doesn't change.
     NSString* entry = @"main0";
-    if (const char* nonce = getenv("WWHD_MSL_NONCE")) {
+    if (const char* nonce = getenv("PMCS_MSL_NONCE")) {
         std::string name = "main0_";
         for (const char* c = nonce; *c; c++) name += isalnum((unsigned char)*c) ? *c : '_';
         entry = [NSString stringWithUTF8String:name.c_str()];
@@ -758,7 +758,7 @@ static void retry_failed_compile(Shader* s, bool now = false) {
 // sample are not in the key. Shader::key stays the wide key (stage_state_hash) of the state the shader
 // was translated with: recipe files (the user cache, the head start and its template) name shaders by
 // it, and replaying a record maps the wide key it names to the shared shader.
-// WWHD_MTL_SHADER_KEY_VERIFY=1 translates again once per new wide key the narrow key gives an existing
+// PMCS_MTL_SHADER_KEY_VERIFY=1 translates again once per new wide key the narrow key gives an existing
 // shader, and compares the MSL and the binding metadata ("[gfx shader key] VIOLATION").
 struct ProgramUse {
     bool known = false;
@@ -777,7 +777,7 @@ static uint64_t g_key_checks = 0, g_key_violations = 0;
 static std::unordered_set<uint64_t> g_verified_wide;
 
 static bool key_verify() {
-    static const bool on = [] { const char* e = getenv("WWHD_MTL_SHADER_KEY_VERIFY"); return e && *e && strcmp(e, "0"); }();
+    static const bool on = [] { const char* e = getenv("PMCS_MTL_SHADER_KEY_VERIFY"); return e && *e && strcmp(e, "0"); }();
     return on;
 }
 
@@ -876,12 +876,12 @@ static LatteDecompilerShader* translate_msl(const uint32_t* regs, bool vertex, L
     opt.emulateSamplerLodBias = true;  // Metal samplers have no LOD bias (gfx/sampler_lod_bias.h)
     opt.sharpTextTextures = vertex ? 0 : gfx::sharp_text::pixel_units(mem::ptr(addr), size);  // (gfx/sharp_text.h)
     // the GPU's MUL/MULADD give 0*anything=0 (rsqrt(0)*0 is NaN otherwise: black letter in the Rito
-    // mail sorting game); Cemu's default too. WWHD_STRICT_MUL=0 turns it off for comparisons
-    static const bool strictMul = !getenv("WWHD_STRICT_MUL") || strcmp(getenv("WWHD_STRICT_MUL"), "0");
+    // mail sorting game); Cemu's default too. PMCS_STRICT_MUL=0 turns it off for comparisons
+    static const bool strictMul = !getenv("PMCS_STRICT_MUL") || strcmp(getenv("PMCS_STRICT_MUL"), "0");
     opt.strictMul = strictMul;
     // pixel colours without NaN / infinity (LatteDecompiler.h): the thunderstorm's flash at sea blacked out
-    // the 3D picture for a few frames (Vulkan's shaders.cpp). WWHD_NAN_GUARD=0: as the shader computes them
-    static const bool nanGuard = !getenv("WWHD_NAN_GUARD") || strcmp(getenv("WWHD_NAN_GUARD"), "0");
+    // the 3D picture for a few frames (Vulkan's shaders.cpp). PMCS_NAN_GUARD=0: as the shader computes them
+    static const bool nanGuard = !getenv("PMCS_NAN_GUARD") || strcmp(getenv("PMCS_NAN_GUARD"), "0");
     opt.finiteColorOutputs = nanGuard;
     LatteDecompilerOutput_t out{};
     if (vertex)
@@ -983,8 +983,8 @@ static Shader* get_shader_uncached(const uint32_t* regs, bool vertex, LatteFetch
     uint32_t size = regs[(vertex ? mmSQ_PGM_START_VS : mmSQ_PGM_START_PS) + 1] << 3;
     if (!addr || !size) return nullptr;
     const uint64_t base = program_hash(addr, size) ^ (vertex ? 0x1111 : 0x2222);
-    // the old, wide keys (WWHD_MTL_WIDE_SHADER_KEYS=1): one translation per wide key, for comparisons
-    static const bool wideKeys = getenv("WWHD_MTL_WIDE_SHADER_KEYS") && strcmp(getenv("WWHD_MTL_WIDE_SHADER_KEYS"), "0");
+    // the old, wide keys (PMCS_MTL_WIDE_SHADER_KEYS=1): one translation per wide key, for comparisons
+    static const bool wideKeys = getenv("PMCS_MTL_WIDE_SHADER_KEYS") && strcmp(getenv("PMCS_MTL_WIDE_SHADER_KEYS"), "0");
     const uint64_t linkage = wideKeys ? wide_key(regs, vertex, base, fsKey)
                                       : linkage_key(regs, vertex, fs, base ^ (vertex ? fsKey * 31 : 0));
     ProgramUse& use = g_program_uses[linkage];
@@ -1031,7 +1031,7 @@ static Shader* get_shader_uncached(const uint32_t* regs, bool vertex, LatteFetch
     double t1 = now_ms();
     g_t_decompile += t1 - t0;
     const uint64_t key = s->key;
-    if (getenv("WWHD_DUMP_SHADERS")) {
+    if (getenv("PMCS_DUMP_SHADERS")) {
         mkdir("shaders", 0755);
         char name[96];
         snprintf(name, sizeof name, "shaders/%s_%08X_%016llx.metal", vertex ? "vs" : "ps", addr, (unsigned long long)key);
@@ -1109,14 +1109,14 @@ struct Pipeline {
 };
 static std::unordered_map<uint64_t, Pipeline*> g_pipelines;
 
-// Ambient-occlusion quirks, switchable in game (Graphics menu, O cycles; WWHD_AO_MODE=0..2 sets the start):
+// Ambient-occlusion quirks, switchable in game (Graphics menu, O cycles; PMCS_AO_MODE=0..2 sets the start):
 //   0 = as the hardware renders it
 //   1 = centre depth sampled bilinear (removes the every-third-row lines)
 //   2 = 1 + noise tiled per 960x540 pixel instead of per 640x360 pixel (removes the remaining
 //       uneven noise bands the game's blur can't average out)
 static std::atomic<int> g_ao_mode{[] {
-    if (const char* e = getenv("WWHD_AO_MODE")) return atoi(e) % 3;
-    return getenv("WWHD_NO_AO_QUIRK") ? 0 : 2;
+    if (const char* e = getenv("PMCS_AO_MODE")) return atoi(e) % 3;
+    return getenv("PMCS_NO_AO_QUIRK") ? 0 : 2;
 }()};
 int ao_mode() { return g_ao_mode.load(std::memory_order_relaxed); }
 void set_ao_mode(int m) { g_ao_mode = m % 3; LOG("[gfx] ambient occlusion mode %d", m % 3); }
@@ -1124,14 +1124,14 @@ void set_ao_mode(int m) { g_ao_mode = m % 3; LOG("[gfx] ambient occlusion mode %
 // Settings > Graphics > Shader compile (background_shaders.h).
 // Off (default): draws whose shaders or pipeline are still compiling used to be skipped, which makes
 // objects blink for a few frames after entering a new area. Instead wait for the compile, up to a
-// per-frame budget (WWHD_COMPILE_WAIT_MS, default 25; the game's frame is 33 ms and the GPU needs ~4 ms
+// per-frame budget (PMCS_COMPILE_WAIT_MS, default 25; the game's frame is 33 ms and the GPU needs ~4 ms
 // of it; a large value makes every draw wait). Skipping is only harmless for targets the game redraws
 // every frame. A draw into a target that is new or wasn't drawn in the previous frame may be the only
 // one its result gets (a buffer rendered once, at a load or after a photo, or a pass's first frame),
 // and a skipped one would leave that result missing for as long as the game keeps using it (issue #47:
 // the light buffer sampled before its first render, black shadows for the session; the Picto Box
 // colour-grading volume). Those draws wait for their compile without the budget.
-// Fast: the shared classification and budget (bgshaders::classify, WWHD_BG_SHADER_WAIT_MS), as on
+// Fast: the shared classification and budget (bgshaders::classify, PMCS_BG_SHADER_WAIT_MS), as on
 // Vulkan; draws it keeps exact wait without a budget.
 // Pipelines built ahead of use (cache replay, head start) never wait.
 static bool g_building_ahead = false;
@@ -1145,7 +1145,7 @@ static double g_must_run_wait_ms = 0;
 static uint64_t g_compile_waits = 0, g_compile_wait_timeouts = 0;
 static double g_compile_wait_ms = 0;
 static bool wait_compiled(const std::atomic<int>& st) {
-    static const double budgetMs = getenv("WWHD_COMPILE_WAIT_MS") ? atof(getenv("WWHD_COMPILE_WAIT_MS")) : 25.0;
+    static const double budgetMs = getenv("PMCS_COMPILE_WAIT_MS") ? atof(getenv("PMCS_COMPILE_WAIT_MS")) : 25.0;
     if (g_building_ahead) return st.load(std::memory_order_acquire) == CS_READY;
     static uint64_t frame = ~0ull;
     static double spent = 0;  // Off: the frame's waits
@@ -1253,9 +1253,9 @@ static id<MTLRenderPipelineState> get_pipeline(const uint32_t* regs, Shader* vs,
         render_objects::set_pipelines(g_pipelines.size());
         if (!backdropCoverage) cache_record_pipeline(regs, vs, ps, fsKey, tf);
         pipeline_groups::note_created();
-        // the setup's model sweep, record only (WWHD_DSWEEP_RECORD_ONLY=1): the recipe is appended, the pipeline never
+        // the setup's model sweep, record only (PMCS_DSWEEP_RECORD_ONLY=1): the recipe is appended, the pipeline never
         // built; its draws are left out (nobody sees the hidden sweep)
-        static const bool recordOnly = [] { const char* e = getenv("WWHD_DSWEEP_RECORD_ONLY"); return e && *e == '1'; }();
+        static const bool recordOnly = [] { const char* e = getenv("PMCS_DSWEEP_RECORD_ONLY"); return e && *e == '1'; }();
         if (recordOnly && !g_cache_replaying) {
             pl->attempts = kCompileAttempts;
             pl->status = CS_FAILED;
@@ -1415,9 +1415,9 @@ static MTLSamplerAddressMode address_mode(uint32_t c) {
     }
 }
 
-// enhancement, toggled in game (Graphics menu or N; off by default, WWHD_ANISO=1 starts with it on): 16x anisotropic filtering on
+// enhancement, toggled in game (Graphics menu or N; off by default, PMCS_ANISO=1 starts with it on): 16x anisotropic filtering on
 // mipmapped, linearly filtered textures. Sharpens ground and water seen at shallow angles.
-static std::atomic<bool> g_aniso{[] { const char* e = getenv("WWHD_ANISO"); return e && atoi(e) != 0; }()};
+static std::atomic<bool> g_aniso{[] { const char* e = getenv("PMCS_ANISO"); return e && atoi(e) != 0; }()};
 bool aniso_enabled() { return g_aniso.load(std::memory_order_relaxed); }
 void set_aniso(bool v) { g_aniso = v; LOG("[gfx] anisotropic filtering %s", v ? "on" : "off"); }
 
@@ -1535,17 +1535,17 @@ static id<MTLTexture> texture_view(Surface* s, MTLTextureType type, uint32_t wor
     return v;
 }
 
-// WWHD_SNAPSHOT=1 copies uniform blocks and small vertex buffers at draw time instead of reading
+// PMCS_SNAPSHOT=1 copies uniform blocks and small vertex buffers at draw time instead of reading
 // guest memory when the GPU runs (costly; the per-core scheduler removed the race it guarded against)
-static const bool g_snapshot = getenv("WWHD_SNAPSHOT") != nullptr;
+static const bool g_snapshot = getenv("PMCS_SNAPSHOT") != nullptr;
 
 // ---------------------------------------------------------------- per-stage resources
-// enhancement, toggled in game (Graphics menu or M; WWHD_AO_HIRES=0 starts with it off): the game
+// enhancement, toggled in game (Graphics menu or M; PMCS_AO_HIRES=0 starts with it off): the game
 // downsamples depth to 640x360 (PS 3BB9DE00) and computes ambient occlusion from it at 960x540
 // (PS 44BDFD00). The size mismatch is what leaves lines in shadowed grass. With this on, the
 // downsample is drawn a second time into a private 960x540 copy and the occlusion pass reads that
 // copy, one depth texel per pixel. Every other reader keeps the game's 640x360 buffer.
-static std::atomic<bool> g_ao_hires{[] { const char* e = getenv("WWHD_AO_HIRES"); return !e || atoi(e) != 0; }()};
+static std::atomic<bool> g_ao_hires{[] { const char* e = getenv("PMCS_AO_HIRES"); return !e || atoi(e) != 0; }()};
 bool ao_hires_enabled() { return g_ao_hires.load(std::memory_order_relaxed); }
 void set_ao_hires(bool v) { g_ao_hires = v; LOG("[gfx] full-size occlusion depth %s", v ? "on" : "off"); }
 static bool g_hires_redraw = false;          // inside the second draw of the downsample
@@ -1672,8 +1672,8 @@ static void bind_stage(id<MTLRenderCommandEncoder> enc, const uint32_t* regs, Sh
         // (hand-drawn mip levels: no forced anisotropy, artistic_mips.h)
         id<MTLSamplerState> smp = get_sampler(sw, s && !s->gpuWritten && s->mips > 1 && !s->artisticMips);
         if (unit < 18) artistic[unit] = s && s->artisticMips;
-        // WWHD_LOD_BIAS_LOG=1: each distinct texture/sampler pair with a LOD bias, once (gfx/sampler_lod_bias.h)
-        static const bool logBias = getenv("WWHD_LOD_BIAS_LOG") != nullptr;
+        // PMCS_LOD_BIAS_LOG=1: each distinct texture/sampler pair with a LOD bias, once (gfx/sampler_lod_bias.h)
+        static const bool logBias = getenv("PMCS_LOD_BIAS_LOG") != nullptr;
         if (logBias && gfx::sampler_lod_bias::raw(sw[1]) != 0) {
             static std::unordered_set<uint64_t> seen;
             const uint32_t pgm = regs[vertex ? mmSQ_PGM_START_VS : mmSQ_PGM_START_PS] << 8;
@@ -1778,7 +1778,7 @@ static void bind_stage(id<MTLRenderCommandEncoder> enc, const uint32_t* regs, Sh
             const bool sheet = gfx::sharp_text::glyph_sheet(tw);
             const float gain = gfx::sharp_text::gain(render::sharp_text(), sheet, g_target_kx, g_target_ky);
             *at(dec->uniform.loc_texSharp[t]) = gain;
-            static const bool logText = getenv("WWHD_SHARP_TEXT_LOG") != nullptr;
+            static const bool logText = getenv("PMCS_SHARP_TEXT_LOG") != nullptr;
             if (logText) {
                 static std::unordered_set<uint64_t> seen;
                 const uint32_t key[4] = {regs[mmSQ_PGM_START_PS], tw[2], tw[4], (uint32_t)(gain * 64.0f)};
@@ -1968,7 +1968,7 @@ static bool build_indices(uint32_t prim, uint32_t count, uint32_t indexType, uin
 // microcode plus the register state that shaped its translation. At startup the recipes are
 // replayed, so shaders and pipelines are ready before the game asks for them (macOS keeps the
 // compiled Metal code in its own cache, so the replay is fast after the first time).
-// WWHD_SHADER_CACHE=<file> overrides the location, WWHD_SHADER_CACHE=0 disables it.
+// PMCS_SHADER_CACHE=<file> overrides the location, PMCS_SHADER_CACHE=0 disables it.
 namespace {
 constexpr uint32_t kRecShader = 1, kRecPipeline = 2;
 FILE* g_cache_out = nullptr;
@@ -1984,9 +1984,9 @@ std::vector<PipelineRecipe> g_pending_pipelines;
 // hashes of the pipeline recipes already in the cache file or head start, so a pipeline the game asks
 // for before its queued recipe is built isn't appended again
 std::unordered_set<uint64_t> g_known_pipelines;
-// versioned file (metal_cache_file.h; WWHD_SHADER_CACHE_VERSIONING=0: the unversioned file as before)
+// versioned file (metal_cache_file.h; PMCS_SHADER_CACHE_VERSIONING=0: the unversioned file as before)
 bool cache_versioning() {
-    static const bool on = [] { const char* e = getenv("WWHD_SHADER_CACHE_VERSIONING"); return !e || strcmp(e, "0"); }();
+    static const bool on = [] { const char* e = getenv("PMCS_SHADER_CACHE_VERSIONING"); return !e || strcmp(e, "0"); }();
     return on;
 }
 // recipes of the user's own file, and those of them the background build found unresolvable (their
@@ -1995,7 +1995,7 @@ std::unordered_set<uint64_t> g_user_pipelines;
 std::vector<uint64_t> g_stale_pipelines;
 
 std::string cache_path() {
-    if (const char* e = getenv("WWHD_SHADER_CACHE")) return e;
+    if (const char* e = getenv("PMCS_SHADER_CACHE")) return e;
     const char* home = getenv("HOME");
     std::string dir = std::string(home ? home : ".") + "/Library/Caches/wwhd";
     mkdir(dir.c_str(), 0755);
@@ -2120,10 +2120,10 @@ static void cache_load() {
     if (path == "0") { g_cache_disabled = true; return; }
     double t0 = now_ms();
     size_t shaders = 0, pipelines = 0;
-    // the setup's model sweep, record only (WWHD_DSWEEP_RECORD_ONLY=1): known, so not appended again, but never
+    // the setup's model sweep, record only (PMCS_DSWEEP_RECORD_ONLY=1): known, so not appended again, but never
     // built. Its processes start from copies of one file and are merged by appended length
     // (tools/installer/sweep_merge.py), so they never rewrite it.
-    static const bool recordOnly = [] { const char* e = getenv("WWHD_DSWEEP_RECORD_ONLY"); return e && *e == '1'; }();
+    static const bool recordOnly = [] { const char* e = getenv("PMCS_DSWEEP_RECORD_ONLY"); return e && *e == '1'; }();
     const bool versioned = cache_versioning();
     const mtlcache::Header ours = mtlcache::current(sizeof(PipelineRecipe), versioned ? cache_fingerprint() : std::string());
     CacheScan scan;
@@ -2261,14 +2261,14 @@ static void cache_load() {
 }
 
 // the background build is done: recipes of the user's file it couldn't resolve get a tombstone, so the next
-// start leaves them out of the file. Not while the head start is switched off (WWHD_HEADSTART=0): the
+// start leaves them out of the file. Not while the head start is switched off (PMCS_HEADSTART=0): the
 // user's recipes may name head-start shaders.
 static void cache_tombstone_stale() {
     if (g_stale_pipelines.empty()) return;
     std::vector<uint64_t> stale;
     stale.swap(g_stale_pipelines);
-    const char* hs = getenv("WWHD_HEADSTART");
-    static const bool recordOnly = [] { const char* e = getenv("WWHD_DSWEEP_RECORD_ONLY"); return e && *e == '1'; }();
+    const char* hs = getenv("PMCS_HEADSTART");
+    static const bool recordOnly = [] { const char* e = getenv("PMCS_DSWEEP_RECORD_ONLY"); return e && *e == '1'; }();
     if (!cache_versioning() || !g_cache_out || recordOnly || (hs && !strcmp(hs, "0"))) return;
     mtlcache::Record r;
     if (!mtlcache::make_record(mtlcache::kRecTombstone, mtlcache::encode_tombstone(stale), r)) return;
@@ -2343,8 +2343,8 @@ static void build_pending_pipelines(int budget, int maxInFlight) {
 void cache_warm_step() {
     release_compiled_sources();
     // a few background compiles per frame keep the startup burst from starving the game, and none
-    // start while the game's own compiles keep the compiler busy (WWHD_BG_COMPILES, default 8 in flight)
-    static const int maxInFlight = getenv("WWHD_BG_COMPILES") ? atoi(getenv("WWHD_BG_COMPILES")) : 8;
+    // start while the game's own compiles keep the compiler busy (PMCS_BG_COMPILES, default 8 in flight)
+    static const int maxInFlight = getenv("PMCS_BG_COMPILES") ? atoi(getenv("PMCS_BG_COMPILES")) : 8;
     for (int n = 0; n < 16 && !g_deferred_shaders.empty() && g_compiles_in_flight < maxInFlight;) {
         Shader* s = g_deferred_shaders.back();
         g_deferred_shaders.pop_back();
@@ -2378,7 +2378,7 @@ void report_skips(bool log) {  // (log: rprof::stats_logs(); the counters are re
     if (log && g_key_checks)
         LOG("[gfx shader key] %llu wide keys verified, %llu violations", (unsigned long long)g_key_checks,
             (unsigned long long)g_key_violations);
-    // since the start: compile waits of draws (the frame's budget, WWHD_COMPILE_WAIT_MS, or without one for
+    // since the start: compile waits of draws (the frame's budget, PMCS_COMPILE_WAIT_MS, or without one for
     // targets not redrawn every frame), budgeted waits that ran out, and draws skipped while compiling
     if (log) LOG("[gfx] compile waits: %llu (%.0f ms in all), %llu ran out of the frame's budget; draws skipped while compiling: "
         "%llu shader, %llu pipeline", (unsigned long long)g_compile_waits, g_compile_wait_ms,
@@ -2464,7 +2464,7 @@ bool backdrop_gamepad_target(id<MTLTexture> texture) {
     return key && std::find(backdropScanned.begin(), backdropScanned.end(), key) != backdropScanned.end();
 }
 void backdrop_trace(const char* phase, uint64_t a=0, uint64_t b=0, uint64_t c=0) {
-    static const uint64_t first=[] { const char* e=std::getenv("WWHD_GAMEPAD_BACKDROP_LOG"); return e&&*e?std::strtoull(e,nullptr,10):~uint64_t{0}; }();
+    static const uint64_t first=[] { const char* e=std::getenv("PMCS_GAMEPAD_BACKDROP_LOG"); return e&&*e?std::strtoull(e,nullptr,10):~uint64_t{0}; }();
     if(aspect::game_frame()<first)return;
     // Empty scanouts before a menu appears must not exhaust the pane quota.
     static unsigned logged[15]{};
@@ -2789,7 +2789,7 @@ void draw(const uint32_t* regs, uint32_t prim, uint32_t count, uint32_t indexTyp
 
     rprof::mark(rprof::kTextures);
     {
-        static const uint64_t traceFrame = getenv("WWHD_CLOUDS_TRACE_FRAME") ? strtoull(getenv("WWHD_CLOUDS_TRACE_FRAME"), nullptr, 10) : 0;
+        static const uint64_t traceFrame = getenv("PMCS_CLOUDS_TRACE_FRAME") ? strtoull(getenv("PMCS_CLOUDS_TRACE_FRAME"), nullptr, 10) : 0;
         if (traceFrame && R.frame == traceFrame)
             LOG("[ctrace] draw %llu: target %08X %ux%u depth %08X/%p fmt %lu ps %08X sky %d picture %d prim %X count %u dctl %08X",
                 (unsigned long long)R.drawCount, colors[0] ? colors[0]->addr : 0, colors[0] ? colors[0]->width : 0,
@@ -2873,7 +2873,7 @@ void draw(const uint32_t* regs, uint32_t prim, uint32_t count, uint32_t indexTyp
 
     // vertex buffers: small ones (UI, particles, dynamic geometry) are snapshotted like uniforms;
     // large static meshes are read from guest memory directly
-    static const uint32_t kSnapshotLimit = getenv("WWHD_VB_SNAPSHOT") ? (uint32_t)atoi(getenv("WWHD_VB_SNAPSHOT")) : 256 * 1024;
+    static const uint32_t kSnapshotLimit = getenv("PMCS_VB_SNAPSHOT") ? (uint32_t)atoi(getenv("PMCS_VB_SNAPSHOT")) : 256 * 1024;
     if (backdropReplay) {
         backdropBindings->bindings.apply(enc);
     } else {
@@ -2938,22 +2938,22 @@ void draw(const uint32_t* regs, uint32_t prim, uint32_t count, uint32_t indexTyp
         if (writesDepth) bgshaders::tracker().drawn(depth->addr, R.frame);
     }
     if (samplesSky) clouds_after_sky_composite(enc, regs, vp, depth != nullptr, get_depth_state(regs, depth != nullptr), ensure_pass);
-    // debug: WWHD_DUMP_DRAWS=frame:i,j,k dumps color target 0 after those draws
+    // debug: PMCS_DUMP_DRAWS=frame:i,j,k dumps color target 0 after those draws
     static uint64_t dumpFrame = ~0ull;
     static std::set<uint64_t> dumpDraws = [] {
         std::set<uint64_t> d;
-        if (const char* e = getenv("WWHD_DUMP_DRAWS")) {
+        if (const char* e = getenv("PMCS_DUMP_DRAWS")) {
             char* p;
             dumpFrame = strtoull(e, &p, 10);
             while (*p == ':' || *p == ',') { p++; d.insert(strtoull(p, &p, 10)); }
         }
         return d;
     }();
-    // debug: WWHD_TRACE_PS=addr[:first-last] logs one compact line per matching draw (cheap enough to keep timing)
+    // debug: PMCS_TRACE_PS=addr[:first-last] logs one compact line per matching draw (cheap enough to keep timing)
     static uint32_t tracePS = 0;
     static uint64_t traceFrom = 0, traceTo = ~0ull;
     static bool traceInit = [] {
-        if (const char* e = getenv("WWHD_TRACE_PS")) {
+        if (const char* e = getenv("PMCS_TRACE_PS")) {
             char* p;
             tracePS = (uint32_t)strtoul(e, &p, 16);
             if (*p == ':') { traceFrom = strtoull(p + 1, &p, 10); traceTo = *p == '-' ? strtoull(p + 1, nullptr, 10) : traceFrom; }
@@ -3001,7 +3001,7 @@ void draw(const uint32_t* regs, uint32_t prim, uint32_t count, uint32_t indexTyp
         }
         if (capturing()) dlog("%s", line); else LOG("%s", line);
     }
-    static uint32_t dumpPS = getenv("WWHD_DUMP_PS") ? (uint32_t)strtoul(getenv("WWHD_DUMP_PS"), nullptr, 16) : 0;
+    static uint32_t dumpPS = getenv("PMCS_DUMP_PS") ? (uint32_t)strtoul(getenv("PMCS_DUMP_PS"), nullptr, 16) : 0;
     bool psMatch = dumpPS && log_this_frame() && (regs[mmSQ_PGM_START_PS] << 8) == dumpPS;
     if (psMatch) {
         uint32_t vb = regs[mmSQ_VTX_ATTRIBUTE_BLOCK_START];
@@ -3142,7 +3142,7 @@ size_t headstart_build_pipelines(int maxInFlight, size_t& built, size_t& dropped
     return g_pending_pipelines.size();
 }
 
-// `wwhd --warm-shaders` with WWHD_SHADERLIB_SOURCES, after the warm: the live cache's shaders too (recorded in
+// `wwhd --warm-shaders` with PMCS_SHADERLIB_SOURCES, after the warm: the live cache's shaders too (recorded in
 // play and by setup's model sweep; most of the game's), so the library holds what a launch replays. Returns
 // false if no source was written.
 bool shaderlib_export_finish() {

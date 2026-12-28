@@ -3,9 +3,9 @@
 //
 // Off (the default): Vulkan waits for every compile, so every frame is complete (it repeats the last
 //   finished picture meanwhile). Metal keeps its long-standing rule (metal_draw.mm): wait up to 25 ms
-//   per frame (WWHD_COMPILE_WAIT_MS), then skip draws into targets redrawn every frame.
+//   per frame (PMCS_COMPILE_WAIT_MS), then skip draws into targets redrawn every frame.
 // Fast (not exact, like Cemu's async shader compile): a draw waits at most a short budget per frame
-//   (WWHD_BG_SHADER_WAIT_MS, default kDefaultWaitMs, shared by all draws of the frame) and is then left
+//   (PMCS_BG_SHADER_WAIT_MS, default kDefaultWaitMs, shared by all draws of the frame) and is then left
 //   out of this frame while the compile goes on in the background; it is drawn normally once ready.
 //   Shadow maps, render to texture, post effects and the first frame after a load can be left out.
 //   Only what could change the game's behaviour or leave a lasting wrong picture keeps the exact wait
@@ -14,7 +14,7 @@
 //   (a one-off capture). Presentation and overlay never take this path.
 //
 // Saved as backgroundShaders ("0" or "fast"; never saved, and the removed level "safe", mean Off) with
-// the other settings on every host. WWHD_BG_SHADERS=0|fast forces the level for that start (the
+// the other settings on every host. PMCS_BG_SHADERS=0|fast forces the level for that start (the
 // setting is then not used; "safe" is read as 0, with a log line). A change applies at once: the
 // choice is made per draw. The log records the level at start-up and each change.
 #pragma once
@@ -34,13 +34,13 @@ const char* level_name(Level l);        // "off", "fast"
 const char* level_value(Level l);       // what the setting saves: "0", "fast"
 Level parse_level(const char* value);   // "fast" -> fast, anything else (missing, "0", "safe") off
 
-const char* env_override();   // WWHD_BG_SHADERS when set (it wins over the setting), else nullptr
-Level level();                // in effect now: WWHD_BG_SHADERS, else the setting (any thread)
+const char* env_override();   // PMCS_BG_SHADERS when set (it wins over the setting), else nullptr
+Level level();                // in effect now: PMCS_BG_SHADERS, else the setting (any thread)
 inline bool enabled() { return level() != kLevelOff; }
 Level requested();            // the setting (what the Graphics tab shows when no override is set)
 void set_level(Level l);      // the setting changed (any thread); applies to the next draw
 void start(Level saved);      // start-up: the saved setting; logs the level
-double wait_budget_ms();      // WWHD_BG_SHADER_WAIT_MS, else kDefaultWaitMs
+double wait_budget_ms();      // PMCS_BG_SHADER_WAIT_MS, else kDefaultWaitMs
 
 // ---- which draws may be left out
 // Why a draw keeps the exact wait (or kSkippable: it may be left out after the budget).

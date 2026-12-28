@@ -9,6 +9,7 @@ HLE(zlib125, crc32) {
     ret(c, uint32_t(::crc32(arg(c,0), data ? mem::ptr(data) : nullptr, arg(c,2))));
 }
 
+#include "../savestate.h"
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -22,6 +23,62 @@ struct UnitHeap {
 std::mutex unit_mutex;
 std::unordered_map<uint32_t, UnitHeap> units;
 }
+// CNFP01 allocates actors from unit heaps. The guest descriptor contains
+// bounds but not the host's ordered free list. Reusing the live list after
+// a rewind can hand the game a block that still holds a restored actor.
+void unit_ss_save(ss::Writer& w) {
+    std::lock_guard lock(unit_mutex);
+    w.u32(uint32_t(units.size()));
+    for (const auto& [base, h] : units) {
+        w.u32(base);
+        w.u32(h.first);
+        w.u32(h.stride);
+        w.u32(h.count);
+        w.u32(uint32_t(h.free.size()));
+        for (auto addr : h.free) w.u32(addr);
+    }
+}
+
+// Decode and allocate before touching live state. Commit by swap while
+// guest workers are still parked.
+std::function<void()> unit_ss_prepare(ss::Reader r) {
+    decltype(units) pending;
+    auto n = r.u32();
+    if (!r.ok || n > size_t(r.e - r.p) / 20) return {};
+    uint64_t total = 0;
+    while (n--) {
+        auto base = r.u32();
+        UnitHeap h{r.u32(), r.u32(), r.u32()};
+        const auto free_count = r.u32();
+        const uint64_t end = uint64_t(h.first) + uint64_t(h.stride) * h.count;
+        const auto inside = [&](uint32_t start, uint32_t size) {
+            return base >= start && end <= uint64_t(start) + size;
+        };
+        if (!r.ok || uint64_t(base) + 0x50 > h.first || !h.count ||
+            h.stride < 4 || ((h.first | h.stride) & 3) ||
+            (!inside(mem::kMem2Start, mem::kMem2End - mem::kMem2Start) &&
+             !inside(mem::kMem1, mem::kMem1Size) && !inside(mem::kFgBucket, mem::kFgBucketSize)) ||
+            (total += h.count) > (1ull << 29) || free_count > h.count ||
+            free_count > size_t(r.e - r.p) / 4) return {};
+        h.used.assign(h.count, true);
+        h.free.reserve(free_count);
+        for (uint32_t i = 0; i < free_count; ++i) {
+            auto addr = r.u32();
+            auto index = (addr - h.first) / h.stride;
+            if (addr < h.first || addr >= end || (addr - h.first) % h.stride ||
+                !h.used[index]) return {};
+            h.used[index] = false;
+            h.free.push_back(addr);
+        }
+        if (!pending.emplace(base, std::move(h)).second) return {};
+    }
+    if (!r.ok || !r.at_end()) return {};
+    return [pending = std::move(pending)]() mutable {
+        std::lock_guard lock(unit_mutex);
+        units.swap(pending);
+    };
+}
+
 HLE(coreinit, MEMCreateUnitHeapEx) {
     std::lock_guard lock(unit_mutex);
     uint32_t base = arg(c,0), size = arg(c,1), block = arg(c,2), align = arg(c,3);

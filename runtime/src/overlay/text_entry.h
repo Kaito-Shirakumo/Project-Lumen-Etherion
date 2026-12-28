@@ -20,8 +20,8 @@
 // the prompt with its own keyboard too: its whole field arrives in draw() and goes in as typing does.
 //
 // Test switches (scripted runs, see README "Testing"):
-//   WWHD_TEST_PAD=1600-1603:A,...   host controller inputs (overlay.cpp) also drive the on-screen keyboard
-//   WWHD_TEST_POST_KEYS=1600:Text=Tetra,1650:Return   typed text and keys through the host's real path
+//   PMCS_TEST_PAD=1600-1603:A,...   host controller inputs (overlay.cpp) also drive the on-screen keyboard
+//   PMCS_TEST_POST_KEYS=1600:Text=Tetra,1650:Return   typed text and keys through the host's real path
 #pragma once
 #include <functional>
 #include <memory>

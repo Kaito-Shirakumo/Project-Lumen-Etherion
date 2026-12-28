@@ -15,28 +15,36 @@ constexpr const char* kButton = "Quit Game";
 constexpr const char* kQuit = "Quit##quit_game";
 constexpr const char* kCancel = "Cancel##quit_game";
 
-// The Settings window's bottom row (the page above ends one row higher): Quit Game at the right; with
-// close (Android: no window close button there) a wide Close Settings before it. Returns true when
-// Quit Game was chosen; *close is set when Close Settings was.
-inline bool bottom_row(bool with_close, bool* close) {
-    const ImGuiStyle& st = ImGui::GetStyle();
-    const float w = ImGui::CalcTextSize(kButton).x + st.FramePadding.x * 2 + ImGui::GetFontSize() * 2;
+// Reserve room for both actions on every tab, plus Close Settings on Android.
+inline bool bottom_row(bool with_close, bool* close, bool* restart = nullptr) {
+    const auto& st = ImGui::GetStyle();
+    const float gap = st.ItemSpacing.x;
+    const float room = ImGui::GetContentRegionAvail().x;
+    const float q = ImGui::CalcTextSize(kButton).x + st.FramePadding.x * 2;
+    const float r = ImGui::CalcTextSize("Restart Game").x + st.FramePadding.x * 2;
+    const float extra = room - q - r - gap;
+    const float reserve = with_close ? ImGui::CalcTextSize("Close Settings").x + st.FramePadding.x * 2 + gap : 0;
+    float pad = (extra - reserve) * 0.5f;
+    if (pad < 0) pad = 0;
+    if (pad > ImGui::GetFontSize()*2) pad = ImGui::GetFontSize()*2;
     if (with_close) {
-        if (ImGui::Button("Close Settings", ImVec2(-(w + st.ItemSpacing.x), 0)) && close) *close = true;
+        if (ImGui::Button(extra < reserve ? "Close" : "Close Settings", ImVec2(extra - gap - 2*pad, 0)) && close) *close = true;
         ImGui::SameLine();
     } else {
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - w);
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + extra - 2*pad);
     }
-    return ImGui::Button(kButton, ImVec2(w, 0));
+    if (ImGui::Button("Restart Game", ImVec2(r + pad, 0)) && restart) *restart = true;
+    ImGui::SameLine();
+    return ImGui::Button(kButton, ImVec2(q + pad, 0));
 }
 
 // The confirmation. open: Quit Game was chosen this frame. in_game: a save file is being played (then it
 // says that unsaved progress is lost). controller_back: B this frame (answers Cancel, as Esc does).
-// forced: a test run's answer (WWHD_TEST_QUIT_ANSWER), given once the dialog is up.
-inline Answer dialog(bool open, bool in_game, bool controller_back, Answer forced = Answer::None) {
-    if (!popup::begin(quitprompt::kTitle, open)) return Answer::None;
+// forced: a test run's answer (PMCS_TEST_QUIT_ANSWER), given once the dialog is up.
+inline Answer dialog(bool open, bool in_game, bool controller_back, Answer forced = Answer::None, bool restart = false) {
+    if (!popup::begin(restart ? "Restart Game?" : quitprompt::kTitle, open)) return Answer::None;
     ImGui::PushTextWrapPos(popup::wrap_pos(26));
-    if (in_game) ImGui::TextWrapped("%s", quitprompt::kProgressLost);
+    if (in_game || restart) ImGui::TextWrapped("%s", quitprompt::kProgressLost);
     else ImGui::TextWrapped("The game closes.");
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
@@ -44,10 +52,10 @@ inline Answer dialog(bool open, bool in_game, bool controller_back, Answer force
     const ImVec2 size(ImGui::GetFontSize() * 7, 0);
     // Cancel first: keyboard and controller start on it (A or Enter right away keeps playing), and so does
     // a controller after the mouse or a touch (Dear ImGui then lands on the first button, not the default)
-    if (ImGui::Button(kCancel, size)) answer = Answer::Cancel;
+    if (ImGui::Button(restart ? "No" : kCancel, size)) answer = Answer::Cancel;
     ImGui::SetItemDefaultFocus();
     ImGui::SameLine();
-    if (ImGui::Button(kQuit, size)) answer = Answer::Quit;
+    if (ImGui::Button(restart ? "Yes" : kQuit, size)) answer = Answer::Quit;
     if (popup::dismissed(controller_back)) answer = Answer::Cancel;  // the X, a tap outside, Esc or B
     if (answer == Answer::None) answer = forced;
     if (answer != Answer::None) ImGui::CloseCurrentPopup();

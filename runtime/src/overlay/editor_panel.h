@@ -126,5 +126,5 @@ bool water_actor(const Value& m, const Value& actor);   // made with the water t
 void water_start(const std::string& kind);              // a new pond, river or waterfall: the window open, drawing
 void water_edit(const std::string& id);                 // its points and settings into the window
 void water_add_point(float x, float y, float z);        // a click on the ground while drawing
-void water_test_tick();                                 // test aid WWHD_TEST_WATER (editor_water.cpp)
+void water_test_tick();                                 // test aid PMCS_TEST_WATER (editor_water.cpp)
 }  // namespace editor_ui

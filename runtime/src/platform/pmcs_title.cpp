@@ -24,6 +24,14 @@ extern "C" bool __wrap_SDL_SetWindowTitle(SDL_Window* window,const char* title) 
 
 #ifdef PMCS_CNFP01
 #include "../pmcs_boot.h"
+#ifndef _WIN32
+void pmcs::draw_warmup(SDL_Window* window, int percent) {
+    if (!window) return;
+    std::string title = "Paper Mario: Color Splash";
+    if (percent >= 0) title += " - " + std::to_string(percent) + "%";
+    SDL_SetWindowTitle(window, title.c_str());
+}
+#else
 #include <windows.h>
 #include <cstdio>
 #include <algorithm>
@@ -72,4 +80,5 @@ void pmcs::draw_warmup(SDL_Window* window, int percent) {
     if (dc) DeleteDC(dc);
     ReleaseDC(hwnd, screen);
 }
+#endif
 #endif

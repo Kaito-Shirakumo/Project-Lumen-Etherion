@@ -128,8 +128,8 @@ std::vector<std::string> command(const std::vector<std::string>& args, std::stri
     fs::path exe = release / "tools" / "bin" / "wwhd-rando";
 #endif
     fs::path rando_data = release / "tools" / "rando" / "data";
-    if (const char* e = std::getenv("WWHD_RANDO_EXE"); e && *e) exe = e;
-    if (const char* d = std::getenv("WWHD_RANDO_DATA"); d && *d) rando_data = d;
+    if (const char* e = std::getenv("PMCS_RANDO_EXE"); e && *e) exe = e;
+    if (const char* d = std::getenv("PMCS_RANDO_DATA"); d && *d) rando_data = d;
     std::error_code ec;
     if (!fs::is_regular_file(exe, ec)) return why = "This release has no randomizer.", std::vector<std::string>{};
     std::vector<std::string> out = {exe.string(), "--data", rando_data.string(), "--work",

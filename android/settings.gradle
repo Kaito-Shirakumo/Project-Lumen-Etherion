@@ -11,5 +11,6 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "wwhd"
+rootProject.name = "PaperMarioColorSplashRecompiled"
 include ':app'
+

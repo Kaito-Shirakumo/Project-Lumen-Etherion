@@ -173,7 +173,7 @@ const char* reserved_key(int code) {
     }
 }
 
-// All host action labels and defaults live here. F6 loads slot 1: no existing binding uses it.
+// All host action labels and defaults live here. F1 opens settings, F2 through F6 load slots 1 through 5.
 // Settings: Esc is the long-term key. F1 stays as the alternate during the transition; dropping it
 // later is this one line ({kVK_Escape}, {}). With a captured mouse the first Esc only frees the mouse
 // (overlay::key).
@@ -192,11 +192,11 @@ static const ShortcutInfo kShortcuts[kShortcutCount] = {
     {"Save3", "Save state 3", "Save states", {kVK_F3, kModShift}, {}},
     {"Save4", "Save state 4", "Save states", {kVK_F4, kModShift}, {}},
     {"Save5", "Save state 5", "Save states", {kVK_F5, kModShift}, {}},
-    {"Load1", "Load state 1", "Save states", {kVK_F6}, {}},
-    {"Load2", "Load state 2", "Save states", {kVK_F2}, {}},
-    {"Load3", "Load state 3", "Save states", {kVK_F3}, {}},
-    {"Load4", "Load state 4", "Save states", {kVK_F4}, {}},
-    {"Load5", "Load state 5", "Save states", {kVK_F5}, {}},
+    {"Load1", "Load state 1", "Save states", {kVK_F2}, {}},
+    {"Load2", "Load state 2", "Save states", {kVK_F3}, {}},
+    {"Load3", "Load state 3", "Save states", {kVK_F4}, {}},
+    {"Load4", "Load state 4", "Save states", {kVK_F5}, {}},
+    {"Load5", "Load state 5", "Save states", {kVK_F6}, {}},
     {"Resolution", "Internal resolution", "Graphics", {kVK_ANSI_R}, {}},
     {"AO", "Ambient occlusion", "Graphics", {kVK_ANSI_O}, {}},
     {"AOHires", "Full-size occlusion depth", "Graphics", {kVK_ANSI_M}, {}},
@@ -1911,8 +1911,8 @@ bool save_file(const std::string& path, const Mapping& m) {
 }
 
 std::string default_path() {
-    // WWHD_CONTROLS=<file> uses another controls file (tests)
-    if (const char* e = getenv("WWHD_CONTROLS"); e && *e) return e;
+    // PMCS_CONTROLS=<file> uses another controls file (tests)
+    if (const char* e = getenv("PMCS_CONTROLS"); e && *e) return e;
     return host::config_dir() + "/controls.json";
 }
 

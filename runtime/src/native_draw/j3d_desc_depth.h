@@ -1,5 +1,5 @@
 // Native depth programs for described J3D draws (stage D2 of NATIVE-J3D-DESC.md). Decomp build, fast mode, cmake
-// WWHD_NATIVE_DRAW=ON only; Vulkan; Mac only until the phone gate. Code: native_draw/j3d_desc_depth.cpp, the family core
+// PMCS_NATIVE_DRAW=ON only; Vulkan; Mac only until the phone gate. Code: native_draw/j3d_desc_depth.cpp, the family core
 // in native_draw/j3d_depth_family.{h,cpp}.
 //
 // A pass-0 description (native_j3d_desc.h Desc with pass 0) whose define image is the canonical depth-only state
@@ -13,18 +13,18 @@
 //   - per draw: bind() takes the draw's block refs (OP_J3D_DESC_DRAW) through the description path's block upload and
 //     gives a pipeline, one descriptor set per (state, submission slot) and its dynamic offsets. No register reads, no
 //     strings, no allocation once warm.
-// Family membership is the structure-hash pair; with WWHD_NATIVE_J3D_DEPTH_BIASFREE=1 (recommended, the phone needs it)
+// Family membership is the structure-hash pair; with PMCS_NATIVE_J3D_DEPTH_BIASFREE=1 (recommended, the phone needs it)
 // the bias-free hashes and their proven list (60 generated families, 0 mismatches in 7 scenes + 26 states), so the
 // Mac and the phone classify the same descriptions into the same families. The 14 zero-texel families stay translated.
 //
-// Shadow slices (WWHD_NATIVE_J3D_DESC_DEPTH_INST=1, needs the device's shaderOutputLayer; off by default): the pass-0
+// Shadow slices (PMCS_NATIVE_J3D_DESC_DEPTH_INST=1, needs the device's shaderOutputLayer; off by default): the pass-0
 // cascade slices share one description, so the 3 draws of a (state, mesh), one per slice, become one instanced draw
 // into a layered pass over the slices (gl_Layer per instance). The collected draws are flushed at the first command
 // that is not a canonical depth-only described draw into the same cascade surface (see inst_* below and the D2 section
 // of NATIVE-J3D-DESC.md for the exactness argument).
 //
-// Switches: WWHD_NATIVE_J3D_DESC_DEPTH (with WWHD_NATIVE_J3D_DESC=2; fast build default on, =0 off; with
-// WWHD_NATIVE_J3D_DEPTH_BIASFREE, default on, =0 off), WWHD_NATIVE_J3D_DESC_DEPTH_INST=1 (default off).
+// Switches: PMCS_NATIVE_J3D_DESC_DEPTH (with PMCS_NATIVE_J3D_DESC=2; fast build default on, =0 off; with
+// PMCS_NATIVE_J3D_DEPTH_BIASFREE, default on, =0 off), PMCS_NATIVE_J3D_DESC_DEPTH_INST=1 (default off).
 // Counters: one "[j3d-desc-depth]" line per 300 frames.
 #pragma once
 #ifdef WWHD_NATIVE_DRAW
@@ -34,8 +34,8 @@
 
 namespace native_draw::j3ddesc::depth {
 
-bool on();       // WWHD_NATIVE_J3D_DESC_DEPTH=1 (Vulkan only)
-bool inst_on();  // WWHD_NATIVE_J3D_DESC_DEPTH_INST=1 and the device writes gl_Layer from the vertex stage
+bool on();       // PMCS_NATIVE_J3D_DESC_DEPTH=1 (Vulkan only)
+bool inst_on();  // PMCS_NATIVE_J3D_DESC_DEPTH_INST=1 and the device writes gl_Layer from the vertex stage
 
 // ---------------------------------------------------------------- define (render thread)
 // what the description path's define made, for one (desc version, env class, targets)
@@ -79,7 +79,7 @@ struct Binding {
 // false: this draw takes the translated path (counted by reason)
 bool bind(State* s, const Draw& d, Binding& out);
 
-// ---------------------------------------------------------------- proof (WWHD_J3D_DEPTH_PROOF=N with the description path)
+// ---------------------------------------------------------------- proof (PMCS_J3D_DEPTH_PROOF=N with the description path)
 // every Nth native depth draw of the description path also has its translated sets made; after the draw, both are
 // drawn into private depth targets and compared word for word (j3d_depth.h proof_desc; counted per family)
 bool proof_wanted();
@@ -111,7 +111,7 @@ struct ProofIn {
 };
 void proof(State* s, const ProofIn& p);
 
-// ---------------------------------------------------------------- shadow-slice instancing (WWHD_NATIVE_J3D_DESC_DEPTH_INST=1)
+// ---------------------------------------------------------------- shadow-slice instancing (PMCS_NATIVE_J3D_DESC_DEPTH_INST=1)
 // The description path hands each native depth draw of pass 0 to inst_collect() instead of drawing it; inst_flush()
 // draws everything collected (one instanced draw per (state, mesh) group with 2+ slices, else one draw) in one layered
 // pass over the cascade's layers, and must be called with no render pass open, before any command that is not a
@@ -142,7 +142,7 @@ struct Geometry {  // the draw's vertex and index binds, as the description path
 // whether the state's draws are collected (instancing on, the state has its instanced variant)
 bool inst_wanted(const State* s);
 // false: not collectable (the caller draws it now; with something collected for another target it flushes first, which
-// ends the open pass). PROOF (INST proof, WWHD_J3D_DEPTH_PROOF=N: every Nth collected draw, proof_wanted()): the
+// ends the open pass). PROOF (INST proof, PMCS_J3D_DEPTH_PROOF=N: every Nth collected draw, proof_wanted()): the
 // draw's plain native binding (bind()); the flush then also draws this instance with it and with the instanced program
 // into private targets and compares them word for word (stats as inst:<family>)
 bool inst_collect(State* s, const Draw& d, const Geometry& g, const Target& t, const Binding* proof = nullptr);
@@ -152,7 +152,7 @@ void inst_flush(VkCommandBuffer cmd); // draws and clears the collection (no pas
 void frame_end();  // render thread, at each swap: the counter line (the caller flushes first)
 void reset();      // a save-state load or shader reset: states, sets and pipelines dropped (after a flush)
 
-// backend hook (device creation, gfx/vulkan/backend.cpp, WWHD_NATIVE_DRAW builds): whether to enable shaderOutputLayer
+// backend hook (device creation, gfx/vulkan/backend.cpp, PMCS_NATIVE_DRAW builds): whether to enable shaderOutputLayer
 bool want_layer_output();
 void set_layer_output(bool enabled);
 

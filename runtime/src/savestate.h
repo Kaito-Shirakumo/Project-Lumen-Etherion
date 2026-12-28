@@ -67,8 +67,8 @@ struct Reader {
 //     with the recorded progress; it is not an exact snapshot.
 //   - full (debugging): slotN.bin, the whole running game (~300 MB of guest memory, contains game code
 //     and data: never share it). On when the "Full save states" setting is on, with
-//     WWHD_FULL_SAVE_STATES=1, and for the scripted test variables (WWHD_STATE_SAVE_AT /
-//     WWHD_STATE_LOAD_AT / WWHD_TEST_SAVE / WWHD_TEST_LOAD) unless WWHD_FULL_SAVE_STATES=0.
+//     PMCS_FULL_SAVE_STATES=1, and for the scripted test variables (PMCS_STATE_SAVE_AT /
+//     PMCS_STATE_LOAD_AT / PMCS_TEST_SAVE / PMCS_TEST_LOAD) unless PMCS_FULL_SAVE_STATES=0.
 // Loading a slot loads whichever kind it holds (the newer file if it holds both).
 constexpr int kSlots = 5;
 struct SlotInfo {
@@ -84,6 +84,9 @@ struct SlotInfo {
 };
 SlotInfo slot_info(int slot);           // 1..5 (101..103: crash recovery's automatic states, crashrec.h;
                                         //  110: last session, 111..113: auto saves, save_convenience.h)
+#ifdef PMCS_CNFP01
+void request_delete(int slot);
+#endif
 void request_save(int slot);            // the kind full_states() selects (automatic states: always full)
 // request_save, and `done` once the slot file is written (ok) or the save gave up (message in `why`;
 // a portable state is refused while Link is not under the player's control); it runs on a background
@@ -97,12 +100,12 @@ void request_load(int slot);
 // the request mutex. Parsing failures may complete synchronously.
 void request_load(int slot, std::function<void(bool,const std::string&)> done);
 void request_load_portable_file(const std::string& path, std::function<void(bool,const std::string&)> done);
-void request_load_portable_file(const std::string& path);  // a .wwstate anywhere (WWHD_PORTABLE_LOAD)
+void request_load_portable_file(const std::string& path);  // a .wwstate anywhere (PMCS_PORTABLE_LOAD)
 bool full_states();                     // save button / shortcuts make full states
 void set_full_states(bool on);          // the setting (kept in the states folder)
 SavePath save_path();                   // auto (Android streaming, desktop fast), streaming, fast
 void set_save_path(SavePath path);      // stored beside the full-state option
-bool full_states_forced();              // the environment decides (WWHD_FULL_SAVE_STATES or test variables)
+bool full_states_forced();              // the environment decides (PMCS_FULL_SAVE_STATES or test variables)
 std::string bug_report_text();          // paths of the newest portable state and of cking.sav, for a bug report
 std::string states_dir();               // where slots live (created on first use)
 // Main selects immutable identity/paths before recovery or any state-slot access.
@@ -119,7 +122,7 @@ void notice(const std::string& text);
 bool save_last_session(int timeout_ms);
 // At start: "intro" (default), "last" (the last session) or "slot1".."slot5". A portable state is
 // loaded on the title screen (straight into the saved place, in the state's own Quest Log; so is one
-// loaded there by hotkey or menu; off with WWHD_DIRECT_START=0); a full state once a Quest Log is
+// loaded there by hotkey or menu; off with PMCS_DIRECT_START=0); a full state once a Quest Log is
 // being played. Kept in the states folder.
 std::string at_start();
 void set_at_start(const std::string& choice);
@@ -137,7 +140,7 @@ struct Warp {
     int room = 0, point = 0, angle = 0;
     bool at_position = false;
     float pos[3] = {};
-    int layer = -1;  // test aid only (WWHD_TEST_WARP_AT's optional layer field): that layer of the stage; -1 as above
+    int layer = -1;  // test aid only (PMCS_TEST_WARP_AT's optional layer field): that layer of the stage; -1 as above
 };
 void request_warp(const Warp& w, std::function<void(bool ok, const std::string& why)> done = nullptr);
 // any thread, cheap (memory reads only): why Link is not under the player's control now, or ""
@@ -164,12 +167,12 @@ void service(Cpu* c);
 uint32_t snap_ld32(uint32_t ea);
 
 uint64_t last_load_frame();
-// WWHD_TEST_FIXED_SEED: TV frame, logic step and g_Counter.mTimer of the first frame in a portable state's stage
+// PMCS_TEST_FIXED_SEED: TV frame, logic step and g_Counter.mTimer of the first frame in a portable state's stage
 // (0: none); the load-relative capture starts from them when no full state was loaded
 uint64_t seeded_arrival_frame();
 uint64_t seeded_arrival_step();
 uint32_t seeded_arrival_counter();
-// test aid WWHD_TEST_LOAD_QUIET=mask (with WWHD_TEST_SYNC_LOADS, WWHD_TEST_LOAD_SEED_HOLD and WWHD_TEST_FIXED_SEED;
+// test aid PMCS_TEST_LOAD_QUIET=mask (with PMCS_TEST_SYNC_LOADS, PMCS_TEST_LOAD_SEED_HOLD and PMCS_TEST_FIXED_SEED;
 // stage-load hold): a followed stage change (portable load, test warp, the game's own) is in a phase of its load
 // gate named by the mask (1: the old stage fading out / torn down, until mTimer stops; 2: the loading frames, until the
 // arrival; 3: both): frame interpolation's in-between passes then skip the per-frame function (interp.cpp)

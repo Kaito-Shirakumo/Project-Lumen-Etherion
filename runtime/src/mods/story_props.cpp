@@ -24,7 +24,7 @@ TextureApply texture_apply;
 const uint32_t create=GC(0x024D09B8),destroy=GC(0x024D09BC),execute=GC(0x024D09C0),draw=GC(0x024D09C4),damaged=GC(0x024CC004),set=GC(0x0200E240);
 struct DrawScope {uint32_t actor=0,model=0,pid=0;Declaration* declaration=nullptr;};
 thread_local DrawScope active_draw;
-bool heap_trace(){const char*v=std::getenv("WWHD_MOD_ACTOR_HEAPS");return v&&std::strcmp(v,"1")==0;}
+bool heap_trace(){const char*v=std::getenv("PMCS_MOD_ACTOR_HEAPS");return v&&std::strcmp(v,"1")==0;}
 uint32_t heap_value(Cpu*c,uint32_t heap,uint32_t slot){if(!heap)return 0;const uint32_t vt=ld32(heap+0xC),fn=vt?ld32(vt+slot):0;return fn?invoke(c,fn,{heap}):0;}
 HeapSnapshot heaps(Cpu*c){Cpu probe=*c;HeapSnapshot out{};const uint32_t getter[]={GC(0x025E3268),GC(0x025E2FBC),GC(0x025EE048),GC(0x025EE060)};for(unsigned i=0;i<4;++i){out[i].first=invoke(&probe,getter[i],{});out[i].second=heap_value(&probe,out[i].first,0x74);}return out;}
 void heap_report(const Declaration&d,uint32_t a,const char*stage,const HeapSnapshot&before,const HeapSnapshot&after){const char*names[]={"archive","game","zelda","command"};for(unsigned i=0;i<4;++i)LOG("[native_prop_heaps] %s:%s actor=%08X stage=%s heap=%s pointer=%08X free_before=%u free_after=%u delta=%lld",d.mod.c_str(),d.spec.id.c_str(),a,stage,names[i],after[i].first,before[i].second,after[i].second,static_cast<long long>(before[i].second)-after[i].second);}
@@ -55,7 +55,7 @@ Declaration* find(uint32_t a,bool initialized=true){
     }return nullptr;
 }
 void trace(const Declaration&d,uint32_t a,const char*event,unsigned value=0){
-    const char*e=std::getenv("WWHD_NATIVE_ACTOR_TRACE");if(!e||std::strcmp(e,"1"))return;
+    const char*e=std::getenv("PMCS_NATIVE_ACTOR_TRACE");if(!e||std::strcmp(e,"1"))return;
     static std::array<unsigned,128> collision_counts{};static unsigned collisions=0,lifecycle=0;
     if(std::strcmp(event,"at-denied")==0){const unsigned n=++collision_counts[size_t(&d-declarations.data())];if((n>4&&n%256)||collisions>=512)return;++collisions;}else {if(lifecycle>=512)return;++lifecycle;}
     LOG("[native_prop] %s:%s event=%s actor=%08X pid=%08X profile=%04X type=%u params=%08X value=%u",d.mod.c_str(),d.spec.id.c_str(),event,a,d.process,unsigned(ld16(a+0xE)),ld32(a+0x790),ld32(a+0xB0),value);

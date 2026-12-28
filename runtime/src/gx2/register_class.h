@@ -18,7 +18,7 @@ namespace gx2 {
 
 // Register writes that can change how shaders are translated bump g_shader_state_gen; these don't:
 // uniforms, uniform/vertex buffer addresses (the vertex stride does), and with addressMemo (Vulkan,
-// WWHD_VK_SHADER_ADDRESS_MEMO=1) texture address words, which bind_stage resolves freshly.
+// PMCS_VK_SHADER_ADDRESS_MEMO=1) texture address words, which bind_stage resolves freshly.
 inline bool shader_irrelevant_reg(uint32_t reg, bool addressMemo) {
     using Latte::REGADDR;
     if (addressMemo)

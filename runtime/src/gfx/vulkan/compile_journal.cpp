@@ -151,12 +151,12 @@ void begin(Type type, uint64_t id) {
     if (t_slot >= kSlots) return;
     t_entry = {type, 0, id};
     put_slot(fd, t_entry, t_slot);
-    static const char* test = getenv("WWHD_TEST_COMPILE_CRASH");
+    static const char* test = getenv("PMCS_TEST_COMPILE_CRASH");
     if (test) {
         unsigned tt = 0;
         unsigned long long tid = 0;
         if (sscanf(test, "%u:%llx", &tt, &tid) == 2 && tt == type && (tid == id || tid == 0)) {
-            say("[vulkan] compile journal: test crash while compiling %s %016llx (WWHD_TEST_COMPILE_CRASH)", name(type),
+            say("[vulkan] compile journal: test crash while compiling %s %016llx (PMCS_TEST_COMPILE_CRASH)", name(type),
                 (unsigned long long)id);
             abort();
         }

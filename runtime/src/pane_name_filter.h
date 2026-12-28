@@ -11,7 +11,7 @@
 // kNames must hold every name the checks compare (a superset is harmless: such a pane only runs the
 // checks as before). pane_name_filter_test checks the table, and scans the checks' source files so that a new
 // name added there without adding it here fails the test.
-// WWHD_PANE_NAME_FILTER=0 turns the filter off (every pane runs every check, as before).
+// PMCS_PANE_NAME_FILTER=0 turns the filter off (every pane runs every check, as before).
 #pragma once
 
 #include <array>
@@ -110,7 +110,7 @@ inline bool known(const char* name24) {
 
 inline bool enabled() {
     static const bool on = [] {
-        const char* e = std::getenv("WWHD_PANE_NAME_FILTER");
+        const char* e = std::getenv("PMCS_PANE_NAME_FILTER");
         return !(e && *e == '0');
     }();
     return on;

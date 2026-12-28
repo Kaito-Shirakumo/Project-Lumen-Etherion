@@ -151,16 +151,16 @@ void load_saved_options() {}
 
 namespace gfx {
 
-// test aid: WWHD_TEST_POST_MOUSE=600:move:0.5:0.1,620:click:0.1:0.06,640:rdown:..,660:rup:..
+// test aid: PMCS_TEST_POST_MOUSE=600:move:0.5:0.1,620:click:0.1:0.06,640:rdown:..,660:rup:..
 // posts mouse events (moved, left click, left down / up, right down / up) at TV frames into the
 // app's event queue for the TV window, at (x, y) as fractions of its content (0,0 top left), so they take
 // the real path (the event monitors here and in mods/mouse.mm) also in hidden test runs. With
-// WWHD_NO_HOST_INPUT only these posted events reach the overlay, never the real mouse.
+// PMCS_NO_HOST_INPUT only these posted events reach the overlay, never the real mouse.
 static const NSTimeInterval kTestMouseTimestamp = 4243.0;
 static bool test_mouse_event(NSEvent* e) { return e.timestamp == kTestMouseTimestamp; }
 bool posted_test_mouse(NSEvent* e) { return test_mouse_event(e); }  // mods/mouse.mm
 static void start_test_mouse(NSWindow* tv) {
-    const char* env = getenv("WWHD_TEST_POST_MOUSE");
+    const char* env = getenv("PMCS_TEST_POST_MOUSE");
     if (!env || !*env) return;
     struct Post { uint64_t frame; std::string what; double x, y; };
     auto posts = std::make_shared<std::vector<Post>>();
@@ -172,7 +172,7 @@ static void start_test_mouse(NSWindow* tv) {
         unsigned long long f = 0;
         double x = 0, y = 0;
         if (sscanf(item.c_str(), "%llu:%15[a-z]:%lf:%lf", &f, what, &x, &y) != 4) {
-            LOG("[overlay] WWHD_TEST_POST_MOUSE: cannot read \"%s\"", item.c_str());
+            LOG("[overlay] PMCS_TEST_POST_MOUSE: cannot read \"%s\"", item.c_str());
             continue;
         }
         posts->push_back({f, what, x, y});
@@ -218,8 +218,8 @@ void install_overlay_input() {
     density();
     [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidChangeBackingPropertiesNotification object:tv queue:nil
                                                   usingBlock:^(NSNotification*) { density(); }];
-    const bool test_only = getenv("WWHD_NO_HOST_INPUT") != nullptr;
-    if (test_only && !getenv("WWHD_TEST_POST_MOUSE")) return;
+    const bool test_only = getenv("PMCS_NO_HOST_INPUT") != nullptr;
+    if (test_only && !getenv("PMCS_TEST_POST_MOUSE")) return;
     start_test_mouse(tv);
     tv.acceptsMouseMovedEvents = YES;
     NSEventMask mask = NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDragged | NSEventMaskOtherMouseDragged |

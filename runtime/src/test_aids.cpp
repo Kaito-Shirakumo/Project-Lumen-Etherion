@@ -1,8 +1,10 @@
 #include <thread>
 #include <chrono>
 #include <atomic>
-#ifndef _WIN32  // the boot-crash debug aids below are POSIX-only (macOS, Linux)
+#if !defined(_WIN32) && !defined(__SWITCH__)  // the boot-crash debug aids below are POSIX-only (macOS, Linux)
+#ifndef __ANDROID__
 #include <execinfo.h>
+#endif
 #include <pthread.h>
 #include <signal.h>
 #include <sys/mman.h>
@@ -10,23 +12,23 @@
 #endif
 // Test aids for scenario runs and build comparisons (debug only; nothing here runs unless its env var is set).
 //
-//   WWHD_TEST_POKE=t:ADDR:HEX,...   at scenario time t (s, game time; see input.mm) writes the bytes
+//   PMCS_TEST_POKE=t:ADDR:HEX,...   at scenario time t (s, game time; see input.mm) writes the bytes
 //                                   HEX to guest memory at ADDR. ADDR is hex, or *PTR+OFF (the word
 //                                   at PTR plus OFF), e.g. *101F84DC+2E:38 equips the Hero's Sword.
 //                                   With frame interpolation the pokes are applied again after the next pass's
-//                                   put-back of the drawn actors (after_put_back; NC WWHD_TEST_POKE_AT_READ=1).
-//   WWHD_LINK_WARP=step:x:y:z:angle[,...]  each once, in order, before Link's full-pass execute at origin step + step
+//                                   put-back of the drawn actors (after_put_back; NC PMCS_TEST_POKE_AT_READ=1).
+//   PMCS_LINK_WARP=step:x:y:z:angle[,...]  each once, in order, before Link's full-pass execute at origin step + step
 //                                   (scenario clock: a test warp's loading steps not counted; true 60: Link's first
 //                                   step of that 30 Hz frame);
 //                                   updates the actor and the HD executable's retained position.
-//   WWHD_SAVEINFO_DUMP=path         at the end of the scenario (WWHD_TEST_END) writes the save-info
+//   PMCS_SAVEINFO_DUMP=path         at the end of the scenario (PMCS_TEST_END) writes the save-info
 //                                   block (dSv_info_c, *101F84DC, 0x12A0 bytes: what the game saves,
 //                                   plus the current stage/zone memory) to path; also at the times
-//                                   in WWHD_SAVEINFO_AT=t1,t2,... to path.t1, path.t2, ...
-//   WWHD_MEM_DUMP=path:ADDR:SIZE[,...]  before each execute of Link: SIZE bytes at ADDR (ADMP records as below; ADDR
+//                                   in PMCS_SAVEINFO_AT=t1,t2,... to path.t1, path.t2, ...
+//   PMCS_MEM_DUMP=path:ADDR:SIZE[,...]  before each execute of Link: SIZE bytes at ADDR (ADMP records as below; ADDR
 //                                   *PTR+OFF: the u32 at PTR plus OFF, re-read at every record; true 60:
-//                                   every step, Link converted or not, the step / full columns of WWHD_ACTOR_DUMP)
-//   WWHD_ACTOR_DUMP=path:FN:SIZE,...  after every execute of a process whose execute function is FN
+//                                   every step, Link converted or not, the step / full columns of PMCS_ACTOR_DUMP)
+//   PMCS_ACTOR_DUMP=path:FN:SIZE,...  after every execute of a process whose execute function is FN
 //                                   (hex; "link" for daPy_lk_c) appends a record to path: header
 //                                   'ADMP', u64 logic step, u32 full pass (1), f32 dt (1), u32 process,
 //                                   u32 size, then SIZE raw (big-endian guest) bytes of the process.
@@ -62,7 +64,7 @@ struct PokeAgain { uint32_t a; std::vector<uint8_t> bytes; };
 std::vector<PokeAgain> g_poke_again;
 std::vector<Poke> parse_pokes() {
     std::vector<Poke> v;
-    const char* e = getenv("WWHD_TEST_POKE");
+    const char* e = getenv("PMCS_TEST_POKE");
     while (e && *e) {
         Poke p{};
         char* end;
@@ -173,8 +175,8 @@ void after_put_back() {
 // called with the scenario time on every controller read (input.mm)
 void tick(double t, bool ended) {
     // Native-rate checkpoint of the pending save-window request, for the phase regression.
-    // Requires WWHD_PROC_DIGEST and WWHD_FULL_SAVE_STATES=1; never runs without this switch.
-    static int gameover_slot = getenv("WWHD_TEST_GAMEOVER_SAVE") ? atoi(getenv("WWHD_TEST_GAMEOVER_SAVE")) : 0;
+    // Requires PMCS_PROC_DIGEST and PMCS_FULL_SAVE_STATES=1; never runs without this switch.
+    static int gameover_slot = getenv("PMCS_TEST_GAMEOVER_SAVE") ? atoi(getenv("PMCS_TEST_GAMEOVER_SAVE")) : 0;
     if (gameover_slot > 0 && g_gameover_proc && ld16(g_gameover_proc + 8) == 0x1E3 && ld8(g_gameover_proc + 0x110) == 3) {
         ss::request_save(gameover_slot);
         LOG("[test] Game Over save-window handoff: save slot %d", gameover_slot);
@@ -182,9 +184,9 @@ void tick(double t, bool ended) {
     }
 
     // Opt-in Game Over diagnostic: controller-read boundaries, before the next logic step.
-    // Scalar state only; no save data or assets. WWHD_TEST_GAMEOVER_TRACE=path.
-    if (getenv("WWHD_TEST_GAMEOVER_TRACE")) {
-        static FILE* trace = fopen(getenv("WWHD_TEST_GAMEOVER_TRACE"), "w");
+    // Scalar state only; no save data or assets. PMCS_TEST_GAMEOVER_TRACE=path.
+    if (getenv("PMCS_TEST_GAMEOVER_TRACE")) {
+        static FILE* trace = fopen(getenv("PMCS_TEST_GAMEOVER_TRACE"), "w");
         const uint32_t play = GD(0x1046F0B0), mgr = ld32(GD(0x101F86B4));
         const uint32_t f = mgr ? ld32(mgr + 0x440) : 0;
         const uint32_t ui = ld32(GD(0x101F8344));
@@ -199,19 +201,19 @@ void tick(double t, bool ended) {
         }
     }
 
-    // Opt-in live preset regression: WWHD_TEST_CONTROLS=t:path loads a private
+    // Opt-in live preset regression: PMCS_TEST_CONTROLS=t:path loads a private
     // controls JSON once at scenario time t. Apply through the same live mapping
     // setter as the Controls window, without writing the user's controls file.
     struct ControlsReload { double at = 0; std::string path; bool done = false; };
     static ControlsReload controls = [] {
         ControlsReload result;
-        if (const char* value = getenv("WWHD_TEST_CONTROLS")) {
+        if (const char* value = getenv("PMCS_TEST_CONTROLS")) {
             char* end = nullptr;
             result.at = strtod(value, &end);
             if (end != value && std::isfinite(result.at) && result.at >= 0 && *end == ':' && end[1])
                 result.path = end + 1; // retain colons in Windows drive paths
             else
-                LOG("[test] invalid WWHD_TEST_CONTROLS (expected seconds:path)");
+                LOG("[test] invalid PMCS_TEST_CONTROLS (expected seconds:path)");
         }
         return result;
     }();
@@ -227,8 +229,8 @@ void tick(double t, bool ended) {
         }
     }
     static bool timing_done = false;
-    if (!timing_done && getenv("WWHD_TEST_TIMED_WAITS") &&
-        t >= (getenv("WWHD_TEST_TIMED_WAITS_AT") ? atof(getenv("WWHD_TEST_TIMED_WAITS_AT")) : 0) && threads::current()) {
+    if (!timing_done && getenv("PMCS_TEST_TIMED_WAITS") &&
+        t >= (getenv("PMCS_TEST_TIMED_WAITS_AT") ? atof(getenv("PMCS_TEST_TIMED_WAITS_AT")) : 0) && threads::current()) {
         timing_done = true;
         timing_checks();
     }
@@ -246,8 +248,8 @@ void tick(double t, bool ended) {
         }
         return modes;
     };
-    static auto controllers = parse_modes("WWHD_TEST_CONTROLLER");
-    static auto checks = parse_modes("WWHD_TEST_CONTROLLER_CHECK");
+    static auto controllers = parse_modes("PMCS_TEST_CONTROLLER");
+    static auto checks = parse_modes("PMCS_TEST_CONTROLLER_CHECK");
     for (auto& [at, mode] : controllers) if (mode && t >= at) {
         input::set_pro_controller(mode == 2);
         LOG("[test] controller set %d at %.3f", mode, t);
@@ -263,17 +265,17 @@ void tick(double t, bool ended) {
             input::pro_controller() == (mode == 2) ? "PASS" : "FAIL", mode, input::pro_controller() ? 2 : 1, t, guest_mode());
         mode = 0;
     }
-    if (getenv("WWHD_TEST_CONTROLLER_TRACE")) {  // every change of the host or game controller mode
+    if (getenv("PMCS_TEST_CONTROLLER_TRACE")) {  // every change of the host or game controller mode
         static int last_host = -1, last_game = -2;
         int host = input::pro_controller() ? 2 : 1, game = guest_mode();
         if (host != last_host || game != last_game)
             LOG("[test] controller trace host %d game mode %d at %.3f", host, game, t);
         last_host = host, last_game = game;
     }
-    // WWHD_TEST_SAVE=t:slot,... uses the selected kind (WWHD_FULL_SAVE_STATES=0|1).
+    // PMCS_TEST_SAVE=t:slot,... uses the selected kind (PMCS_FULL_SAVE_STATES=0|1).
     static std::vector<std::pair<double, int>> saves = [] {
         std::vector<std::pair<double, int>> v;
-        for (const char* e = getenv("WWHD_TEST_SAVE"); e && *e;) {
+        for (const char* e = getenv("PMCS_TEST_SAVE"); e && *e;) {
             double at; int slot, n;
             if (sscanf(e, "%lf:%d%n", &at, &slot, &n) != 2) break;
             v.emplace_back(at, slot);
@@ -288,10 +290,10 @@ void tick(double t, bool ended) {
         LOG("[test] t=%.3f save slot %d", t, slot);
         slot = 0;
     }
-    // WWHD_TEST_LOAD=t:slot,... loads a save state at scenario time t (once each)
+    // PMCS_TEST_LOAD=t:slot,... loads a save state at scenario time t (once each)
     static std::vector<std::pair<double, int>> loads = [] {
         std::vector<std::pair<double, int>> v;
-        for (const char* e = getenv("WWHD_TEST_LOAD"); e && *e;) {
+        for (const char* e = getenv("PMCS_TEST_LOAD"); e && *e;) {
             double at; int slot, n;
             if (sscanf(e, "%lf:%d%n", &at, &slot, &n) != 2) break;
             v.push_back({at, slot});
@@ -307,9 +309,9 @@ void tick(double t, bool ended) {
             ss::request_load(slot);
             slot = 0;
         }
-    // WWHD_TEST_SCENECHANGE=t: at scenario time t the game is asked to enter its current stage again at
+    // PMCS_TEST_SCENECHANGE=t: at scenario time t the game is asked to enter its current stage again at
     // the start point (dComIfGp next stage := start stage, enabled): a scene change wherever Link is
-    static double sc_t = getenv("WWHD_TEST_SCENECHANGE") ? atof(getenv("WWHD_TEST_SCENECHANGE")) : -1;
+    static double sc_t = getenv("PMCS_TEST_SCENECHANGE") ? atof(getenv("PMCS_TEST_SCENECHANGE")) : -1;
     if (sc_t >= 0 && t >= sc_t) {
         sc_t = -1;
         const uint32_t kPlay = GD(0x1046F0B0), kStart = kPlay + 0x5134, kNext = kPlay + 0x5140;
@@ -328,15 +330,15 @@ void tick(double t, bool ended) {
         // (frame interpolation: the read runs after a pass without logic drew, and the actors that pass drew are put back
         // at the start of the next pass, interp.cpp actors_put_back: a poke into such an actor was undone before the
         // logic saw it, e.g. the Medli talk route's Medli position poke. Applied again right after that put-back.
-        // NC: WWHD_TEST_POKE_AT_READ=1, the read only, as before)
-        static const bool at_read = getenv("WWHD_TEST_POKE_AT_READ") && atoi(getenv("WWHD_TEST_POKE_AT_READ"));
+        // NC: PMCS_TEST_POKE_AT_READ=1, the read only, as before)
+        static const bool at_read = getenv("PMCS_TEST_POKE_AT_READ") && atoi(getenv("PMCS_TEST_POKE_AT_READ"));
         if (interp::enabled() && !at_read) g_poke_again.push_back({a, p.bytes});
     }
-    static const char* sd = getenv("WWHD_SAVEINFO_DUMP");
+    static const char* sd = getenv("PMCS_SAVEINFO_DUMP");
     if (!sd) return;
     static std::vector<double> at = [] {
         std::vector<double> v;
-        for (const char* e = getenv("WWHD_SAVEINFO_AT"); e && *e;) {
+        for (const char* e = getenv("PMCS_SAVEINFO_AT"); e && *e;) {
             char* end;
             v.push_back(strtod(e, &end));
             if (*end != ',') break;
@@ -362,7 +364,7 @@ namespace {
 struct DumpSpec { FILE* f; uint32_t fn; uint32_t size; bool link; };
 std::vector<DumpSpec> parse_dumps() {
     std::vector<DumpSpec> v;
-    const char* e = getenv("WWHD_ACTOR_DUMP");
+    const char* e = getenv("PMCS_ACTOR_DUMP");
     while (e && *e) {
         const char* c1 = strchr(e, ':');
         if (!c1) break;
@@ -406,15 +408,15 @@ void after_execute(uint32_t proc, uint32_t fn, bool is_link) {
         if (++n % 64 == 0) fflush(d.f);
     }
 }
-// WWHD_RNG_TRACE=path: before each full-pass execute of Link: logic step and cM_rnd's seeds
+// PMCS_RNG_TRACE=path: before each full-pass execute of Link: logic step and cM_rnd's seeds
 void rng_trace() {
-    static FILE* f = getenv("WWHD_RNG_TRACE") ? fopen(getenv("WWHD_RNG_TRACE"), "w") : nullptr;
+    static FILE* f = getenv("PMCS_RNG_TRACE") ? fopen(getenv("PMCS_RNG_TRACE"), "w") : nullptr;
     if (!f || interp::hold_pass()) return;
     fprintf(f, "%llu %08X %08X %08X", (unsigned long long)interp::logic_steps(), ld32(GD(0x101FF9D4)), ld32(GD(0x101FF9D4) + 4), ld32(GD(0x101FF9D4) + 8));
-    // WWHD_MEM_WATCH=addr:len,... adds those bytes (hex) to each line
+    // PMCS_MEM_WATCH=addr:len,... adds those bytes (hex) to each line
     static std::vector<std::pair<uint32_t, uint32_t>> w = [] {
         std::vector<std::pair<uint32_t, uint32_t>> v;
-        for (const char* e = getenv("WWHD_MEM_WATCH"); e && *e;) {
+        for (const char* e = getenv("PMCS_MEM_WATCH"); e && *e;) {
             char* end;
             uint32_t a = (uint32_t)strtoul(e, &end, 16), n = 4;
             if (*end == ':') n = (uint32_t)strtoul(end + 1, &end, 16);
@@ -433,18 +435,18 @@ void rng_trace() {
     if (++n % 30 == 0) fflush(f);
 }
 bool dumping() {
-    static const bool on = getenv("WWHD_ACTOR_DUMP") || getenv("WWHD_RNG_TRACE") || getenv("WWHD_MEM_DUMP") || getenv("WWHD_LINK_PRE") || getenv("WWHD_LINK_WARP");
+    static const bool on = getenv("PMCS_ACTOR_DUMP") || getenv("PMCS_RNG_TRACE") || getenv("PMCS_MEM_DUMP") || getenv("PMCS_LINK_PRE") || getenv("PMCS_LINK_WARP");
     return on;
 }
-// WWHD_PROC_DIGEST=path (comparisons of two builds, e.g. tools/decomp_build/compare.py): after
+// PMCS_PROC_DIGEST=path (comparisons of two builds, e.g. tools/decomp_build/compare.py): after
 // every process execute one line: logic step, process id, profile name, size (process_profile_definition
 // +0x10), a 64-bit FNV-1a hash of the whole process, the execute function (actors), and for actors
 // (size >= fopAc_ac_c 0x3AC) the raw words of current.pos (+0x314).
-// WWHD_PROC_DIGEST_SKIP=NAME:OFF:LEN[:STRIDE:COUNT],... leaves bytes out of the hash (known run-to-run
+// PMCS_PROC_DIGEST_SKIP=NAME:OFF:LEN[:STRIDE:COUNT],... leaves bytes out of the hash (known run-to-run
 // noise, e.g. bytes the game never initialises), optionally repeated COUNT times STRIDE apart; NAME *
 // is any process.
 static FILE* proc_digest_file() {
-    static FILE* f = getenv("WWHD_PROC_DIGEST") ? fopen(getenv("WWHD_PROC_DIGEST"), "w") : nullptr;
+    static FILE* f = getenv("PMCS_PROC_DIGEST") ? fopen(getenv("PMCS_PROC_DIGEST"), "w") : nullptr;
     return f;
 }
 bool digesting() {
@@ -466,7 +468,7 @@ void proc_digest(uint32_t proc) {
     struct Skip { int name; uint32_t off, len; };
     static std::vector<Skip> skips = [] {
         std::vector<Skip> v;
-        for (const char* e = getenv("WWHD_PROC_DIGEST_SKIP"); e && *e;) {
+        for (const char* e = getenv("PMCS_PROC_DIGEST_SKIP"); e && *e;) {
             char* end;
             int name = (int)strtol(e, &end, 16);
             if (*e == '*') { name = -1; end = (char*)e + 1; }  // any process
@@ -486,7 +488,7 @@ void proc_digest(uint32_t proc) {
     }();
     int16_t pname = (int16_t)ld16(proc + 8);
     if (pname == 0x1E3) g_gameover_proc = proc;
-    if (pname == 0x1E3 && getenv("WWHD_TEST_GAMEOVER_TRACE")) {
+    if (pname == 0x1E3 && getenv("PMCS_TEST_GAMEOVER_TRACE")) {
         static int last = -1;
         int state = ld8(proc + 0x110);
         if (state != last) {
@@ -497,13 +499,13 @@ void proc_digest(uint32_t proc) {
         }
     }
 
-    // WWHD_PROC_DIGEST_DUMP=NAME:path also writes the hashed bytes of the processes with that profile
-    // name as ADMP records (step, process, size, bytes; see WWHD_ACTOR_DUMP) to path
+    // PMCS_PROC_DIGEST_DUMP=NAME:path also writes the hashed bytes of the processes with that profile
+    // name as ADMP records (step, process, size, bytes; see PMCS_ACTOR_DUMP) to path
     static int dump_name = -2;
     static FILE* dump_file = nullptr;
     if (dump_name == -2) {
         dump_name = -1;
-        if (const char* e = getenv("WWHD_PROC_DIGEST_DUMP")) {
+        if (const char* e = getenv("PMCS_PROC_DIGEST_DUMP")) {
             char* end;
             dump_name = (int)strtol(e, &end, 16);
             dump_file = *end == ':' ? fopen(end + 1, "wb") : nullptr;
@@ -520,11 +522,11 @@ void proc_digest(uint32_t proc) {
     // at +0x142 / +0x182 is a draw-side double-buffer index, flipped by each draw (how many draws a logic
     // step gets depends on real-time pacing): left out
     std::vector<uint32_t> auto_skip;
-    static const bool anm_cache = getenv("WWHD_PROC_DIGEST_ANM_CACHE") && atoi(getenv("WWHD_PROC_DIGEST_ANM_CACHE"));
-    // WWHD_PROC_DIGEST_LINE_LINKS=1: their +0 too, mpNextLineMat: the link of the line sort packet's
+    static const bool anm_cache = getenv("PMCS_PROC_DIGEST_ANM_CACHE") && atoi(getenv("PMCS_PROC_DIGEST_ANM_CACHE"));
+    // PMCS_PROC_DIGEST_LINE_LINKS=1: their +0 too, mpNextLineMat: the link of the line sort packet's
     // list of materials drawn this frame (mDoExt_3DlineMatSortPacket::setMat, cleared by its reset
     // 025EDBC0 when the draw buffers are reset): draw-list state, not game state
-    static const bool line_links = getenv("WWHD_PROC_DIGEST_LINE_LINKS") && atoi(getenv("WWHD_PROC_DIGEST_LINE_LINKS"));
+    static const bool line_links = getenv("PMCS_PROC_DIGEST_LINE_LINKS") && atoi(getenv("PMCS_PROC_DIGEST_LINE_LINKS"));
     auto line_link = [&](uint32_t o) {
         if (line_links)
             for (uint32_t k = 0; k < 4; k++) auto_skip.push_back(o - 0x130 + k);
@@ -533,7 +535,7 @@ void proc_digest(uint32_t proc) {
         uint32_t w = ld32(proc + o);
         if (w == GD(0x10058DC0u)) { auto_skip.push_back(o - 0x130 + 0x142); line_link(o); }
         else if (w == GD(0x10058DF0u)) { auto_skip.push_back(o - 0x130 + 0x182); line_link(o); }
-        // WWHD_PROC_DIGEST_ANM_CACHE=1: a material animator's evaluation cache (the frame it last
+        // PMCS_PROC_DIGEST_ANM_CACHE=1: a material animator's evaluation cache (the frame it last
         // evaluated, +0x28; its time block's frame mapping function, loop 027DA9E8 / clamp 027DAAA0,
         // sits 0x14 before it): what drawing evaluated, not game state
         else if (anm_cache && (w == GC(0x027DA9E8u) || w == GC(0x027DAAA0u)) && o + 0x18 <= size)
@@ -554,11 +556,11 @@ void proc_digest(uint32_t proc) {
 }
 }  // namespace test_aids
 
-// WWHD_LIGHT_TRACE=path: point-light registrations (dKy_plight_set/priority_set/cut,
+// PMCS_LIGHT_TRACE=path: point-light registrations (dKy_plight_set/priority_set/cut,
 // dKy_efplight_set/cut) with logic step, full pass and caller
 namespace {
 void light_trace(int fn, Cpu* c) {
-    static FILE* f = getenv("WWHD_LIGHT_TRACE") ? fopen(getenv("WWHD_LIGHT_TRACE"), "w") : nullptr;
+    static FILE* f = getenv("PMCS_LIGHT_TRACE") ? fopen(getenv("PMCS_LIGHT_TRACE"), "w") : nullptr;
     if (!f) return;
     fprintf(f, "%llu %d %d %08X %08X\n", (unsigned long long)interp::logic_steps(), interp::hold_pass() ? 0 : 1, fn, c->r[3], c->lr);
     fflush(f);
@@ -575,9 +577,9 @@ void hook_0255BA9C(Cpu* c) { light_trace(4, c); f_0255BA9C_orig(c); }
 
 namespace ss { uint64_t test_scenario_paused(uint64_t now); }  // savestate.cpp: a test warp's paused loading steps
 namespace test_aids {
-// WWHD_LINK_PRE=path: Link's process (0x8284 bytes) right before each full-pass execute (same record format)
+// PMCS_LINK_PRE=path: Link's process (0x8284 bytes) right before each full-pass execute (same record format)
 uint64_t origin_step();
-// WWHD_LINK_WARP=step:x:y:z:angle[,step:x:y:z:angle...]: each warp once, in order, before Link's execute on the FIRST
+// PMCS_LINK_WARP=step:x:y:z:angle[,step:x:y:z:angle...]: each warp once, in order, before Link's execute on the FIRST
 // step of the 30 Hz frame (decomp build at N steps: game_hooks calls it there; before_execute_link's tick30 call is
 // then a no-op for that warp). At N 1 the frame's only step. (Before 2026-11-18 it ran on the tick30 step only, so at
 // N 2 the warp landed between a converted Link's two steps: B's step 2 saw a frame that started at the old place,
@@ -588,7 +590,7 @@ void link_warp(uint32_t proc, bool before_tick30) {
     static size_t warps_done = 0;
     // (the first step at N > 1 is a hold pass for the interpolation; the warp still applies there)
     if ((before_tick30 || !interp::hold_pass()) && origin_step()) {
-        if (const char* e = getenv("WWHD_LINK_WARP")) {
+        if (const char* e = getenv("PMCS_LINK_WARP")) {
             for (size_t i = 0; i < warps_done && e; i++) { e = strchr(e, ','); if (e) e++; }
             unsigned long long step; float x,y,z; int angle;
             // (the scenario clock: logic steps since the origin minus a test warp's paused loading steps, as the scripted
@@ -611,7 +613,7 @@ void link_warp(uint32_t proc, bool before_tick30) {
 }
 void before_execute_link(uint32_t proc) {
     link_warp(proc, false);
-    // WWHD_MEM_DUMP=path:addr:size[,path:addr:size...]: that memory before each full-pass execute of Link (same record
+    // PMCS_MEM_DUMP=path:addr:size[,path:addr:size...]: that memory before each full-pass execute of Link (same record
     // format), each range to its own file; ADDR may be *PTR+OFF (the range starts at the u32 at PTR plus OFF, read once,
     // at the first record: e.g. a packet behind a pointer)
     struct MemDump { FILE* f; uint32_t a, n; std::string spec; };
@@ -619,7 +621,7 @@ void before_execute_link(uint32_t proc) {
     static bool md_init = false;
     if (!md_init) {
         md_init = true;
-        if (const char* e = getenv("WWHD_MEM_DUMP")) {
+        if (const char* e = getenv("PMCS_MEM_DUMP")) {
             std::string all(e);
             size_t p0 = 0;
             while (p0 <= all.size()) {
@@ -661,7 +663,7 @@ void before_execute_link(uint32_t proc) {
             fflush(d.f);
         }
     }
-    static FILE* f = getenv("WWHD_LINK_PRE") ? fopen(getenv("WWHD_LINK_PRE"), "wb") : nullptr;
+    static FILE* f = getenv("PMCS_LINK_PRE") ? fopen(getenv("PMCS_LINK_PRE"), "wb") : nullptr;
     if (!f || interp::hold_pass()) return;
     uint64_t step = interp::logic_steps();
     uint32_t full = 1, size = 0x8284;
@@ -679,10 +681,10 @@ namespace test_aids {
 uint64_t g_origin_step = 0;
 namespace {
 const char* event_path() {
-    static const char* p = getenv("WWHD_EVENT_TIMELINE");
+    static const char* p = getenv("PMCS_EVENT_TIMELINE");
     return p;
 }
-// WWHD_EVENT_TIMELINE's event-end save-info dumps (.endK, .endK.p1 / .p2): taken at a 30 Hz frame boundary, the state
+// PMCS_EVENT_TIMELINE's event-end save-info dumps (.endK, .endK.p1 / .p2): taken at a 30 Hz frame boundary, the state
 // at the end of a 30 Hz frame. In the decomp build they run from the true 60 step driver as each frame's first logic
 // step begins (at N > 1 the logic-step boundary below falls between the frame's first step and its tick30 step,
 // so a dump there held the first step's frame-level work (process creation, the play scene) but not yet the tick30
@@ -741,7 +743,7 @@ void logic_step(uint64_t step) {
         if (!g_frame_hooked) event_end_dumps(event_path());
     }
     static FILE* timeline = [] {
-        const char* path = getenv("WWHD_LOGIC_TIMELINE");
+        const char* path = getenv("PMCS_LOGIC_TIMELINE");
         return path ? fopen(path, "w") : nullptr;
     }();
     if (!timeline || !g_origin_step) return;
@@ -754,29 +756,29 @@ void set_origin_step(uint64_t s) {
     g_origin_step = s;
     logic_step(s);
 #if WWHD_DECOMP
-    t60::at_origin(s);  // (test aid WWHD_T60_AT_ORIGIN; no-op without it)
+    t60::at_origin(s);  // (test aid PMCS_T60_AT_ORIGIN; no-op without it)
 #endif
 }
 uint64_t origin_step() { return g_origin_step; }
 }
 
-// debug: WWHD_TEVLOG=path: dScnKy_env_light_c::settingTevStruct (025626A4) calls: step, full, type (r4), tevStr (r6)
+// debug: PMCS_TEVLOG=path: dScnKy_env_light_c::settingTevStruct (025626A4) calls: step, full, type (r4), tevStr (r6)
 extern "C" void f_025626A4_orig(Cpu* c);
 void interp_tevstr_keep(uint32_t tevstr);
 extern "C" void hook_025626A4(Cpu* c) {
-    static FILE* f = getenv("WWHD_TEVLOG") ? fopen(getenv("WWHD_TEVLOG"), "w") : nullptr;
+    static FILE* f = getenv("PMCS_TEVLOG") ? fopen(getenv("PMCS_TEVLOG"), "w") : nullptr;
     if (f) fprintf(f, "%llu %d %d %08X %08X %08X\n", (unsigned long long)interp::logic_steps(), interp::hold_pass() ? 0 : 1, (int)c->r[4], c->r[5], c->r[6], c->lr);
     interp_tevstr_keep(c->r[6]);  // (interp.cpp: passes without logic leave it as the step's logic left it)
     f_025626A4_orig(c);
 }
 void interp_exact_cull(Cpu* c, void (*orig)(Cpu*));  // interp.cpp
-// debug: WWHD_CULLLOG=path: fopAcM_cullingCheck (025D6CE8): step, full, actor, result
+// debug: PMCS_CULLLOG=path: fopAcM_cullingCheck (025D6CE8): step, full, actor, result
 extern "C" void f_025D6CE8_orig(Cpu* c);
 namespace test_aids { uint64_t origin_step(); }
 extern "C" void hook_025D6CE8(Cpu* c) {
-    // debug: WWHD_T60_PAGEHASH=step:actor:path writes a hash per 4 KB page of 10000000..4A000000 at that
+    // debug: PMCS_T60_PAGEHASH=step:actor:path writes a hash per 4 KB page of 10000000..4A000000 at that
     // actor's culling check on the full pass of that scenario step (to diff two runs)
-    static const char* ph = getenv("WWHD_T60_PAGEHASH");
+    static const char* ph = getenv("PMCS_T60_PAGEHASH");
     if (ph && test_aids::origin_step() && !interp::hold_pass()) {
         static uint64_t st = strtoull(ph, nullptr, 10);
         static uint32_t act = (uint32_t)strtoul(strchr(ph, ':') + 1, nullptr, 16);
@@ -794,10 +796,10 @@ extern "C" void hook_025D6CE8(Cpu* c) {
             }
         }
     }
-    static FILE* f = getenv("WWHD_CULLLOG") ? fopen(getenv("WWHD_CULLLOG"), "w") : nullptr;
+    static FILE* f = getenv("PMCS_CULLLOG") ? fopen(getenv("PMCS_CULLLOG"), "w") : nullptr;
     uint32_t a = c->r[3];
     std::string ctx;
-    static const bool with_ctx = !getenv("WWHD_CULLLOG_BRIEF");  // (WWHD_CULLLOG_BRIEF=1: results only)
+    static const bool with_ctx = !getenv("PMCS_CULLLOG_BRIEF");  // (PMCS_CULLLOG_BRIEF=1: results only)
     if (f && with_ctx) {
         char t[16];
         for (uint32_t o = 0; o < 0x30; o += 4) { snprintf(t, sizeof t, " %08X", ld32(GD(0x104B45F8) + o)); ctx += t; }
@@ -813,10 +815,10 @@ extern "C" void hook_025D6CE8(Cpu* c) {
     interp_exact_cull(c, f_025D6CE8_orig);  // (interp.cpp: the exact camera on blended logic passes)
     if (f) fprintf(f, "%llu %d %08X %d%s\n", (unsigned long long)interp::logic_steps(), interp::hold_pass() ? 0 : 1, a, (int)c->r[3], ctx.c_str());
 }
-// debug: WWHD_BOOTDBG=1 logs agl shader program archive setup (02786520 / 027B8904): boot crash hunt
+// debug: PMCS_BOOTDBG=1 logs agl shader program archive setup (02786520 / 027B8904): boot crash hunt
 extern "C" void f_02786520_orig(Cpu* c);
 extern "C" void hook_02786520(Cpu* c) {
-    static const bool on = getenv("WWHD_BOOTDBG") != nullptr;
+    static const bool on = getenv("PMCS_BOOTDBG") != nullptr;
     if (on) {
         uint32_t ar = c->r[4];
         LOG("[bootdbg] 02786520 this=%08X archive=%08X vt=%08X getFile=%08X", c->r[3], ar, ar ? ld32(ar + 0x10) : 0,
@@ -827,27 +829,27 @@ extern "C" void hook_02786520(Cpu* c) {
 namespace { void wp_arm(uint32_t guest_lo, uint32_t size); }
 extern "C" void f_027B8904_orig(Cpu* c);
 extern "C" void hook_027B8904(Cpu* c) {
-    static const bool on = getenv("WWHD_BOOTDBG") != nullptr;
+    static const bool on = getenv("PMCS_BOOTDBG") != nullptr;
     if (on)
         LOG("[bootdbg] 027B8904 obj=%08X fb=%08X sharc=%08X flags=%X", c->r[3], ld32(c->r[4]), ld32(c->r[5]), c->r[6]);
     uint32_t obj = c->r[3];
-    // WWHD_BOOTDBG_SLOW=ms: stall each archive init (a slow machine) to make boot timing races reproducible
-    static const int slow = getenv("WWHD_BOOTDBG_SLOW") ? atoi(getenv("WWHD_BOOTDBG_SLOW")) : 0;
+    // PMCS_BOOTDBG_SLOW=ms: stall each archive init (a slow machine) to make boot timing races reproducible
+    static const int slow = getenv("PMCS_BOOTDBG_SLOW") ? atoi(getenv("PMCS_BOOTDBG_SLOW")) : 0;
     if (slow) std::this_thread::sleep_for(std::chrono::milliseconds(slow));
     f_027B8904_orig(c);
     if (on) {
         uint32_t a = ld32(obj + 0x20);
         LOG("[bootdbg] 027B8904 done obj=%08X n=%u arr=%08X e0.7c=%08X", obj, ld32(obj + 0x1c), a, a ? ld32(a + 0x7c) : 0);
         static bool armed = false;
-        if (!armed && getenv("WWHD_BOOTDBG_PROT") && a) { armed = true; wp_arm(a, ld32(obj + 0x1c) * 0x84); }
+        if (!armed && getenv("PMCS_BOOTDBG_PROT") && a) { armed = true; wp_arm(a, ld32(obj + 0x1c) * 0x84); }
     }
 }
-// WWHD_BOOTDBG_PROT=1: after the first agl program archive (obj 226FE868) is set up, its program
+// PMCS_BOOTDBG_PROT=1: after the first agl program archive (obj 226FE868) is set up, its program
 // array's host page is write-protected; every write fault logs the writing thread and backtrace (the
 // page is re-protected 0.2 ms later), to find who corrupts it
 namespace {
-#ifdef _WIN32
-void wp_arm(uint32_t, uint32_t) { LOG("[wp] WWHD_BOOTDBG_PROT is not available on Windows"); }
+#if defined(_WIN32) || defined(__ANDROID__) || defined(__SWITCH__)
+void wp_arm(uint32_t, uint32_t) { LOG("[wp] PMCS_BOOTDBG_PROT unavailable on this platform"); }
 #else
 std::atomic<uintptr_t> g_wp_lo{0}, g_wp_hi{0};
 std::atomic<bool> g_wp_armed{false};
@@ -900,7 +902,7 @@ void wp_arm(uint32_t guest_lo, uint32_t size) {
 }  // namespace
 extern "C" void f_027B82B8_orig(Cpu* c);
 extern "C" void hook_027B82B8(Cpu* c) {
-    static const bool on = getenv("WWHD_BOOTDBG") != nullptr;
+    static const bool on = getenv("PMCS_BOOTDBG") != nullptr;
     uint32_t obj = c->r[3];
     auto st = [&](const char* w) {
         uint32_t a = ld32(obj + 0x20);
@@ -910,13 +912,13 @@ extern "C" void hook_027B82B8(Cpu* c) {
     f_027B82B8_orig(c);
     if (on) st("out");
 }
-// debug: WWHD_HEAPLOG=1 logs each new (heap, thread) pair of sead::ExpHeap::alloc (02753D6C) with the
+// debug: PMCS_HEAPLOG=1 logs each new (heap, thread) pair of sead::ExpHeap::alloc (02753D6C) with the
 // heap's lock flag (+0x90 bit 0)
 #include <mutex>
 #include <set>
 extern "C" void f_02753D6C_orig(Cpu* c);
 extern "C" void hook_02753D6C(Cpu* c) {
-    static const bool on = getenv("WWHD_HEAPLOG") != nullptr;
+    static const bool on = getenv("PMCS_HEAPLOG") != nullptr;
     if (on) {
         static std::mutex m;
         static std::set<std::pair<uint32_t, uint32_t>> seen;
@@ -925,7 +927,9 @@ extern "C" void hook_02753D6C(Cpu* c) {
         if (seen.insert({h, t}).second) {
             char name[64] = "";
 #ifndef _WIN32
+#ifndef __SWITCH__
             pthread_getname_np(pthread_self(), name, sizeof name);
+#endif
 #endif
             LOG("[heaplog] heap %08X (flags %08X, %08X..%08X) first alloc by \"%s\" (%08X) size %X lr %08X", h, ld32(h + 0x90),
                 ld32(h + 0x20), ld32(h + 0x20) + ld32(h + 0x24), name, t, c->r[4], c->lr);

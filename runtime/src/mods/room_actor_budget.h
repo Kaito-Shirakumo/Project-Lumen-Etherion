@@ -4,7 +4,7 @@
 // (story_world_manifest.h, story_actors.cpp) and the editor read it; the stage builder has no limit of its own.
 //
 // The numbers are measured (docs/mod-stages.md "How many actors a room holds": Nintendo's rooms, what each kind costs, what
-// breaks first; measure again with WWHD_ROOM_LOAD_TRACE, room_load_trace.h). In short:
+// breaks first; measure again with PMCS_ROOM_LOAD_TRACE, room_load_trace.h). In short:
 // - one room: a budget of points, as many as Nintendo's fullest room places actors (Outset, 474, most of them grass and
 //   flowers). A kind's points follow its CPU time in a logic step: about 25 us of the game thread on an M3 Max for one point
 //   (a pot), up to 55 for two, about 100 to 300 for four; a kind nobody has measured counts four;

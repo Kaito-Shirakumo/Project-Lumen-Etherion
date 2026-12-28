@@ -12,7 +12,7 @@
 // counted as hidden. The hook sends the cells to the render thread instead (OP_PEEK_Z), which
 // copies those pixels of the main depth buffer and writes the answers once the GPU is done: a
 // frame later, which the game expects anyway (it judges the previous step's answers and asks
-// again). WWHD_PEEKZ=0 keeps the game's own function.
+// again). PMCS_PEEKZ=0 keeps the game's own function.
 #include <algorithm>
 #include <cstdlib>
 #include <vector>
@@ -25,8 +25,8 @@
 extern "C" void f_0252E388_orig(Cpu* c);  // dDlst_peekZ_c::peekData
 
 extern "C" void hook_0252E388(Cpu* c) {
-    static const bool off = [] { const char* e = getenv("WWHD_PEEKZ"); return e && atoi(e) == 0; }();
-    static const bool log = getenv("WWHD_PEEKZ_LOG") != nullptr;
+    static const bool off = [] { const char* e = getenv("PMCS_PEEKZ"); return e && atoi(e) == 0; }();
+    static const bool log = getenv("PMCS_PEEKZ_LOG") != nullptr;
     if (off) { f_0252E388_orig(c); return; }
     const uint32_t obj = c->r[3];
     const uint32_t n = std::min<uint32_t>(ld8(obj), 64);
@@ -70,7 +70,7 @@ void write_answer(uint64_t ticket, uint32_t dst, uint32_t depth) {  // under g_p
     if (!dst || g_completed[dst] >= ticket) return;
     g_completed[dst] = ticket;
     st32(dst, depth);
-    static const bool log = getenv("WWHD_PEEKZ_LOG") != nullptr;
+    static const bool log = getenv("PMCS_PEEKZ_LOG") != nullptr;
     if (log) LOG("[peekz] %08X: %06X", dst, depth);
 }
 }
@@ -79,9 +79,9 @@ void force_mode_for_test(int m) { g_forced_mode = m; }
 int mode() {
     if (const int f = g_forced_mode.load(); f >= 0) return f;
     static const int m = [] {
-        const char* e = getenv("WWHD_PEEKZ_SYNC");
+        const char* e = getenv("PMCS_PEEKZ_SYNC");
         const int v = e && *e ? atoi(e) : 3;
-        if (v != 3) LOG("[peekz] WWHD_PEEKZ_SYNC=%d: %s", v, v == 0 ? "answers whenever the GPU frame completes (not deterministic)"
+        if (v != 3) LOG("[peekz] PMCS_PEEKZ_SYNC=%d: %s", v, v == 0 ? "answers whenever the GPU frame completes (not deterministic)"
                         : v == 1 ? "test: answers one step after the request, as on the Wii U"
                         : v == 2 ? "test: one step after, with a synchronous copy at each peek" : "unknown, using 3");
         return v >= 0 && v <= 3 ? v : 3;

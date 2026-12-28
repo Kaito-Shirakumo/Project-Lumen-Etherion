@@ -28,9 +28,9 @@
 //
 // N = 1 (and every 30 Hz fallback frame): unchanged.
 // PLAYER at N = 1 with frame interpolation: once per logic step, as CTL (normal port PR #627; fades at double speed
-// before). debug: WWHD_SND_PLAYER_EVERY_PASS=1 runs it on every pass again.
-// debug: WWHD_T60_AUD=0 runs CTL / PLAYER as before (frame interpolation's rules) (the switch; default on).
-// debug: WWHD_T60_AUD_STATS=1 logs every 5 s how often CTL / PLAYER / LISTENER ran per pass kind
+// before). debug: PMCS_SND_PLAYER_EVERY_PASS=1 runs it on every pass again.
+// debug: PMCS_T60_AUD=0 runs CTL / PLAYER as before (frame interpolation's rules) (the switch; default on).
+// debug: PMCS_T60_AUD_STATS=1 logs every 5 s how often CTL / PLAYER / LISTENER ran per pass kind
 //        [30 Hz: no interpolation / tick30 / earlier step / plain in-between], and the SE starts let through or held.
 #pragma once
 #include <cstdint>
@@ -52,7 +52,7 @@ bool camera_group_counts();
 bool camera_map_counts();
 bool se_step_logic();
 void ui_step(bool enter);  // t60_ui.cpp: a converted UI system's step begins (true) / ends (false)
-// WWHD_T60_AUD_STATS: count one call (ran: it did its work)
+// PMCS_T60_AUD_STATS: count one call (ran: it did its work)
 void count(What w, bool ran);
 }  // namespace t60::audio
 

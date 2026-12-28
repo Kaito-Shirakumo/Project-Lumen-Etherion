@@ -223,7 +223,7 @@ struct Sail {
 } g_sail;
 
 bool trace() {
-    static const bool on = [] { const char* e = getenv("WWHD_NOTEBOOK_TRACE"); return e && *e == '1'; }();
+    static const bool on = [] { const char* e = getenv("PMCS_NOTEBOOK_TRACE"); return e && *e == '1'; }();
     return on;
 }
 
@@ -563,18 +563,18 @@ bool pieces_ready() {
     return a.sheet.width && a.card.width && a.underline.width && a.uplate.width && a.bands[0].width && a.bands[1].width && a.bands[2].width;
 }
 // The page's painted art (user artwork, story_notebook_art.h): read once from the folder
-// WWHD_NOTEBOOK_ART names (outside the repository): frame.png, banner.png (the list), frame_notabs.png
+// PMCS_NOTEBOOK_ART names (outside the repository): frame.png, banner.png (the list), frame_notabs.png
 // (optional: the detail page's frame) and sheet.png,
 // card.png, header.png, underline.png, band_cream.png, band_blue.png, band_green.png, plate.png
-// (the detail page). WWHD_NOTEBOOK_HEADER=0 leaves the header band out.
+// (the detail page). PMCS_NOTEBOOK_HEADER=0 leaves the header band out.
 bool g_header = true;
 void load_user_art() {
     static bool tried = false;
     if (tried) return;
     tried = true;
-    const char* dir = getenv("WWHD_NOTEBOOK_ART");
+    const char* dir = getenv("PMCS_NOTEBOOK_ART");
     if (!dir || !*dir) return;
-    const char* header = getenv("WWHD_NOTEBOOK_HEADER");
+    const char* header = getenv("PMCS_NOTEBOOK_HEADER");
     g_header = !(header && *header == '0');
     auto read = [&](const char* file, game_glyph::Bitmap& out, int height, bool crop = true) {
         const std::string path = std::string(dir) + "/" + file;
@@ -1357,7 +1357,7 @@ void hide_icon(uint32_t item) {
 }
 }
 void hide_floating_notebook_icon() {
-    static const bool show = [] { const char* e = getenv("WWHD_NOTEBOOK_SHOW_SENTINEL"); return e && *e == '1'; }();
+    static const bool show = [] { const char* e = getenv("PMCS_NOTEBOOK_SHOW_SENTINEL"); return e && *e == '1'; }();
     if (show) return;
     hide_icon(g_bag_item);
     hide_icon(ld32(GD(0x101F5578)));
@@ -1520,11 +1520,11 @@ float frame_seconds() {
     return std::min(dt, 0.1f);
 }
 
-// research aid: WWHD_CHART_TEST_OPEN=mod:chart:read gives the chart (if Link doesn't own it) and opens it
+// research aid: PMCS_CHART_TEST_OPEN=mod:chart:read gives the chart (if Link doesn't own it) and opens it
 // in the MAP screen's chart list (as "Open chart") at that controller read, once Link is in play
 void chart_test_open(uint32_t read) {
     static bool done = false;
-    const char* e = getenv("WWHD_CHART_TEST_OPEN");
+    const char* e = getenv("PMCS_CHART_TEST_OPEN");
     if (done || !e || !*e || !ld32(kLinkActor)) return;
     char mod[64] = {}, chart[64] = {};
     unsigned at = 0;
@@ -1532,7 +1532,7 @@ void chart_test_open(uint32_t read) {
     done = true;
     const int32_t owned = story_chart::state(mod, chart) > story_chart::kResultNone ? story_chart::kResultOwned : story_chart::give(mod, chart);
     const bool ok = story_chart::open_in_list(mod, chart);
-    LOG("[chart] WWHD_CHART_TEST_OPEN at read %u: \"%s\" state %d, %s", read, chart, owned, ok ? "opened in the chart list" : "not opened");
+    LOG("[chart] PMCS_CHART_TEST_OPEN at read %u: \"%s\" state %d, %s", read, chart, owned, ok ? "opened in the chart list" : "not opened");
 }
 
 // one of the game's events runs (a talk, a cutscene, a door, an item held up)
@@ -1586,11 +1586,11 @@ void pad(input::PadState& p, Cpu* c) {
     if (++ticks % 15 == 0) declared_tick();
     action_rewards(c);
     chart_test_open(ticks);
-    // test aid WWHD_NOTEBOOK_TEST_OPEN=<read>: the page opens at that controller read (visual checks)
+    // test aid PMCS_NOTEBOOK_TEST_OPEN=<read>: the page opens at that controller read (visual checks)
     // (a save without the notebook gets it first, as the world editor's test mode does: test runs use a copy)
-    if (static const long at = getenv("WWHD_NOTEBOOK_TEST_OPEN") ? atol(getenv("WWHD_NOTEBOOK_TEST_OPEN")) : -1; at >= 0 && ticks == uint32_t(at)) {
+    if (static const long at = getenv("PMCS_NOTEBOOK_TEST_OPEN") ? atol(getenv("PMCS_NOTEBOOK_TEST_OPEN")) : -1; at >= 0 && ticks == uint32_t(at)) {
         if (!notebook_owned()) story_mail::own_notebook_for_test();
-        open_page("WWHD_NOTEBOOK_TEST_OPEN");
+        open_page("PMCS_NOTEBOOK_TEST_OPEN");
     }
     bag_icon();
     story_item_buttons::test_assign();
@@ -1806,7 +1806,7 @@ void execute_window(Cpu* c) {
     g_window_step = g_step.load(std::memory_order_relaxed);
     g_bag_item = g_letter_item = 0;
     if (ld32(menu + kMenuWindowMode) != kDeliveryWindow) return;
-    static const char* panes = getenv("WWHD_NOTEBOOK_PANES");  // research aid: the menu layout's panes, once
+    static const char* panes = getenv("PMCS_NOTEBOOK_PANES");  // research aid: the menu layout's panes, once
     static bool dumped = false;
     static unsigned frames = 0;
     if (panes && *panes && g_ui && g_ui->dump && !dumped && ++frames > 40) {

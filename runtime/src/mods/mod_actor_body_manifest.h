@@ -30,9 +30,9 @@ struct Spec {
     Ride ride;std::vector<Zone> zones;Freeze freeze;bool shared=false;
     bool active()const{return ride.enabled||!zones.empty()||freeze.enabled;}
 };
-// The weapon a zone hit reports (wwhd_guest.h WWHD_WEAPON_*), from the attack type bits of the hitting collider.
+// The weapon a zone hit reports (wwhd_guest.h PMCS_WEAPON_*), from the attack type bits of the hitting collider.
 enum class Weapon:uint32_t {Other=0,Sword=1,Boomerang=2,Arrow=3,Bomb=4,Hookshot=5,Hammer=6,Grapple=7,Fire=8,Wind=9};
-// Hit flags (wwhd_guest.h WWHD_HIT_*).
+// Hit flags (wwhd_guest.h PMCS_HIT_*).
 enum HitFlag:uint32_t {FlagFrozen=1,FlagIce=2,FlagFire=4,FlagLight=8,FlagLink=16};
 // dCcD attack type bits (the game's own enum, d_a_obj_leaves.h in the decomp)
 namespace at {inline constexpr uint32_t Sword=0x2,Bomb=0x20,Boomerang=0x40,Fire=0x200,Arrow=0x4000,Hookshot=0x8000,Hammer=0x10000,

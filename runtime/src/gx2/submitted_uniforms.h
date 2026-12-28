@@ -8,7 +8,7 @@
 // scene block (0x2A0 bytes, double-buffered 0x400 apart) to the other half, so those draws bind the
 // half that the job rewrites during frame N+1, while the render thread executes them. Which values
 // such a draw got depended on thread timing (issue: non-identical repeat pictures of the #178 cliff
-// and Forbidden Woods; WWHD_VK_UNIFORM_VERIFY mismatches at guest 3B5B1100..3B5B16FF).
+// and Forbidden Woods; PMCS_VK_UNIFORM_VERIFY mismatches at guest 3B5B1100..3B5B16FF).
 //
 // The fix gives every draw of a called display list the bytes its uniform blocks held when the list
 // was submitted, as the console's GPU (which runs the list right away) reads them:
@@ -150,7 +150,7 @@ public:
     return size <= e.size ? bytes_.data() + e.offset : nullptr;
   }
 #ifdef WWHD_DECOMP_FAST
-  // cheapib b1 (WWHD_CHEAPIB_B1_FAST & 1): find(addr, 0) and block_size(addr) in one lookup (find's cache, else one
+  // cheapib b1 (PMCS_CHEAPIB_B1_FAST & 1): find(addr, 0) and block_size(addr) in one lookup (find's cache, else one
   // binary search): the block's bytes and the bytes held (`held`); nullptr and 0 when the snapshot lacks the block
   const uint8_t* find_held(uint32_t addr, uint32_t& held) const {
     auto& c = cache_[(addr * 2654435761u) >> (32 - kCacheBits)];

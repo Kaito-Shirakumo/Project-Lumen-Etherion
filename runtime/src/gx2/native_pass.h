@@ -1,5 +1,5 @@
 // Native pass and copy descriptions (the port's native renderer: engine-level pass descriptions). Decomp build, fast mode,
-// cmake WWHD_NATIVE_DRAW=ON only; nothing here exists in any other build.
+// cmake PMCS_NATIVE_DRAW=ON only; nothing here exists in any other build.
 //
 // A decompiled site that starts rendering into a set of targets (agl's bindRenderTarget) describes the pass it begins
 // (OP_PASS_BEGIN); a site that clears the pass's attachments describes that as the pass's load intent (OP_PASS_LOAD);
@@ -9,7 +9,7 @@
 // Lowering today: the site still makes its own GX2 calls right after (or before) the description, so the register
 // file, the full draw path and every port feature see exactly what they saw without descriptions; a description adds
 // no register write and does not end a draw packet's lowered state. The render thread keeps the open pass and checks
-// it against the registers at every draw (counters, and with WWHD_NATIVE_DRAW_VERIFY a mismatch is logged): this is
+// it against the registers at every draw (counters, and with PMCS_NATIVE_DRAW_VERIFY a mismatch is logged): this is
 // what a later backend step needs before it may trust the open pass instead of deriving targets and pass per draw.
 // A pass ends at the next OP_PASS_BEGIN, at a copy (store, then copy) and at the swap; OP_PASS_END is for sites that
 // know their end (the hd 3D layer passes, SSAO, bloom, cascade shadow layers).
@@ -17,8 +17,8 @@
 // and, once a site described it (sead's viewport and scissor calls), the viewport and scissor registers; a draw whose
 // viewport or scissor was set by an undescribed call is counted apart (the targets may still be trusted).
 //
-// Run-time switch: WWHD_NATIVE_PASS=0/1 (default: on when packets are on, i.e. unless WWHD_NATIVE_DRAW=0; set, it
-// is independent of WWHD_NATIVE_DRAW). The counter line
+// Run-time switch: PMCS_NATIVE_PASS=0/1 (default: on when packets are on, i.e. unless PMCS_NATIVE_DRAW=0; set, it
+// is independent of PMCS_NATIVE_DRAW). The counter line
 // ("[native-pass] ...", every 300 frames): passes, described draws (targets as described), draws outside a described
 // pass, mismatches, load intents, copies by kind.
 #pragma once
@@ -78,7 +78,7 @@ struct Viewport {
 };
 constexpr uint32_t kViewportWords = sizeof(Viewport) / 4;
 
-bool on();                                      // WWHD_NATIVE_PASS (native_draw::pass_requested)
+bool on();                                      // PMCS_NATIVE_PASS (native_draw::pass_requested)
 void begin(const uint32_t* p, uint32_t n);      // render thread: OP_PASS_BEGIN
 void load(const uint32_t* p, uint32_t n);       // render thread: OP_PASS_LOAD
 void end(const uint32_t* p, uint32_t n);        // render thread: OP_PASS_END
@@ -86,12 +86,12 @@ void copy(const uint32_t* p, uint32_t n);       // render thread: OP_PASS_COPY
 void viewport(const uint32_t* p, uint32_t n);   // render thread: OP_PASS_VIEWPORT
 void note_draw(const uint32_t* regs);           // render thread: a draw (full or packet) about to execute
 void frame_end();                               // render thread: at each swap
-// The backend trusting the open pass (with pass descriptions on; on by default, WWHD_NATIVE_PASS_TRUST=0 turns it off;
+// The backend trusting the open pass (with pass descriptions on; on by default, PMCS_NATIVE_PASS_TRUST=0 turns it off;
 // Vulkan):
 // while the draw just checked (note_draw) lies in a described pass whose every target word matches, the targets the
 // draw path resolved for the pass's previous draw are taken again when nothing else they depend on changed (same
 // frame and surface epoch, eye size, active colour mask and size claim of the pixel program), instead of looking up
-// the surfaces again. WWHD_NATIVE_PASS_TRUST=2: every draw resolves its targets and compares them with the trusted
+// the surfaces again. PMCS_NATIVE_PASS_TRUST=2: every draw resolves its targets and compares them with the trusted
 // ones (mismatches logged and counted). The counters ("trusted target draws" / "resolved") go on the pass line.
 int trust_mode();                               // 0 off, 1 trust, 2 verify
 // the draw of the command just checked (REGS: the registers it was checked with; once): in a described pass, every

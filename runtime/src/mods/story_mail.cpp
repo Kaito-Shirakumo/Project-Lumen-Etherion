@@ -166,7 +166,7 @@ void (*g_original)(Cpu*, uint32_t) = nullptr;
 uint32_t (*g_call)(Cpu*, uint32_t, std::initializer_list<uint32_t>) = nullptr;
 
 bool trace() {
-    static const bool on = [] { const char* e = getenv("WWHD_MAIL_TRACE"); return e && *e == '1'; }();
+    static const bool on = [] { const char* e = getenv("PMCS_MAIL_TRACE"); return e && *e == '1'; }();
     return on;
 }
 
@@ -630,7 +630,7 @@ void get_message(Cpu* c) {
     const uint32_t out = c->r[4];
     settle_muted();
     g_original(c, kGetMessage);
-    static const bool numbers = [] { const char* e = getenv("WWHD_MAIL_MSGLOG"); return e && *e == '1'; }();
+    static const bool numbers = [] { const char* e = getenv("PMCS_MAIL_MSGLOG"); return e && *e == '1'; }();
     if (numbers) LOG("[mail] message %X looked up (lr %08X)", ld32(out + kMsgNumber), c->lr);
     if (g_choice_number && ld32(out + kMsgNumber) == g_choice_number && ld32(out + kMsgSet))
         mute(nullptr, ld32(ld32(out + kMsgSet)), ld32(out + kMsgLabelIndex), g_choice_number);

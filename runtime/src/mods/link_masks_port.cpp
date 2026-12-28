@@ -7,7 +7,7 @@
 // hashes, and find() matches those, so a stale file can never be applied to other texture bytes). Made on
 // the player's machine only; nothing of it is in the repository or uploaded.
 //
-// Test aid WWHD_LINK_COLOURS=<part>=<RRGGBB>[,<part>=<RRGGBB>...] (parts as part_name(): tunic, hair, skin,
+// Test aid PMCS_LINK_COLOURS=<part>=<RRGGBB>[,<part>=<RRGGBB>...] (parts as part_name(): tunic, hair, skin,
 // undershirt, pants, boots, emblem, soles): once the masks are ready, Link's own textures in guest memory are
 // found (their FTEX objects, by size, format and the hash of their bytes), copied with tint() and their
 // surfaces pointed at the copies, as coop_pose.cpp does for the co-op tunics. For screenshots and checks; not
@@ -146,7 +146,7 @@ const Mask* find(const uint8_t* image, uint32_t image_size, const uint8_t* mips,
     return nullptr;
 }
 
-// ---- test aid WWHD_LINK_COLOURS ----
+// ---- test aid PMCS_LINK_COLOURS ----
 namespace {
 uint32_t be32(uint32_t ea) {
     const uint8_t* p = mem::ptr(ea);
@@ -176,7 +176,7 @@ std::vector<Want> parse_colours(const char* s) {
 }  // namespace
 
 void frame() {
-    static const char* env = getenv("WWHD_LINK_COLOURS");
+    static const char* env = getenv("PMCS_LINK_COLOURS");
     static std::vector<Want> want = env && *env ? parse_colours(env) : std::vector<Want>{};
     static unsigned frames = 0, tries = 0;
     static std::vector<uint32_t> done;  // FTEX objects already pointed at a copy

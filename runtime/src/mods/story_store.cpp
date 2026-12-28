@@ -36,7 +36,7 @@ void (*g_original)(Cpu*, uint32_t) = nullptr;
 void (*g_progress_loaded)() = nullptr;
 
 bool trace() {
-    static const bool on = [] { const char* e = getenv("WWHD_STORY_STORE_TRACE"); return e && *e == '1'; }();
+    static const bool on = [] { const char* e = getenv("PMCS_STORY_STORE_TRACE"); return e && *e == '1'; }();
     return on;
 }
 uint8_t* saved_copy(unsigned log) { return mem::ptr(g_memory + kAreaSize * (1 + log)); }

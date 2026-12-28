@@ -16,17 +16,17 @@
 // both calcs (placed(): not in the bar's In state or its normal placement). The pane's translation is
 // put back byte for byte before any logic (layout_exact).
 //
-// NC: WWHD_T60_FLYGAUGE_NEGCTRL=1 (drawn as before). debug: WWHD_T60_FLYGAUGE_LOG=path, one line per pass.
+// NC: PMCS_T60_FLYGAUGE_NEGCTRL=1 (drawn as before). debug: PMCS_T60_FLYGAUGE_LOG=path, one line per pass.
 #pragma once
 
 // (interp::t60_camera_world_time and wwhd_t60_proc_converted: declared by t60_ui.cpp before the include)
 
 namespace gauge {
 const bool g_nc = [] {
-    const char* e = getenv("WWHD_T60_FLYGAUGE_NEGCTRL");
+    const char* e = getenv("PMCS_T60_FLYGAUGE_NEGCTRL");
     return e && atoi(e) != 0;
 }();
-FILE* const g_log = getenv("WWHD_T60_FLYGAUGE_LOG") ? fopen(getenv("WWHD_T60_FLYGAUGE_LOG"), "w") : nullptr;
+FILE* const g_log = getenv("PMCS_T60_FLYGAUGE_LOG") ? fopen(getenv("PMCS_T60_FLYGAUGE_LOG"), "w") : nullptr;
 const uint32_t kPlay = GD(0x1046F0B0);                // g_dComIfG_gameInfo.play
 const uint32_t kPlayer0 = GI(0x5B2C), kPartner = GI(0x5B38);  // mPlayerInfo[0].mpPlayer, mpPlayerPtr[1]
 constexpr uint32_t kEyePos = 0x37C;                    // fopAc_ac_c::eyePos

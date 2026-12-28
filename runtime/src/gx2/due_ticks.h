@@ -2,7 +2,7 @@
 //
 // execute_one asks render::present_due() before every draw, clear and copy (thousands per logic frame) and, while a
 // frame is held, reads steady_clock each time. On the phone (Xiaomi 14) that clock read is __kernel_clock_gettime at
-// ~0.6 ms per logic frame (simpleperf p1-s2c2f, 2026-11-19). WWHD_PRESENT_DUE_TICKS=1 (aarch64 only; default 0 = the
+// ~0.6 ms per logic frame (simpleperf p1-s2c2f, 2026-11-19). PMCS_PRESENT_DUE_TICKS=1 (aarch64 only; default 0 = the
 // steady_clock check as before) converts the due time once per held frame into the CPU's virtual counter
 // (CNTVCT_EL0, the counter the monotonic clock itself is derived from) and then compares one register read per op.
 // The conversion error over the few ms of a held frame is below a microsecond (counter and clock run at the same rate).
@@ -16,7 +16,7 @@ namespace due_ticks {
 inline bool enabled() {
 #if defined(__aarch64__)
     static const bool on = [] {
-        const char* e = std::getenv("WWHD_PRESENT_DUE_TICKS");
+        const char* e = std::getenv("PMCS_PRESENT_DUE_TICKS");
         return e && *e && *e != '0';
     }();
     return on;

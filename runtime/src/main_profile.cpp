@@ -70,11 +70,11 @@ void start(Cpu* main) {
     main->main_thread = 1;
     static std::once_flag once;
     std::call_once(once, [] {
-        const char* e = getenv("WWHD_MAIN_SAMPLER");
+        const char* e = getenv("PMCS_MAIN_SAMPLER");
         if (!e || !*e || !strcmp(e, "0")) return;
         g_on = true;
         g_cpu_ns.store(own_cpu_ns());
-        LOG("[main] main-thread profile on (WWHD_MAIN_SAMPLER): every 5 s, per game step");
+        LOG("[main] main-thread profile on (PMCS_MAIN_SAMPLER): every 5 s, per game step");
         std::thread(sampler_thread).detach();
     });
 }

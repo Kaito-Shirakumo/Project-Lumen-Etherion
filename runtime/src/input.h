@@ -61,7 +61,7 @@ bool background_controllers();
 void release_keys();                // forget held keys (another window took the keyboard)
 void controller_values(float* v);   // main thread: input_map::kPadCount host controller inputs, 0..1
 void host_controller_values(float* v);  // any thread: the latest controller_values (settings overlay)
-void held_keys(bool* keys);         // 256 entries: keys held for the game (keyboard + WWHD_KEYS script)
+void held_keys(bool* keys);         // 256 entries: keys held for the game (keyboard + PMCS_KEYS script)
 
 // The connected host controllers as the host reports them (Controls > Controller details, the
 // controller setup). Any thread: the latest poll. The on-screen controls (a virtual pad) are listed

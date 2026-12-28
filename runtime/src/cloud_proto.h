@@ -8,7 +8,7 @@ namespace cloud_proto {
 using sky::SkyFrame;
 
 enum Mode : int { kOff = 0, kSdf, kVolume, kHide, kMark, kCombo };
-int mode();  // the Cloud style setting (Original: kOff, Toon: kSdf), or WWHD_CLOUDS_PROTO for research
+int mode();  // the Cloud style setting (Original: kOff, Toon: kSdf), or PMCS_CLOUDS_PROTO for research
 int tier();  // 1 Lite, 2 High (0: Original)
 
 struct Cloud {

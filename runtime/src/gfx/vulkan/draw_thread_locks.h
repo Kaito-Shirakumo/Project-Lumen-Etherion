@@ -1,7 +1,7 @@
 // Locks on the renderer's shared caches for the draw threads. Ours,
 // MPL-2.0 like the rest of the runtime.
 //
-// A guard locks its area only while another thread may record (second_thread_active()) or with WWHD_VK_LOCK_ALWAYS=1;
+// A guard locks its area only while another thread may record (second_thread_active()) or with PMCS_VK_LOCK_ALWAYS=1;
 // with no draw thread possible this session (draw_thread_state.h) it is one test of a constant. The render thread
 // raises the flag before it starts a draw thread's work and lowers it after the join, so a guard skipped on the render
 // thread can never overlap a draw thread's.

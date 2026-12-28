@@ -1,9 +1,9 @@
 // The depth family core (native_draw/j3d_depth_family.cpp), shared by its users inside native_draw: the proof harness
-// (j3d_depth.cpp) and the J3D description depth path (j3d_desc_depth.cpp, WWHD_NATIVE_J3D_DESC_DEPTH). Decomp build fast
-// mode, WWHD_NATIVE_DRAW=ON only. Include after the cemu shim (as the gx2 sources get it) and LatteDecompiler.h.
+// (j3d_depth.cpp) and the J3D description depth path (j3d_desc_depth.cpp, PMCS_NATIVE_J3D_DESC_DEPTH). Decomp build fast
+// mode, PMCS_NATIVE_DRAW=ON only. Include after the cemu shim (as the gx2 sources get it) and LatteDecompiler.h.
 //
 // A family is a set of J3D depth programs with the same structure hash (normalised GLSL of the translated program:
-// temporaries renumbered, remapped uniform reads named by block location and vec4; WWHD_NATIVE_J3D_DEPTH_BIASFREE=1:
+// temporaries renumbered, remapped uniform reads named by block location and vec4; PMCS_NATIVE_J3D_DEPTH_BIASFREE=1:
 // without the emulated sampler LOD-bias term, so MoltenVK and Adreno hash alike). Hand-written programs exist for three
 // vertex structures (rigid, skin2, skin3, with a colour-only pixel program); every other proven (vertex, pixel) pair
 // gets a generated program: the member's own arithmetic with the family's interface (whole guest blocks per location,
@@ -68,7 +68,7 @@ struct NativeDyn { VkDevice device = VK_NULL_HANDLE; VkDescriptorSetLayout set =
 extern NativeDyn g_nativeDyn;  // the hand-written families' layout with dynamic uniform buffers (native_dyn())
 
 float f32(uint32_t v);
-bool biasfree_on();                                                       // WWHD_NATIVE_J3D_DEPTH_BIASFREE
+bool biasfree_on();                                                       // PMCS_NATIVE_J3D_DEPTH_BIASFREE
 uint64_t structure_hash(const gfxvk::vk::Shader* s, std::string* textOut);
 bool colour_only(const gfxvk::vk::Shader* ps);
 std::vector<Family>& families();

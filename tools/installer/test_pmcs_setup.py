@@ -6,6 +6,8 @@ import tempfile
 import shutil
 import uuid
 import unittest
+from unittest.mock import patch
+import pmcs_setup
 
 from pmcs_setup import EXE, install, prepare, validate
 
@@ -70,6 +72,23 @@ class PrepareTests(LoadiineCase):
         (package / "rpx.sha256").write_text(self.digest)
         (self.pkg / "sdk/manifest.json").write_text(json.dumps(dict(version="v1")))
         self.lines = []
+        if pmcs_setup.LINUX:
+            # Exercise the install protocol with a synthetic dump, without translating it.
+            def build_guest(pkg, data, game, say, rebuild):
+                if rebuild:
+                    (data / "bin/libpmcs-guest.so").write_bytes(b"fixture")
+            compiler = patch("pmcs_linux.build_guest", side_effect=build_guest)
+            self.compiler = compiler.start()
+            self.addCleanup(compiler.stop)
+
+    @unittest.skipUnless(pmcs_setup.LINUX, "Linux native guest")
+    def test_guest_recovery(self):
+        self.assertEqual(self.prepare(), 0)
+        guest = self.data / "bin/libpmcs-guest.so"
+        guest.unlink()
+        self.compiler.side_effect = ValueError("build failed")
+        self.assertEqual(self.prepare(), 1)
+        self.assertFalse((self.data / "install.json").exists())
 
     def prepare(self, game=None):
         self.lines.clear()

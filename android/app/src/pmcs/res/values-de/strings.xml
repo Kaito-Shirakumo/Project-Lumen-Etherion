@@ -1,0 +1,7 @@
+<resources>
+    <string name="choose">Loadiine-Ordner auswählen</string>
+    <string name="intro">Wähle den entpackten Ordner der europäischen Version (CNFP01) mit code, content und meta. Die App kopiert die Daten einmalig in den unten angezeigten Ordner. Halte mindestens 8,4 GB zusätzlich frei und lasse diese Ansicht beim Import geöffnet.</string>
+    <string name="copying">Bisher kopiert %1$d MiB</string>
+    <string name="failed">Import abgebrochen. %1$s</string>
+    <string name="checking">Prüfe main.rpx und meta.xml …</string>
+</resources>

@@ -112,7 +112,7 @@ int batch_free(const std::string& kind) {
 }
 
 bool heap_trace() {
-    const char* v = std::getenv("WWHD_MOD_ACTOR_HEAPS");
+    const char* v = std::getenv("PMCS_MOD_ACTOR_HEAPS");
     return v && std::strcmp(v, "1") == 0;
 }
 void trace_before_create(Cpu* c, Call call, const std::string& mod, const std::string& id) {

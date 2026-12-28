@@ -1,8 +1,8 @@
-// Diagnostic: WWHD_DTRACE=path writes one line per game swap (game thread) with a digest of the
+// Diagnostic: PMCS_DTRACE=path writes one line per game swap (game thread) with a digest of the
 // game state: g_Counter.mTimer (ctr, counts gameplay frames) and mCounter0 (tick, counts every
 // game frame including loading screens), cM_rnd's seeds, the environment clock, the sky-cloud
 // packet, the wind lines' slots, the live particle count and the particle system's emitter seed.
-// Runs that start from the same state with the same seeds and counters (WWHD_TEST_FIXED_SEED,
+// Runs that start from the same state with the same seeds and counters (PMCS_TEST_FIXED_SEED,
 // fixed_seed.h) write the same lines; the first differing line shows where two runs part.
 #include <cstdint>
 #include <cstdio>
@@ -14,7 +14,7 @@
 namespace dtrace {
 void on_swap(uint64_t swap, uint64_t steps) {
     static FILE* f = [] {
-        const char* p = getenv("WWHD_DTRACE");
+        const char* p = getenv("PMCS_DTRACE");
         return p ? fopen(p, "w") : nullptr;
     }();
     if (!f) return;

@@ -33,7 +33,7 @@ void draw(const std::vector<std::shared_ptr<const List>>& lists,ImDrawList* outp
         float base_width=list->screen==1?854.f:1280.f,base_height=list->screen==1?480.f:720.f;
         float scale=height/base_height;
         // TV mod HUD (the minimap and other UI) follows the HUD aspect constraint; the GamePad does not.
-        // A WWHD_HUD_BOTH list is drawn to both targets, so the target decides, not the list's screen.
+        // A PMCS_HUD_BOTH list is drawn to both targets, so the target decides, not the list's screen.
         const float anchor_extra=tv?tv_hud_anchor_extra:std::numeric_limits<float>::quiet_NaN();
         auto point=[&](float x,float y){auto p=anchored(x,y,command.anchor,width,height,base_width,base_height,anchor_extra);return ImVec2(origin_x+p.x,origin_y+p.y);};
         if(command.blend!=blend) {

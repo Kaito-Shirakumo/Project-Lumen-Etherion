@@ -122,7 +122,7 @@ struct RollHoldA {
     void reset() { *this = RollHoldA{}; }
 };
 
-// The boost button choices by name (WWHD_MOD_MOVE_BUTTON, the test override): L3, R3, L, R, ZL,
+// The boost button choices by name (PMCS_MOD_MOVE_BUTTON, the test override): L3, R3, L, R, ZL,
 // ZR or roll-a; 0 for anything else.
 inline uint32_t move_button_from_id(std::string_view id) {
     if (id == "L3") return 0x00040000u;

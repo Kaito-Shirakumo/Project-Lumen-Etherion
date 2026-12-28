@@ -36,4 +36,4 @@ extern "C" unsigned wwhd_rtl(Cpu* c, unsigned sp, unsigned site, unsigned limite
     }
     port_points::unknown("rtl", site);
 }
-#endif  // WWHD_PORT_POINTS
+#endif  // PMCS_PORT_POINTS

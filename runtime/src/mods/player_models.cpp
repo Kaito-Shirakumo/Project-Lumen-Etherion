@@ -173,12 +173,12 @@ void set_current(const std::string& id) {
     g_current = id;
 }
 
-// WWHD_TEST_PLAYER_MODEL=<Link.szs>: every save file shows that model (headless checks)
+// PMCS_TEST_PLAYER_MODEL=<Link.szs>: every save file shows that model (headless checks)
 void test_choice() {
     static bool done = false;
     if (done) return;
     done = true;
-    const char* e = getenv("WWHD_TEST_PLAYER_MODEL");
+    const char* e = getenv("PMCS_TEST_PLAYER_MODEL");
     if (!e || !*e) return;
     std::array<Choice, kFiles> c;
     for (auto& f : c) f = {"test-model", e};

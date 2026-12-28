@@ -1,5 +1,5 @@
 #pragma once
-// Main-thread profile (WWHD_MAIN_SAMPLER=1, also from Android's env.txt) and its pure report maths.
+// Main-thread profile (PMCS_MAIN_SAMPLER=1, also from Android's env.txt) and its pure report maths.
 //
 // The game's main thread builds every frame; where its time goes decides the frame rate on phones.
 // While on, the main thread names what it is in: the runtime call (each HLE function, by name), a
@@ -61,9 +61,13 @@ void start(Cpu* main);
 inline std::atomic<uint64_t> g_held_ns{0}, g_cpu_ns{0};
 inline uint64_t own_cpu_ns() {
     // (MinGW's winpthreads provides CLOCK_THREAD_CPUTIME_ID too: no <windows.h> in this header)
+#ifdef __SWITCH__
+    return 0; // newlib has no per-thread CPU clock
+#else
     timespec t{};
     if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)) return 0;
     return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
+#endif
 }
 // the main thread gives up its core after holding it held_ns (threads.cpp core_release)
 inline void note_release(uint64_t held_ns) {

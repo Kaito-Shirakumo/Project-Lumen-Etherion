@@ -1,4 +1,4 @@
-// cheapib stage 2, particles (WWHD_CHEAPIB_S2 bit 2048; decomp build, fast mode). See cheapib_s2.h.
+// cheapib stage 2, particles (PMCS_CHEAPIB_S2 bit 2048; decomp build, fast mode). See cheapib_s2.h.
 //
 // JPA particles (scene- and actor-owned emitters alike) are drawn by JPAEmitterManager's draw functions (draw, drawView
 // and the three substep variants, 02821734..02821C28) from the particle layer jobs. Per drawn particle the draw visitors
@@ -99,7 +99,7 @@ struct S {
     // counters (per report)
     uint64_t passes = 0, calls = 0, ns = 0, copies = 0, copy_bytes = 0, pairs = 0, draws_dropped = 0, bad = 0;
     uint64_t logic_notes = 0, logic_steps = 0, cam_view = 0, proj_main = 0, logic_draws = 0;
-    uint32_t dbg[3] = {};  // (debug, WWHD_CHEAPIB_S2_PLOG: this pass's draws, pair advances, finished pools)
+    uint32_t dbg[3] = {};  // (debug, PMCS_CHEAPIB_S2_PLOG: this pass's draws, pair advances, finished pools)
 } g;
 
 // the site ranges: sorted, coalesced [lo, hi); two arrays, the readers' one published by pointer (writers are rare once
@@ -144,10 +144,10 @@ bool ptcl_on() { return (s2_mask() & 2048) != 0; }
 // on runtime threads whose guest stacks are runtime-owned (kRuntimeStart..kRuntimeEnd), the game thread's in MEM2.
 // Before, only MEM2 cameras were noted: a 2D group drawn from a layer job got a zero camera, so the rerun built its
 // emitter frame uniform with a zero draw matrix and the rupee sparkle vanished on every replayed pass of that step.
-// Which thread drew it depended on host timing (c2 on or off, any render load). WWHD_CHEAPIB_S2_PTCL_CAM=0: the old
+// Which thread drew it depended on host timing (c2 on or off, any render load). PMCS_CHEAPIB_S2_PTCL_CAM=0: the old
 // MEM2-only rule (test).
 bool cam_noted(uint32_t cam) {
-    static const bool fix = !getenv("WWHD_CHEAPIB_S2_PTCL_CAM") || atoi(getenv("WWHD_CHEAPIB_S2_PTCL_CAM")) != 0;
+    static const bool fix = !getenv("PMCS_CHEAPIB_S2_PTCL_CAM") || atoi(getenv("PMCS_CHEAPIB_S2_PTCL_CAM")) != 0;
     const uint64_t end = uint64_t(cam) + 48;
     if (cam >= mem::kMem2Start && cam < mem::kMem2End) return true;  // (the old rule, unchanged)
     return fix && cam >= mem::kRuntimeStart && end <= mem::kRuntimeEnd;
@@ -396,8 +396,8 @@ void s2_ptcl_rerun(Cpu* c) {
     for (const auto& pk : g.pending) copy_pool(pk.first, pk.second, 2, 0);  // (finished, never drawn: whole buffers)
     g.pending.clear();
     for (const auto& [pool, v] : swaps) st32(pool + kPoolSwap, v);
-    {  // debug: WWHD_CHEAPIB_S2_PLOG=n logs n replayed passes' vertex hash (do the passes of a step differ?)
-        static int left = getenv("WWHD_CHEAPIB_S2_PLOG") ? atoi(getenv("WWHD_CHEAPIB_S2_PLOG")) : 0;
+    {  // debug: PMCS_CHEAPIB_S2_PLOG=n logs n replayed passes' vertex hash (do the passes of a step differ?)
+        static int left = getenv("PMCS_CHEAPIB_S2_PLOG") ? atoi(getenv("PMCS_CHEAPIB_S2_PLOG")) : 0;
         if (left > 0) {
             left--;
             uint64_t h = 1469598103934665603ull;

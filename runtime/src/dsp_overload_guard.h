@@ -11,7 +11,7 @@
 // The ratio 1.1 is a float constant only updateDSP reads (USA 10170030, the lfs at 02813870); set
 // to 0 the check never fires (sub-frame gap / current >= 0 always). A save state restores the old
 // constant, so the AX frame puts the 0 back each time it finds 1.1 there.
-// WWHD_DSP_KILL=1 keeps the game's own check (the old behaviour).
+// PMCS_DSP_KILL=1 keeps the game's own check (the old behaviour).
 // Idea and address from the GreenNaugahyde Android fork (MPL-2.0, its issue #23)
 // and SwitchWakerHD (thanks @Pulpparty).
 #include <cstdint>

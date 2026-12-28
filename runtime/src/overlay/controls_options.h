@@ -73,7 +73,7 @@ inline unsigned draw(Values& v, Layout* layout = nullptr) {
               "other way. Other right-stick controls are not inverted."
             : "Invert camera left/right: Recompiled version only for now, this decomp build's camera does not apply it "
               "yet. Your setting is kept.");
-    // issue #35: a way to keep the controller motors still (saved; WWHD_RUMBLE=0 starts with it off)
+    // issue #35: a way to keep the controller motors still (saved; PMCS_RUMBLE=0 starts with it off)
     flow::next(flow::check("Rumble"), gap);
     ImGui::BeginDisabled(!v.rumble_available);
     if (ImGui::Checkbox("Rumble", &v.rumble)) changed |= kRumble;

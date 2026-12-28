@@ -48,7 +48,7 @@ private:
     bool previousDispatch_ = false;
 };
 // The saved Graphics > Advanced choice ("Record graphics on a second thread"), set by the
-// renderer before it starts; WWHD_VK_RECORD_WORKER (exactly 1 on, anything else off) wins.
+// renderer before it starts; PMCS_VK_RECORD_WORKER (exactly 1 on, anything else off) wins.
 void set_record_worker_saved_choice(bool on);
 bool record_worker_requested(); // no thread while disabled
 // Default of Graphics > Advanced "Record graphics on a second thread" when the player never chose (phones and the

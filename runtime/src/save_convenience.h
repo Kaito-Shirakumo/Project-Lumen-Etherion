@@ -92,8 +92,8 @@ struct AutoSaveTimer {
     }
 };
 
-// ---- Last session: on unless WWHD_LAST_SESSION=0; scripted runs (WWHD_NO_HOST_INPUT) only with
-// WWHD_LAST_SESSION=1 ----
+// ---- Last session: on unless PMCS_LAST_SESSION=0; scripted runs (PMCS_NO_HOST_INPUT) only with
+// PMCS_LAST_SESSION=1 ----
 inline bool last_session_enabled(const char* last_session_env, bool scripted) {
     if (last_session_env && *last_session_env) return std::strcmp(last_session_env, "0") != 0;
     return !scripted;

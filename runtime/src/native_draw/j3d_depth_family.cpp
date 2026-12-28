@@ -1,5 +1,5 @@
 // Native depth shaders for J3D's depth-only pass: the families and their native programs (j3d_depth.h). Decomp build
-// fast mode, WWHD_NATIVE_DRAW=ON only.
+// fast mode, PMCS_NATIVE_DRAW=ON only.
 //
 // A family is a set of J3D depth programs with the same structure: the same instruction sequence once temporaries are
 // renumbered and every remapped uniform is named by what it reads (uniform block location and vec4). Membership is
@@ -41,7 +41,7 @@ namespace fam {
 using gfxvk::R;
 float f32(uint32_t v) { float f; std::memcpy(&f, &v, 4); return f; }
 
-// ---------------------------------------------------------------- the sampler LOD-bias term (WWHD_NATIVE_J3D_DEPTH_BIASFREE=1)
+// ---------------------------------------------------------------- the sampler LOD-bias term (PMCS_NATIVE_J3D_DEPTH_BIASFREE=1)
 // A device without sampler LOD bias (MoltenVK) gets the bias in the program text (LatteDecompilerEmitGLSL.cpp,
 // uf_tex<N>LodBias); one with it (Adreno) applies it in the sampler. The structure is the same program either way:
 // with the switch the hash reads the text as the device with sampler bias gets it, so one proof list covers both.
@@ -135,9 +135,9 @@ bool bias_free(std::string& t, bool pixel) {
 }
 bool biasfree_on() {
     static const bool on = [] {
-        const char* e = std::getenv("WWHD_NATIVE_J3D_DEPTH_BIASFREE");
+        const char* e = std::getenv("PMCS_NATIVE_J3D_DEPTH_BIASFREE");
         const bool v = e && *e ? std::atoi(e) != 0 : true;  // default on (=0: off)
-        if (v) LOG("[j3d-depth] structure hashes without the sampler LOD-bias term (WWHD_NATIVE_J3D_DEPTH_BIASFREE=1)");
+        if (v) LOG("[j3d-depth] structure hashes without the sampler LOD-bias term (PMCS_NATIVE_J3D_DEPTH_BIASFREE=1)");
         return v;
     }();
     return on;
@@ -147,12 +147,12 @@ bool biasfree_on() {
 // ---------------------------------------------------------------- structure hash
 // The program's main body as tokens: comments dropped, R<n>f/R<n>i renumbered by first appearance, uf_remapped<S>[i]
 // named U<location>_<vec4> (its remap table), everything else (operators, constants, block reads) kept; FNV-1a over the
-// tokens joined by single spaces (the same hash can be computed offline from a WWHD_J3D_DEPTH_DUMP program dump).
+// tokens joined by single spaces (the same hash can be computed offline from a PMCS_J3D_DEPTH_DUMP program dump).
 uint64_t structure_hash(const gfxvk::vk::Shader* s, std::string* textOut = nullptr) {
     const std::string& text = s->source_text();
     size_t i = text.find("void main()");
     if (i == std::string::npos) return 0;
-    std::string freeText;  // (WWHD_NATIVE_J3D_DEPTH_BIASFREE=1) the main body as a device with sampler LOD bias gets it
+    std::string freeText;  // (PMCS_NATIVE_J3D_DEPTH_BIASFREE=1) the main body as a device with sampler LOD bias gets it
     if (biasfree_on()) {
         freeText = text.substr(i);
         const bool clean = bias_free(freeText, !s->vertex);
@@ -217,9 +217,9 @@ bool colour_only(const gfxvk::vk::Shader* ps) {
 std::vector<Family>& families() {
     static std::vector<Family> f = [] {
         std::vector<Family> v;
-        // the structure hashes of the families (from WWHD_J3D_DEPTH_DUMP dumps of 7 scenes); a
-        // WWHD_J3D_DEPTH_FAMILIES=name:kind:hash,... list replaces them (kind 0 rigid, 1 two-bone skin, 2 three-bone skin)
-        if (const char* e = std::getenv("WWHD_J3D_DEPTH_FAMILIES")) {
+        // the structure hashes of the families (from PMCS_J3D_DEPTH_DUMP dumps of 7 scenes); a
+        // PMCS_J3D_DEPTH_FAMILIES=name:kind:hash,... list replaces them (kind 0 rigid, 1 two-bone skin, 2 three-bone skin)
+        if (const char* e = std::getenv("PMCS_J3D_DEPTH_FAMILIES")) {
             static std::deque<std::string> names;  // (stable addresses: the families keep c_str pointers)
             std::string s(e);
             size_t p = 0;
@@ -756,7 +756,7 @@ const uint8_t* block(const uint32_t* r, uint32_t loc, uint32_t* size, bool verte
 }
 
 bool generate_on() {
-    static const bool on = [] { const char* e = std::getenv("WWHD_J3D_DEPTH_GENERATE"); return e && std::atoi(e); }();
+    static const bool on = [] { const char* e = std::getenv("PMCS_J3D_DEPTH_GENERATE"); return e && std::atoi(e); }();
     return on;
 }
 const char* intern(const std::string& s) {
@@ -777,7 +777,7 @@ const char* family_of(const ProofDraw& d, std::string& name) {
     const auto* vs = d.info.vs;
     const auto* ps = d.info.ps;
     if (!vs || !vs->dec || !ps || !ps->dec) return "no programs";
-    if (vs->source_text().empty()) return "no program text (WWHD_VK_SHADER_SOURCE_VERIFY=1)";
+    if (vs->source_text().empty()) return "no program text (PMCS_VK_SHADER_SOURCE_VERIFY=1)";
     if (vs->clipVarying || ps->clipVarying) return "depth clipping in shaders";
     auto [it, fresh] = g_byShader.try_emplace(vs->key);
     if (fresh) {
@@ -1118,7 +1118,7 @@ const std::set<std::pair<uint64_t, uint64_t>>& proven() {
     };
     return s;
 }
-// (WWHD_NATIVE_J3D_DEPTH_BIASFREE=1) the proven generated families by their bias-free structure hashes
+// (PMCS_NATIVE_J3D_DEPTH_BIASFREE=1) the proven generated families by their bias-free structure hashes
 const std::set<std::pair<uint64_t, uint64_t>>& proven_biasfree() {
     static const std::set<std::pair<uint64_t, uint64_t>> s = {
 // 60 proven generated families (covered texels > 0, 0 mismatches), 14 zero-texel, 0 with mismatches (depth/runs/proof-bfl0, proof-bflod, proof-bfst)

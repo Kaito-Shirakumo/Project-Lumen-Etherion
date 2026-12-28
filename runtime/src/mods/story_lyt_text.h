@@ -48,7 +48,7 @@ float text_width(Cpu* c, uint32_t pane, const std::u16string& text);
 // `text` with line breaks inserted by the game's line breaker so that every line fits `width`
 std::u16string wrap(Cpu* c, uint32_t pane, const std::u16string& text, float width);
 
-// test scene (WWHD_STORY_LYT_TEXT_DEMO=1): fills the demo layout's panes (tools/story_mods/lyt/examples/
+// test scene (PMCS_STORY_LYT_TEXT_DEMO=1): fills the demo layout's panes (tools/story_mods/lyt/examples/
 // text.json); called once after the layout is built (draw 0) and on every draw of it
 void demo(Cpu* c, uint32_t lyt, uint32_t draw);
 

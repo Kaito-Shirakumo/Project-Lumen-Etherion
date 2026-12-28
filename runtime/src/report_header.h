@@ -3,7 +3,7 @@
 // be mixed up (issue #44). Two lines, and the display's refresh rate when the host reports one:
 //
 //   Wind Waker HD v0.2.5 (2ff030c), Windows 11 23H2 (build 22631.4317), AMD Radeon RX 6700 XT, driver 2.0.302, Vulkan 1.3.287
-//   performance report: renderer Vulkan, host SDL, 60 fps interpolation, internal scale 2.0x, buffer cache off, submission pool 4; overrides: WWHD_VK_REUSE_VERTEX_SNAPSHOTS=0
+//   performance report: renderer Vulkan, host SDL, 60 fps interpolation, internal scale 2.0x, buffer cache off, submission pool 4; overrides: PMCS_VK_REUSE_VERTEX_SNAPSHOTS=0
 //   display: 60 Hz (requested 120 Hz, not reached); 40 fps uneven on it (frames shown for 1 and 2 refreshes in turn)
 //
 // The formatting is pure (tested by runtime/tools/report_header_test.cpp); os_description() asks the
@@ -39,7 +39,7 @@ std::string windows_name(uint32_t major, uint32_t minor, uint32_t build, const s
 std::string os_release_pretty_name(const std::string& osRelease);  // "" if absent
 
 // Vulkan rendering-path switches set away from their defaults, as NAME=value: the CPU paths (default
-// 1; an unset one is listed as "NAME unset"), WWHD_VK_LAZY_DRAW_DONE and WWHD_VK_ASYNC_PRESENT (default
+// 1; an unset one is listed as "NAME unset"), PMCS_VK_LAZY_DRAW_DONE and PMCS_VK_ASYNC_PRESENT (default
 // on; listed when set to a value that turns them off)
 using GetEnv = const char* (*)(const char* name);
 std::vector<std::string> vulkan_overrides(GetEnv env);
@@ -52,7 +52,7 @@ std::vector<std::string> vulkan_overrides(GetEnv env);
 //   display: 144 Hz; 60 fps uneven on it (frames shown for 2 and 3 refreshes in turn)     (desktop: no request)
 struct Display {
     int hz = 0;            // interp::display_hz(); 0 unknown
-    bool overridden = false;  // WWHD_DISPLAY_HZ sets hz
+    bool overridden = false;  // PMCS_DISPLAY_HZ sets hz
     int requestedHz = -1;  // Android's request (interp::requested_display_hz): 0 the system's choice, -1 none
     int seenLo = 0, seenHi = 0;  // lowest and highest rate since start or the averages' reset (0: none)
     int fps = 0;           // the drawn frame rate, checked for evenness (0: not checked)

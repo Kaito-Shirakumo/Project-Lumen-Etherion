@@ -1,4 +1,4 @@
-// cheapib stage 1 (WWHD_CHEAPIB=1), part 1: the model patch (decomp build, fast mode; cheapib/DESIGN.md §6).
+// cheapib stage 1 (PMCS_CHEAPIB=1), part 1: the model patch (decomp build, fast mode; cheapib/DESIGN.md §6).
 // Included into interp.cpp after the model hooks (it uses interp's model records, g_models / g_ubo_done / g_mstats).
 //
 // A replayed hold pass draws nothing: the painter calls the logic pass's display lists again. Those lists bind each

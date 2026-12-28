@@ -37,9 +37,9 @@ bool fx_hold_anim();
 namespace test_aids {  // test_aids.cpp (debug dumps)
 void after_execute(uint32_t proc, uint32_t fn, bool is_link);
 void before_execute_link(uint32_t proc);
-void link_warp(uint32_t proc, bool before_tick30);  // WWHD_LINK_WARP (the frame's first step)
+void link_warp(uint32_t proc, bool before_tick30);  // PMCS_LINK_WARP (the frame's first step)
 bool dumping();
-bool digesting();  // WWHD_PROC_DIGEST (comparisons of two builds)
+bool digesting();  // PMCS_PROC_DIGEST (comparisons of two builds)
 void proc_digest(uint32_t proc);
 }
 
@@ -92,11 +92,11 @@ void t60_link_trace_feet(FILE* f, uint32_t link);  // t60/t60_link_trace.cpp
 #endif
 namespace {
 using game_hooks::rec_step;
-// WWHD_LINK_TRACE=path: one line per Link execute: pass, logic step, time, full pass (1),
+// PMCS_LINK_TRACE=path: one line per Link execute: pass, logic step, time, full pass (1),
 // dt (1; true 60: see above), procedure, pos, speedF, speed, angles, animation frame and rate, normal speed.
 // The mods' runtime tests read this format.
 FILE* g_trace = [] {
-    const char* p = getenv("WWHD_LINK_TRACE");
+    const char* p = getenv("PMCS_LINK_TRACE");
     return p ? fopen(p, "w") : nullptr;
 }();
 void trace_link(uint32_t proc) {
@@ -124,10 +124,10 @@ void trace_link(uint32_t proc) {
     static int n = 0;
     if (++n % 60 == 0) fflush(g_trace);
 }
-// WWHD_CAM_TRACE=path: one line per camera execute: pass, logic step, full pass (1), dt (1; true 60: above), follow
+// PMCS_CAM_TRACE=path: one line per camera execute: pass, logic step, full pass (1), dt (1; true 60: above), follow
 // camera used, eye xyz, center xyz, fovy; then a line of counters and follow-camera work words
 FILE* g_cam_trace = [] {
-    const char* p = getenv("WWHD_CAM_TRACE");
+    const char* p = getenv("PMCS_CAM_TRACE");
     return p ? fopen(p, "w") : nullptr;
 }();
 void trace_camera(uint32_t proc) {
@@ -156,12 +156,12 @@ void trace_camera(uint32_t proc) {
     if (++n % 60 == 0) fflush(g_cam_trace);
 }
 
-// debug: WWHD_WATCH_LINK=off (or WWHD_WATCH_ADDR=addr) logs which process execute/draw changes the
+// debug: PMCS_WATCH_LINK=off (or PMCS_WATCH_ADDR=addr) logs which process execute/draw changes the
 // word at Link+off
 uint32_t watch_addr() {
-    static const long abs_a = getenv("WWHD_WATCH_ADDR") ? strtol(getenv("WWHD_WATCH_ADDR"), nullptr, 16) : -1;
+    static const long abs_a = getenv("PMCS_WATCH_ADDR") ? strtol(getenv("PMCS_WATCH_ADDR"), nullptr, 16) : -1;
     if (abs_a >= 0) return (uint32_t)abs_a;
-    static const long off = getenv("WWHD_WATCH_LINK") ? strtol(getenv("WWHD_WATCH_LINK"), nullptr, 16) : -1;
+    static const long off = getenv("PMCS_WATCH_LINK") ? strtol(getenv("PMCS_WATCH_LINK"), nullptr, 16) : -1;
     return off >= 0 && g_link ? g_link + (uint32_t)off : 0;
 }
 void watch_link(const char* what, uint32_t proc, uint32_t before) {
@@ -176,10 +176,10 @@ uint32_t watch_val() {
     uint32_t wa = watch_addr();
     return wa ? ld32(wa) : 0;
 }
-// debug: WWHD_RND_EXEC=path logs each process execute that draws random numbers (step, hold pass, process, execute
+// debug: PMCS_RND_EXEC=path logs each process execute that draws random numbers (step, hold pass, process, execute
 // function, the seed before, the profile name; true 60: the converted processes' executes on the earlier steps too,
 // hold pass 1)
-FILE* g_rx = getenv("WWHD_RND_EXEC") ? fopen(getenv("WWHD_RND_EXEC"), "w") : nullptr;
+FILE* g_rx = getenv("PMCS_RND_EXEC") ? fopen(getenv("PMCS_RND_EXEC"), "w") : nullptr;
 void rx_log(uint32_t proc, uint32_t s0) {
     if (g_rx && ld32(kRndSeeds) != s0)
         fprintf(g_rx, "%llu %d %08X %08X %08X %04X\n", (unsigned long long)interp::logic_steps(), (int)interp::hold_pass(), proc,
@@ -235,7 +235,7 @@ extern "C" void hook_025DF940(Cpu* c) {
         c->r[3] = 1;
         return;
     }
-    room_load_trace::Scope load(c, proc, false);  // WWHD_ROOM_LOAD_TRACE
+    room_load_trace::Scope load(c, proc, false);  // PMCS_ROOM_LOAD_TRACE
     uint32_t rx_s0 = ld32(kRndSeeds);
     uint32_t wv = watch_val();
     const uint32_t fn = actor_execute_fn(proc);
@@ -245,9 +245,9 @@ extern "C" void hook_025DF940(Cpu* c) {
     // true 60: on the steps before the tick30 step only converted processes execute (the rate gate tells which:
     // wwhd_t60_ran); the step clock counts tick30 steps, the traces and dumps record every execute with its full / dt
     if (!t60::tick30()) {
-        // (test aid WWHD_LINK_WARP: on the frame's first step, before Link's execute, as A's one execute)
+        // (test aid PMCS_LINK_WARP: on the frame's first step, before Link's execute, as A's one execute)
         if (fn == kDaPyExecute && t60::first_step() && test_aids::dumping()) test_aids::link_warp(proc, true);
-        if (fn == kDaPyExecute && test_aids::dumping()) {  // (WWHD_MEM_DUMP: before Link's execute on every step)
+        if (fn == kDaPyExecute && test_aids::dumping()) {  // (PMCS_MEM_DUMP: before Link's execute on every step)
             g_rec_full = 0;
             test_aids::before_execute_link(proc);
             g_rec_full = 1;
@@ -264,7 +264,7 @@ extern "C" void hook_025DF940(Cpu* c) {
         if (g_cam_trace && is_camera(proc)) trace_camera(proc);
         g_rec_full = 1;
         g_rec_dt = 1.0f;
-        rx_log(proc, rx_s0);  // (WWHD_RND_EXEC: a converted process's draws on the frame's earlier steps too)
+        rx_log(proc, rx_s0);  // (PMCS_RND_EXEC: a converted process's draws on the frame's earlier steps too)
         return;
     }
     wwhd_t60_ran = -1.0f;
@@ -322,7 +322,7 @@ extern "C" void hook_025DF904(Cpu* c) {
     if (actor_execute_fn(proc) == kDaPyExecute) guestmods::light_spots_draw(c);  // the mods' light spots (wwhd_light_spot)
     interp::kankyo_draw(proc, false);
     if (keep_exec) interp::fx_actor_draw(proc, keep_exec, false);
-    if (g_rx && ld32(kRndSeeds) != rx_s0)  // (WWHD_RND_EXEC: a draw that draws random numbers, marked 2)
+    if (g_rx && ld32(kRndSeeds) != rx_s0)  // (PMCS_RND_EXEC: a draw that draws random numbers, marked 2)
         fprintf(g_rx, "%llu 2 %08X %08X %08X\n", (unsigned long long)interp::logic_steps(), proc, actor_execute_fn(proc), rx_s0);
     watch_link("draw", proc, wv);
 }
@@ -356,9 +356,9 @@ extern "C" void hook_025028B8(Cpu* c) {
 // cCt_execCounter (g_Counter.mTimer++). With frame interpolation the draw runs on every pass, so
 // on in-between passes the condition is made false (site before the `cmpwi r3, 0` that tests the
 // pause check's result, 025B00B0), and the else branch's dVibration_c::Pause is skipped.
-// debug: WWHD_WORLD_EVERY_PASS=1 restores the old behaviour.
+// debug: PMCS_WORLD_EVERY_PASS=1 restores the old behaviour.
 static bool hold_world() {
-    static const bool every = getenv("WWHD_WORLD_EVERY_PASS") != nullptr;
+    static const bool every = getenv("PMCS_WORLD_EVERY_PASS") != nullptr;
 #if WWHD_DECOMP
     if (t60::world::lift_hold()) return false;  // (true 60: converted world systems step here; t60/t60_world.h)
 #endif
@@ -377,7 +377,7 @@ extern "C" void hook_025CB6D4(Cpu* c) {
 // still draw it), so HUD timing and its random numbers are those of the 30 fps game; the Pirate's
 // Charm ring while Tetra calls starts from here every 20 updates (issue #262).
 extern "C" void hook_02593B10(Cpu* c) {
-    static const bool every = getenv("WWHD_HUD_EVERY_PASS") != nullptr;  // debug: old behaviour
+    static const bool every = getenv("PMCS_HUD_EVERY_PASS") != nullptr;  // debug: old behaviour
 #if WWHD_DECOMP
     if (t60::ui::steps(t60::ui::kHud)) {  // (true 60: a converted HUD steps on every step; t60/t60_ui.h)
         const float prev = t60::ui::step_enter();

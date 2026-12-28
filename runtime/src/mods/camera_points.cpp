@@ -152,4 +152,4 @@ extern "C" double wwhd_camera_rate(Cpu* c, unsigned sp, unsigned site, unsigned 
     *c = saved;
     return value;
 }
-#endif  // WWHD_PORT_POINTS
+#endif  // PMCS_PORT_POINTS

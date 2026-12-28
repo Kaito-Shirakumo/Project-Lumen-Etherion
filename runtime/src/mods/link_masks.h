@@ -134,7 +134,7 @@ const Mask* get(const std::string& texture);
 // or if no mask was made from these bytes. The last match is remembered by address and sizes, and checked
 // with a hash of its first 256 bytes, so a repeat call costs next to nothing.
 const Mask* find(const uint8_t* image, uint32_t image_size, const uint8_t* mips, uint32_t mip_size);
-// Once per frame on the game thread (interp.cpp): the test aid WWHD_LINK_COLOURS (link_masks_port.cpp);
+// Once per frame on the game thread (interp.cpp): the test aid PMCS_LINK_COLOURS (link_masks_port.cpp);
 // nothing without it.
 void frame();
 

@@ -8,7 +8,7 @@
 //   type 3 (speculative): other archive programs with states of the same shader family; only
 //                     `wwhd --warm-shaders` compiles them, to fill the macOS Metal shader cache
 // `wwhd --warm-shaders` compiles all three kinds.
-// WWHD_HEADSTART=<file> overrides the location, WWHD_HEADSTART=0 disables it.
+// PMCS_HEADSTART=<file> overrides the location, PMCS_HEADSTART=0 disables it.
 #include <algorithm>
 #include <chrono>
 #include <thread>
@@ -37,7 +37,7 @@ namespace {
 constexpr uint32_t kRecShader = 1, kRecPipeline = 2, kRecSpeculative = 3;
 
 std::string headstart_path() {
-    if (const char* e = getenv("WWHD_HEADSTART")) return e;
+    if (const char* e = getenv("PMCS_HEADSTART")) return e;
     return config::game_dir + "/shadercache/headstart.bin";
 }
 
@@ -123,9 +123,9 @@ bool replay(bool speculative, bool compileNow, Stats& st, void (*onShader)(const
         const bool ok = headstart_translate(regs.data(), vertex != 0, compileNow, &shared, &wide);
         if (ok) st.translated++;
         else st.failed++;
-        // debug: WWHD_HEADSTART_MAP=file lists per shader record (in file order) the shader it translates to
+        // debug: PMCS_HEADSTART_MAP=file lists per shader record (in file order) the shader it translates to
         // ("M <record> <vertex> <shared key or 0 when it failed> <own wide key>"), for template distilling
-        static FILE* map = [] { const char* p = getenv("WWHD_HEADSTART_MAP"); return p && *p ? fopen(p, "w") : nullptr; }();
+        static FILE* map = [] { const char* p = getenv("PMCS_HEADSTART_MAP"); return p && *p ? fopen(p, "w") : nullptr; }();
         if (map) fprintf(map, "M %zu %u %016llx %016llx\n", st.records - 1, vertex, ok ? (unsigned long long)shared : 0ull,
                          (unsigned long long)wide);
         // warming: keep the number of Metal compiles in flight bounded
@@ -176,7 +176,7 @@ int headstart_warm() {
         LOG("[warm] no shader head start at %s (build it with tools/shaderprep.py build)", headstart_path().c_str());
         // the shader library's sources still cover the live cache (an Apple TV app carries no head start)
         bool shaderlib_export_finish();
-        return getenv("WWHD_SHADERLIB_SOURCES") ? !shaderlib_export_finish() : 1;
+        return getenv("PMCS_SHADERLIB_SOURCES") ? !shaderlib_export_finish() : 1;
     }
     // records the counting pass saw but the replay did not reach count as done
     g_warm_shaders = std::min(g_warm_shaders, st.records);

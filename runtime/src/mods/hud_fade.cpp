@@ -2,7 +2,7 @@
 // HUD fades (hud_fade.h has the rules) and the game's HUD parts the port hides: the options, the
 // per-step reading, and what aspect.cpp's Pane hooks ask.
 //
-// Panes (the game's HUD layout, found with WWHD_PLAYCTX_LOG=2 / WWHD_ASPECT_TRACE_FRAME):
+// Panes (the game's HUD layout, found with PMCS_PLAYCTX_LOG=2 / PMCS_ASPECT_TRACE_FRAME):
 //   L_HeartAll_00 the hearts, L_Rupy_00 the rupee counter, L_MagicBar_00 the magic bar; the buttons (#453):
 //   CommandGuide_00's N_All_00 (the cluster: A, B, X, Y, R, ZR and their words; told apart from the other
 //   N_All_00 by its child P_ZR_00, as aspect_panes.h does) and L_Shortcut_00 (the d-pad's shortcut icons
@@ -13,8 +13,8 @@
 //   P_SetSeatASpecial_00 (A and its seat): only in TV layouts (the GamePad's own screens keep theirs).
 //
 // Options (settings.ini hudFadeHearts, hudFadeRupees, hudFadeMagic, hudFadeButtons; all off by default; Minimal
-// HUD is all four at once; tests: WWHD_HUD_FADE=hearts,rupees,magic,buttons or =minimal, not saved).
-// WWHD_HUD_FADE_LOG=1 logs what each wants on change. The Show HUD shortcut (input_map::kShowHud) calls
+// HUD is all four at once; tests: PMCS_HUD_FADE=hearts,rupees,magic,buttons or =minimal, not saved).
+// PMCS_HUD_FADE_LOG=1 logs what each wants on change. The Show HUD shortcut (input_map::kShowHud) calls
 // hud_show_all(): everything back for 5 s.
 #include "hud_fade.h"
 
@@ -43,7 +43,7 @@ constexpr const char* kCluster[] = {"N_X_00", "N_Y_00", "N_R_00", "P_B_00", "P_Z
 constexpr uint32_t kPaneName = 0x80;
 
 std::atomic<int> g_on[kCount] = {-1, -1, -1, -1};
-const char* test_env() { return getenv("WWHD_HUD_FADE"); }
+const char* test_env() { return getenv("PMCS_HUD_FADE"); }
 bool option(int e) {
     int v = g_on[e].load(std::memory_order_relaxed);
     if (v >= 0) return v != 0;
@@ -58,20 +58,20 @@ bool option(int e) {
 bool any_on() { return option(kHearts) || option(kRupees) || option(kMagic) || option(kButtons); }
 std::atomic<bool> g_show_all{false};  // the Show HUD shortcut was pressed (taken by the next step)
 bool log_on() {
-    static const bool on = getenv("WWHD_HUD_FADE_LOG") != nullptr;
+    static const bool on = getenv("PMCS_HUD_FADE_LOG") != nullptr;
     return on;
 }
 
 // the large Picto Box view (controls plan P8): the finder's black frame (PictographBox_00 N_Frame_00: P_FramerT_00,
 // P_FrameL_00, P_FramerR_00, P_FrameB_00) isn't drawn while the finder is up; the game draws the scene on the whole
 // screen behind it, so the picture fills it. The photo is still the finder's part (its corner marks stay).
-// Option hudLargePicto (WWHD_LARGE_PICTO for tests, not saved), off by default.
+// Option hudLargePicto (PMCS_LARGE_PICTO for tests, not saved), off by default.
 std::atomic<int> g_large_picto{-1};
 std::atomic<bool> g_picto_frame_hidden{false};
 bool large_picto_option() {
     int v = g_large_picto.load(std::memory_order_relaxed);
     if (v >= 0) return v != 0;
-    if (const char* e = getenv("WWHD_LARGE_PICTO"); e && *e) v = atoi(e) != 0;
+    if (const char* e = getenv("PMCS_LARGE_PICTO"); e && *e) v = atoi(e) != 0;
     else {
         std::string s;
         v = hostui::get("hudLargePicto", s) && s == "1";
@@ -129,7 +129,7 @@ void hud_show_all() {
 bool large_picto_on() { return large_picto_option(); }
 void set_large_picto_on(bool on) {
     g_large_picto.store(on, std::memory_order_relaxed);
-    if (!getenv("WWHD_LARGE_PICTO")) hostui::set("hudLargePicto", on ? "1" : "0");
+    if (!getenv("PMCS_LARGE_PICTO")) hostui::set("hudLargePicto", on ? "1" : "0");
 }
 
 void hud_fade_step(const playctx::PlayContext& c) {

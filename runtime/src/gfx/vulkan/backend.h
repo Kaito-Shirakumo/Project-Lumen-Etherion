@@ -192,7 +192,7 @@ struct Renderer {
  const char* renderingReason="not initialized";
  bool portabilitySubset=false,imageViewSwizzle=true,imageViewReinterpretation=true;
  PFN_vkSetHdrMetadataEXT setHdrMetadata=nullptr; // VK_EXT_hdr_metadata, when the device offers it
- bool attachmentViewUsage=false; // attachment views name their usage (issue #144: Intel; WWHD_VK_ATTACHMENT_VIEW_USAGE)
+ bool attachmentViewUsage=false; // attachment views name their usage (issue #144: Intel; PMCS_VK_ATTACHMENT_VIEW_USAGE)
  bool imageView2DOn3DImage=true; // 2D views of volume slices (render targets); core Vulkan 1.1, optional in the portability subset
  bool samplerMipLodBias=true,separateStencilMaskRef=true,constantAlphaColorBlendFactors=true,vertexAttributeAccessBeyondStride=true,samplerMirrorClampToEdge=false;
  VkPhysicalDeviceProperties properties{}; VkQueue queue=VK_NULL_HANDLE; uint32_t queueFamily=0;
@@ -229,7 +229,7 @@ struct Renderer {
  // Upload arena memory is HOST_CACHED|HOST_COHERENT (every block so far): CPU reads of it are as fast as
  // heap reads (Apple silicon/MoltenVK, many UMA drivers). uploadReadsDirect: the snapshot reuse caches
  // and the native index scan may read mapped upload slices instead of keeping CPU copies (auto: when
- // uploadCached; WWHD_VK_UPLOAD_READS=shadow|direct forces a mode). Set by allocate_upload.
+ // uploadCached; PMCS_VK_UPLOAD_READS=shadow|direct forces a mode). Set by allocate_upload.
  bool uploadCached=false,uploadReadsDirect=false;
  std::vector<std::function<void()>> completions;
  std::vector<Buffer> garbageBuffers;
@@ -256,7 +256,7 @@ struct Renderer {
   bool retainedUnsubmitted=false;
   DeferredCommands* deferredOwner=nullptr;
   uint64_t serial=0; // Submission order on the single graphics queue.
-  uint64_t recordedFrame=0; // R.frame when sealed: frames in flight (WWHD_VK_STATS)
+  uint64_t recordedFrame=0; // R.frame when sealed: frames in flight (PMCS_VK_STATS)
   uint64_t recordWorkerSerial=0; // CPU acknowledgment before ANY fence query or pool reuse.
   uint64_t activation=0; // R.submissionGeneration at this slot's last activation (cheapib b1's hold users)
   std::vector<UploadBlock> uploadBlocks;
@@ -266,7 +266,7 @@ struct Renderer {
   std::vector<RetiredImage> garbageImages;
   std::vector<bufcache::Region> garbageCacheRegions;
  };
- // The submission ring (submission_pool.h): sized at device creation, WWHD_VK_SUBMISSION_POOL.
+ // The submission ring (submission_pool.h): sized at device creation, PMCS_VK_SUBMISSION_POOL.
  std::deque<Submission> submissions=std::deque<Submission>(4);
  size_t activeSubmission=0;
  Screen tv,drc;
@@ -318,10 +318,10 @@ Buffer create_buffer(VkDeviceSize size,VkBufferUsageFlags usage,VkMemoryProperty
 // host-visible TRANSFER_DST buffer the CPU reads back, host-cached where available
 Buffer create_readback_buffer(VkDeviceSize size);
 UploadSlice allocate_upload(VkDeviceSize size,VkDeviceSize alignment);
-// WWHD_VK_WARM_PRUNE=1 during the setup's preparation (--warm-shaders): the driver cache is rebuilt from the recipes
+// PMCS_VK_WARM_PRUNE=1 during the setup's preparation (--warm-shaders): the driver cache is rebuilt from the recipes
 bool warm_prune_enabled();
 // A slice of the current submission's upload arena only if it fits in a block it already has (no new block);
-// an empty slice otherwise. Texture staging (surfaces.cpp upload_surface, WWHD_VK_TEXTURE_STAGING).
+// an empty slice otherwise. Texture staging (surfaces.cpp upload_surface, PMCS_VK_TEXTURE_STAGING).
 UploadSlice allocate_upload_no_grow(VkDeviceSize size,VkDeviceSize alignment);
 // Renderer smoke tests exercise the production snapshot helper with host data.
 UploadSlice vertex_window_smoke_snapshot(uint32_t binding,uint32_t address,
@@ -364,13 +364,13 @@ void draw_shadow_upsample(Surface* src, Surface* guide, Surface* dst, uint32_t d
                           Surface* origL0 = nullptr, uint64_t frontKey = 0);
 void release_shadow_upsample_scratch(int eye = -1);
 void destroy_surface_image(Surface*);
-// once per frame (swap): the texture budget's sweep (WWHD_VK_TEXTURE_BUDGET)
+// once per frame (swap): the texture budget's sweep (PMCS_VK_TEXTURE_BUDGET)
 void texture_budget_step();
 // low memory (platform/memory_trim.h): releases the CPU textures not looked up within `idle` frames; bytes released
 uint64_t trim_textures(uint64_t idle, uint64_t& released);
 // releases one texture's image as the budget does (smoke test); its next lookup makes it again
 void release_texture_image(Surface* s);
-// texture staging (surfaces.cpp): -1 as WWHD_VK_TEXTURE_STAGING says, 0 own buffers, 1 the upload arena (smoke test)
+// texture staging (surfaces.cpp): -1 as PMCS_VK_TEXTURE_STAGING says, 0 own buffers, 1 the upload arena (smoke test)
 extern int g_texture_staging_override;
 VkImageView layer_view(Surface*,uint32_t slice);
 VkImageView make_sampled_view(Surface*,uint32_t key); // a sampled view by its key (surfaces.cpp sampled_texture_view)
@@ -394,7 +394,7 @@ bool sampled_texture_whole_grid(const uint32_t*);
 void upload_surface(Surface*);
 void resample(Surface*,Surface*,uint32_t slices,float uMax=1,float vMax=1,uint32_t dstW=0,uint32_t dstH=0);
 // scaled depth copies: blitted where the device can, else drawn (surfaces.cpp, issue #72);
-// WWHD_VK_DEPTH_COPY=draw / =none override this for tests
+// PMCS_VK_DEPTH_COPY=draw / =none override this for tests
 enum class DepthCopyOverride { None, Draw, Unsupported };
 extern DepthCopyOverride g_depthCopyOverride;
 float res_scale();void set_res_scale(float);void latch_res_scale();
@@ -417,7 +417,7 @@ extern uint64_t g_surface_struct_gen;
 #endif
 #ifdef WWHD_DECOMP_FAST
 }  // namespace gfxvk
-namespace cheapib { extern bool g_b1_capturing; void b1_note_written(void* surface); void b1_note_alloc(uint64_t buffer, uint64_t offset, uint64_t size, void* mapped); }  // (cheapib b1: replayed calls mark them again; WWHD_CHEAPIB_B1_CHECK's upload list)
+namespace cheapib { extern bool g_b1_capturing; void b1_note_written(void* surface); void b1_note_alloc(uint64_t buffer, uint64_t offset, uint64_t size, void* mapped); }  // (cheapib b1: replayed calls mark them again; PMCS_CHEAPIB_B1_CHECK's upload list)
 namespace gfxvk {
 #define CHEAPIB_NOTE_WRITTEN(s) if (cheapib::g_b1_capturing) cheapib::b1_note_written(s);
 #else

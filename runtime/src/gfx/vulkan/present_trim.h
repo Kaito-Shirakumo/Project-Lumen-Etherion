@@ -1,5 +1,5 @@
 #pragma once
-// Cheaper window composition (gpusave A2). WWHD_VK_PRESENT_TRIM=<mask> (on by default = 15, all bits;
+// Cheaper window composition (gpusave A2). PMCS_VK_PRESENT_TRIM=<mask> (on by default = 15, all bits;
 // 0 = off), pixel-identical:
 //
 //   1 plain picture shader: a picture quad without FXAA, sharp filtering, the smooth filter's 4-tap footprint, a
@@ -11,9 +11,9 @@
 //   8 hidden quads skipped: a quad whose pixels later opaque quads all overwrite is not drawn (the phone's GamePad-only
 //     layout draws the PiP frame, 2155x1222 blended, under the bars and the picture that cover all of it)
 //
-// Diagnostics (not pixel-identical, off by default): WWHD_VK_PRESENT_LOG=N logs every N-th composition's quads and
-// overlay draw data; WWHD_VK_PRESENT_NO_OVERLAY=1 leaves the window overlay out (its GPU cost by difference).
-// WWHD_VK_PRESENT_TRIM=0: present.cpp runs its old code (each hook is behind present_trim::mask()).
+// Diagnostics (not pixel-identical, off by default): PMCS_VK_PRESENT_LOG=N logs every N-th composition's quads and
+// overlay draw data; PMCS_VK_PRESENT_NO_OVERLAY=1 leaves the window overlay out (its GPU cost by difference).
+// PMCS_VK_PRESENT_TRIM=0: present.cpp runs its old code (each hook is behind present_trim::mask()).
 #include "present.h"
 #include <cstdint>
 #include <vector>

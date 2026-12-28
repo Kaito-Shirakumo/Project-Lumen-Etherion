@@ -2,17 +2,17 @@
 // so the mod manager tests link this file as it is.
 //
 // Start-up / test switches (all off by default, also switchable from the Gameplay menu):
-//   WWHD_MOD_LADDER_SPEED=1    faster ladders   (WWHD_MOD_LADDER_FACTOR=1.5)
-//   WWHD_MOD_SIDLE_SPEED=1     faster sidling   (WWHD_MOD_SIDLE_FACTOR=1.5)
-//   WWHD_MOD_IVY_SPEED=1       faster ivy climbing (WWHD_MOD_IVY_FACTOR=1.5)
-//   WWHD_MOD_HANG_SPEED=1      faster moving along a ledge while hanging (WWHD_MOD_HANG_FACTOR=1.5)
-//   WWHD_MOD_SAIL_SPEED=1      sailing speed    (WWHD_MOD_SAIL_FACTOR=1.5 normal sail,
-//                                                WWHD_MOD_SWIFT_SAIL_FACTOR=1.5 Swift Sail)
-//   WWHD_MOD_AUTO_WIND=1       the wind follows the boat with the normal sail
-//   WWHD_MOD_JUMP=1            jump anywhere    (WWHD_MOD_JUMP_DOUBLE=1 double jump,
-//                                                WWHD_MOD_JUMP_NO_AUTO=1 no automatic ledge jumps,
-//                                                WWHD_MOD_JUMP_BUTTON=0x20 the button, default L)
-//   WWHD_MOD_LEAF_RISE=1       Deku Leaf: wave to rise (WWHD_MOD_LEAF_HEIGHT=100 its height, percent)
+//   PMCS_MOD_LADDER_SPEED=1    faster ladders   (PMCS_MOD_LADDER_FACTOR=1.5)
+//   PMCS_MOD_SIDLE_SPEED=1     faster sidling   (PMCS_MOD_SIDLE_FACTOR=1.5)
+//   PMCS_MOD_IVY_SPEED=1       faster ivy climbing (PMCS_MOD_IVY_FACTOR=1.5)
+//   PMCS_MOD_HANG_SPEED=1      faster moving along a ledge while hanging (PMCS_MOD_HANG_FACTOR=1.5)
+//   PMCS_MOD_SAIL_SPEED=1      sailing speed    (PMCS_MOD_SAIL_FACTOR=1.5 normal sail,
+//                                                PMCS_MOD_SWIFT_SAIL_FACTOR=1.5 Swift Sail)
+//   PMCS_MOD_AUTO_WIND=1       the wind follows the boat with the normal sail
+//   PMCS_MOD_JUMP=1            jump anywhere    (PMCS_MOD_JUMP_DOUBLE=1 double jump,
+//                                                PMCS_MOD_JUMP_NO_AUTO=1 no automatic ledge jumps,
+//                                                PMCS_MOD_JUMP_BUTTON=0x20 the button, default L)
+//   PMCS_MOD_LEAF_RISE=1       Deku Leaf: wave to rise (PMCS_MOD_LEAF_HEIGHT=100 its height, percent)
 #include "mods.h"
 #include "traversal.h"
 
@@ -30,33 +30,33 @@ float env_factor(const char* n) {
     const char* e = getenv(n);
     return traversal::clamp_factor(e ? (float)atof(e) : traversal::kDefaultFactor);
 }
-std::atomic<bool> g_ladder{env_on("WWHD_MOD_LADDER_SPEED")};
-std::atomic<float> g_ladder_factor{env_factor("WWHD_MOD_LADDER_FACTOR")};
-std::atomic<bool> g_sidle{env_on("WWHD_MOD_SIDLE_SPEED")};
-std::atomic<float> g_sidle_factor{env_factor("WWHD_MOD_SIDLE_FACTOR")};
-std::atomic<bool> g_ivy{env_on("WWHD_MOD_IVY_SPEED")};
-std::atomic<float> g_ivy_factor{env_factor("WWHD_MOD_IVY_FACTOR")};
-std::atomic<bool> g_hang{env_on("WWHD_MOD_HANG_SPEED")};
-std::atomic<float> g_hang_factor{env_factor("WWHD_MOD_HANG_FACTOR")};
-std::atomic<bool> g_sail{env_on("WWHD_MOD_SAIL_SPEED")};
-std::atomic<float> g_sail_normal{env_factor("WWHD_MOD_SAIL_FACTOR")};
-std::atomic<float> g_sail_swift{env_factor("WWHD_MOD_SWIFT_SAIL_FACTOR")};
-std::atomic<bool> g_auto_wind{env_on("WWHD_MOD_AUTO_WIND")};
-std::atomic<bool> g_jump{env_on("WWHD_MOD_JUMP")};
-std::atomic<bool> g_jump_double{env_on("WWHD_MOD_JUMP_DOUBLE")};
-std::atomic<bool> g_jump_no_auto{env_on("WWHD_MOD_JUMP_NO_AUTO")};
+std::atomic<bool> g_ladder{env_on("PMCS_MOD_LADDER_SPEED")};
+std::atomic<float> g_ladder_factor{env_factor("PMCS_MOD_LADDER_FACTOR")};
+std::atomic<bool> g_sidle{env_on("PMCS_MOD_SIDLE_SPEED")};
+std::atomic<float> g_sidle_factor{env_factor("PMCS_MOD_SIDLE_FACTOR")};
+std::atomic<bool> g_ivy{env_on("PMCS_MOD_IVY_SPEED")};
+std::atomic<float> g_ivy_factor{env_factor("PMCS_MOD_IVY_FACTOR")};
+std::atomic<bool> g_hang{env_on("PMCS_MOD_HANG_SPEED")};
+std::atomic<float> g_hang_factor{env_factor("PMCS_MOD_HANG_FACTOR")};
+std::atomic<bool> g_sail{env_on("PMCS_MOD_SAIL_SPEED")};
+std::atomic<float> g_sail_normal{env_factor("PMCS_MOD_SAIL_FACTOR")};
+std::atomic<float> g_sail_swift{env_factor("PMCS_MOD_SWIFT_SAIL_FACTOR")};
+std::atomic<bool> g_auto_wind{env_on("PMCS_MOD_AUTO_WIND")};
+std::atomic<bool> g_jump{env_on("PMCS_MOD_JUMP")};
+std::atomic<bool> g_jump_double{env_on("PMCS_MOD_JUMP_DOUBLE")};
+std::atomic<bool> g_jump_no_auto{env_on("PMCS_MOD_JUMP_NO_AUTO")};
 std::atomic<uint32_t> g_jump_button{[] {
-    const char* e = getenv("WWHD_MOD_JUMP_BUTTON");
+    const char* e = getenv("PMCS_MOD_JUMP_BUTTON");
     const uint32_t b = e ? (uint32_t)strtoul(e, nullptr, 0) : 0x20;
     return valid_jump_button(b) ? b : 0x20u;
 }()};
-std::atomic<bool> g_leaf{env_on("WWHD_MOD_LEAF_RISE")};
+std::atomic<bool> g_leaf{env_on("PMCS_MOD_LEAF_RISE")};
 std::atomic<int> g_leaf_height{[] {
-    const char* e = getenv("WWHD_MOD_LEAF_HEIGHT");
+    const char* e = getenv("PMCS_MOD_LEAF_HEIGHT");
     return std::clamp(e ? atoi(e) : 100, 25, 400);
 }()};
-// the story system: on unless WWHD_STORY_SYSTEM=0 (or the player turns it off)
-std::atomic<bool> g_story_system{[] { const char* e = std::getenv("WWHD_STORY_SYSTEM"); return !(e && *e == '0'); }()};
+// the story system: on unless PMCS_STORY_SYSTEM=0 (or the player turns it off)
+std::atomic<bool> g_story_system{[] { const char* e = std::getenv("PMCS_STORY_SYSTEM"); return !(e && *e == '0'); }()};
 constexpr auto kRelaxed = std::memory_order_relaxed;
 }  // namespace
 

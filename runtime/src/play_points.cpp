@@ -21,4 +21,4 @@ extern "C" void wwhd_pane(Cpu* c, unsigned sp, unsigned site, unsigned pane) {
     port_points::run(c, sp, site == 0x0287714C ? site_0287714C : site_02877150, [&](Cpu& r) { r.r[3] = pane; },
                      [](Cpu&) {});
 }
-#endif  // WWHD_PORT_POINTS
+#endif  // PMCS_PORT_POINTS

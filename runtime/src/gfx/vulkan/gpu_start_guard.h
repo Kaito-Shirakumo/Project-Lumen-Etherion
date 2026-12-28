@@ -4,7 +4,7 @@
 // surface, owned by the AMD GPU that drives the screen, is lost at the first image acquire).
 //
 // Before the first picture of a start with a GPU chosen by the setting (not automatic, not
-// WWHD_VK_DEVICE), a lost surface (or a similar presentation error) is retried once with a new surface
+// PMCS_VK_DEVICE), a lost surface (or a similar presentation error) is retried once with a new surface
 // and swapchain. When that fails too, the setting goes back to automatic, is saved, and the game
 // restarts (Windows, which cannot restart itself, ends after a message) and tells the player once.
 //
@@ -15,11 +15,11 @@
 //                     dropped instead of failing at every start, when the menu cannot be reached.
 //   vkDeviceFailed    the chosen GPU that could not show the picture; the next start tells the player
 //                     once and clears it.
-// WWHD_VK_DEVICE_FAILED (environment, set only for the game's own relaunch): the same GPU, in case the
+// PMCS_VK_DEVICE_FAILED (environment, set only for the game's own relaunch): the same GPU, in case the
 // settings file could not be written; a choice it names is not used at that start.
 //
 // Pure decisions, without Vulkan or SDL (runtime/tools/gpu_start_guard_test.cpp); backend.cpp applies them.
-// WWHD_TEST_GPU_SURFACE_LOSS=n (test aid): the first n image acquires of a start with a chosen GPU
+// PMCS_TEST_GPU_SURFACE_LOSS=n (test aid): the first n image acquires of a start with a chosen GPU
 // report a lost surface (1: the retry succeeds; 2: the fallback runs).
 #include <cstdint>
 #include <string>
@@ -28,8 +28,8 @@ namespace gfxvk::gpu_guard {
 
 inline constexpr const char* kStartingKey = "vkDeviceStarting";
 inline constexpr const char* kFailedKey = "vkDeviceFailed";
-inline constexpr const char* kRelaunchEnv = "WWHD_VK_DEVICE_FAILED";
-inline constexpr const char* kTestLossEnv = "WWHD_TEST_GPU_SURFACE_LOSS";
+inline constexpr const char* kRelaunchEnv = "PMCS_VK_DEVICE_FAILED";
+inline constexpr const char* kTestLossEnv = "PMCS_TEST_GPU_SURFACE_LOSS";
 inline constexpr const char* kNotice =
     "Your chosen GPU couldn't show the picture, so the game is using the automatic choice again.";
 inline constexpr const char* kNoticeUnfinished =
@@ -39,7 +39,7 @@ struct StartInput {
     std::string saved;           // vkDevice ("": automatic)
     std::string starting;        // vkDeviceStarting
     std::string failed;          // vkDeviceFailed
-    std::string relaunchFailed;  // WWHD_VK_DEVICE_FAILED
+    std::string relaunchFailed;  // PMCS_VK_DEVICE_FAILED
 };
 struct StartPlan {
     std::string use;             // the GPU setting for this start ("": automatic)

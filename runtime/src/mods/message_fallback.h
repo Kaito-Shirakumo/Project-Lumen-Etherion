@@ -15,8 +15,8 @@
 // codes (window and sound tags, such as the get-item fanfare). The event then goes on as with the real message: the
 // box shows, closes on a press, and the item is given. Each missing label is logged once. Named labels (layout texts,
 // which the game also looks up when they may not exist) are left as the game has them.
-// Hooked on the USA, EU and JP builds (tools/recomp/hooks_message_fallback.txt). WWHD_MESSAGE_FALLBACK=0 turns it off
-// for a run (the original game's lookup); WWHD_MESSAGE_FALLBACK_LOG=1 logs the lookups while a stand-in is shown.
+// Hooked on the USA, EU and JP builds (tools/recomp/hooks_message_fallback.txt). PMCS_MESSAGE_FALLBACK=0 turns it off
+// for a run (the original game's lookup); PMCS_MESSAGE_FALLBACK_LOG=1 logs the lookups while a stand-in is shown.
 #pragma once
 #include <cstdint>
 #include <string>

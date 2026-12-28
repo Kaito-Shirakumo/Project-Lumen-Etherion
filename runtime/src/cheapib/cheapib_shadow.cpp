@@ -18,7 +18,7 @@
 // ShadowPrePass::swapBuffers (0278FEBC, per-frame child 10) points cpuData at the other half on every pass, also on
 // replayed ones, and the logic pass's list binds the half its pass 2 wrote. The halves noted after the logic pass's
 // paint are set for the call and put back after it, so the replayed calls of the logic list read this pass's values.
-// Switch WWHD_CHEAPIB_SHADOW=0 leaves the prepass at the logic pass's camera (debug). Counters with the cheapib
+// Switch PMCS_CHEAPIB_SHADOW=0 leaves the prepass at the logic pass's camera (debug). Counters with the cheapib
 // report ("[cheapib] shadow prepass: ...").
 #include "cheapib/cheapib.h"
 
@@ -78,9 +78,9 @@ struct G {
 } g;
 
 bool read_on() {
-    const char* e = getenv("WWHD_CHEAPIB_SHADOW");
+    const char* e = getenv("PMCS_CHEAPIB_SHADOW");
     const bool on = !e || atoi(e) != 0;
-    if (!on) LOG("[cheapib] WWHD_CHEAPIB_SHADOW=0: replayed in-betweens keep the shadow prepass at the logic pass's camera");
+    if (!on) LOG("[cheapib] PMCS_CHEAPIB_SHADOW=0: replayed in-betweens keep the shadow prepass at the logic pass's camera");
     return on;
 }
 

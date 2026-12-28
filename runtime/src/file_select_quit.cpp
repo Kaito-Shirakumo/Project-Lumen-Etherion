@@ -424,7 +424,7 @@ void observe(Cpu *cpu) {
     Cpu saved = *cpu;
     const uint32_t screen = ld32(owner + 0x134);
     const bool owner_active = object(screen) && state_is(cpu, owner + 0x10, GD(0x1049EA58));
-    if (std::getenv("WWHD_TEST_FILE_QUIT_TRACE")) {
+    if (std::getenv("PMCS_TEST_FILE_QUIT_TRACE")) {
         static uint32_t last = ~0u;
         const uint32_t value = object(screen) ? ld32(screen + 0x27C) : ~0u;
         const uint32_t substep = object(screen) ? ld32(screen + 0x270) : 0;
@@ -506,7 +506,7 @@ void filter(input::PadState &pad) {
     const input::PadState before = pad;
     const auto event = routing.route(pad, eligible, shown, modal.load(), focus);
     quit_focus = routing.quit_selected();
-    if (static const bool trace = std::getenv("WWHD_TEST_FILE_QUIT_TRACE"); trace) {
+    if (static const bool trace = std::getenv("PMCS_TEST_FILE_QUIT_TRACE"); trace) {
         static uint64_t last = ~0ull;
         const uint64_t key = uint64_t(eligible) | uint64_t(shown) << 1 | uint64_t(focus + 4) << 2 | uint64_t(quit_focus.load()) << 6 |
                              uint64_t(before.buttons & 0xFF00) << 8 | uint64_t(before.ly > .5f) << 32 | uint64_t(before.ly < -.5f) << 33;

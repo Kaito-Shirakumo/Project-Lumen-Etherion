@@ -1,6 +1,6 @@
 #include <atomic>
 // Per-thread ring buffer of guest function entries, for debugging.
-// Enable with WWHD_TRACE_FUNCS=1; dump with `kill -USR1 <pid>` or at fatal errors.
+// Enable with PMCS_TRACE_FUNCS=1; dump with `kill -USR1 <pid>` or at fatal errors.
 #include "platform/host.h"
 #include <signal.h>
 #ifndef _WIN32
@@ -29,26 +29,26 @@ std::vector<Ring*> g_rings;
 thread_local Ring* t_ring = nullptr;
 }  // namespace
 
-// WWHD_WATCH=<hex addr>: log arguments whenever that guest function is entered
+// PMCS_WATCH=<hex addr>: log arguments whenever that guest function is entered
 static uint32_t g_watch = 0;
 static int g_watch_count = 0, g_watch_limit = 200;
-static int g_watch_reg = -1;         // WWHD_WATCH_IF=reg=value: only log when r<reg> == value
+static int g_watch_reg = -1;         // PMCS_WATCH_IF=reg=value: only log when r<reg> == value
 static uint32_t g_watch_val = 0;
 
-// WWHD_WATCH_R3=<hex>: log every function entered with r3 == value (object/list tracing), with thread
+// PMCS_WATCH_R3=<hex>: log every function entered with r3 == value (object/list tracing), with thread
 static uint32_t g_watch_r3 = 0;
 static std::atomic<int> g_watch_r3_count{0};
 
-void guest_capture_enter(uint32_t addr);  // guest_capture.cpp (WWHD_GUEST_CAPTURE, debug only)
+void guest_capture_enter(uint32_t addr);  // guest_capture.cpp (PMCS_GUEST_CAPTURE, debug only)
 #if WWHD_DECOMP
-void scalable_font_guard_enter(uint32_t addr);  // scalable_font_hooks.cpp (WWHD_FONT_GUARD, decomp build)
+void scalable_font_guard_enter(uint32_t addr);  // scalable_font_hooks.cpp (PMCS_FONT_GUARD, decomp build)
 static bool g_font_guard = false;
 #endif
 #ifdef WWHD_WRITE_WATCH
 void wwhd_ww_enter(uint32_t addr);  // guest_write_watch.cpp (diagnostic build)
 #endif
 #if WWHD_DECOMP
-// WWHD_HOSTRT_TRACE=<file> (decomp build only): entry counts (and up to 8 distinct return addresses) of the port-owned guest
+// PMCS_HOSTRT_TRACE=<file> (decomp build only): entry counts (and up to 8 distinct return addresses) of the port-owned guest
 // runtime (GHS C/C++ runtime, nn static wrappers; tools/host_runtime/inventory.py), rewritten every 2 s
 // because test runs leave with _Exit. Only these ranges are counted; nothing else is traced.
 namespace hostrt {
@@ -103,7 +103,7 @@ extern "C" void ppc_trace_enter(uint32_t addr) {
         if (hostrt::g_only) return;
     }
 #endif
-    static const bool guest_capture = getenv("WWHD_GUEST_CAPTURE") != nullptr;
+    static const bool guest_capture = getenv("PMCS_GUEST_CAPTURE") != nullptr;
 #ifdef WWHD_WRITE_WATCH
     wwhd_ww_enter(addr);  // before the capture hook: its report must see the state up to this entry
 #endif
@@ -127,7 +127,7 @@ extern "C" void ppc_trace_enter(uint32_t addr) {
             host::get_thread_name(tn, sizeof tn);
             log_msg("[watch] %s %08X lr=%08X r3=%08X r4=%08X r5=%08X r6=%08X r7=%08X r8=%08X | r28=%08X r29=%08X r30=%08X r31=%08X",
                     tn, addr, c->lr, c->r[3], c->r[4], c->r[5], c->r[6], c->r[7], c->r[8], c->r[28], c->r[29], c->r[30], c->r[31]);
-            if (const char* e = getenv("WWHD_WATCH_DUMP")) {  // "reg": hex dump 0x100 bytes at r<reg>
+            if (const char* e = getenv("PMCS_WATCH_DUMP")) {  // "reg": hex dump 0x100 bytes at r<reg>
                 unsigned reg = (unsigned)atoi(e) & 31;
                 uint32_t base = c->r[reg];
                 for (uint32_t o = 0; o < 0x100; o += 32) {
@@ -137,7 +137,7 @@ extern "C" void ppc_trace_enter(uint32_t addr) {
                     log_msg("%s", line);
                 }
             }
-            if (const char* e = getenv("WWHD_WATCH_STR")) {  // "reg": the C string at r<reg> (e.g. a sound's name)
+            if (const char* e = getenv("PMCS_WATCH_STR")) {  // "reg": the C string at r<reg> (e.g. a sound's name)
                 const uint32_t at = c->r[(unsigned)atoi(e) & 31];
                 char text[64] = {};
                 for (uint32_t k = 0; at && k + 1 < sizeof text; k++) {
@@ -147,7 +147,7 @@ extern "C" void ppc_trace_enter(uint32_t addr) {
                 }
                 log_msg("[watch]   \"%s\"", text);
             }
-            if (const char* e = getenv("WWHD_WATCH_EXPR")) {  // "reg+off": print ld32(r<reg> + off)
+            if (const char* e = getenv("PMCS_WATCH_EXPR")) {  // "reg+off": print ld32(r<reg> + off)
                 unsigned reg = 0, off = 0;
                 if (sscanf(e, "%u+%x", &reg, &off) == 2 && reg < 32) log_msg("[watch]   ld32(r%u+%X) = %08X", reg, off, ld32(c->r[reg] + off));
             }
@@ -181,34 +181,34 @@ static void on_usr1(int) {
 
 __attribute__((constructor)) static void trace_init() {
 #if WWHD_DECOMP
-    if (const char* p = getenv("WWHD_HOSTRT_TRACE")) {
+    if (const char* p = getenv("PMCS_HOSTRT_TRACE")) {
         hostrt::g_on = true;
         g_ppc_trace = 1;
-        hostrt::g_only = !getenv("WWHD_WATCH_R3") && !getenv("WWHD_WATCH") && !getenv("WWHD_NAN_PROBE") &&
-                         !getenv("WWHD_TRACE_FUNCS") && !getenv("WWHD_GUEST_CAPTURE");
+        hostrt::g_only = !getenv("PMCS_WATCH_R3") && !getenv("PMCS_WATCH") && !getenv("PMCS_NAN_PROBE") &&
+                         !getenv("PMCS_TRACE_FUNCS") && !getenv("PMCS_GUEST_CAPTURE");
         std::thread(hostrt::writer, std::string(p)).detach();
     }
 #endif
-    if (const char* w = getenv("WWHD_WATCH_R3")) { g_watch_r3 = (uint32_t)strtoul(w, nullptr, 16); g_ppc_trace = 1; }
-    if (const char* w = getenv("WWHD_WATCH")) {
+    if (const char* w = getenv("PMCS_WATCH_R3")) { g_watch_r3 = (uint32_t)strtoul(w, nullptr, 16); g_ppc_trace = 1; }
+    if (const char* w = getenv("PMCS_WATCH")) {
         g_watch = (uint32_t)strtoul(w, nullptr, 16);
-        if (const char* l = getenv("WWHD_WATCH_LIMIT")) g_watch_limit = atoi(l);
-        if (const char* f = getenv("WWHD_WATCH_IF")) {
+        if (const char* l = getenv("PMCS_WATCH_LIMIT")) g_watch_limit = atoi(l);
+        if (const char* f = getenv("PMCS_WATCH_IF")) {
             unsigned reg; char val[32];
             if (sscanf(f, "%u=%31s", &reg, val) == 2) { g_watch_reg = (int)(reg & 31); g_watch_val = (uint32_t)strtoul(val, nullptr, 16); }
         }
         g_ppc_trace = 1;
     }
-    if (getenv("WWHD_NAN_PROBE")) g_ppc_trace = 1;
+    if (getenv("PMCS_NAN_PROBE")) g_ppc_trace = 1;
     // traps when any function of the replaced scalable font module runs (scalable_font.h). The decomp build
     // only: the normal build runs the game's own font module, so there is nothing to guard or log there.
 #if WWHD_DECOMP
-    if (getenv("WWHD_FONT_GUARD")) { g_font_guard = true; g_ppc_trace = 1; }
+    if (getenv("PMCS_FONT_GUARD")) { g_font_guard = true; g_ppc_trace = 1; }
 #else
-    if (getenv("WWHD_FONT_GUARD") || getenv("WWHD_FONT_LOG"))
-        fputs("[font] WWHD_FONT_GUARD / WWHD_FONT_LOG only apply to the decomp build; this build runs the game's own font module\n", stderr);
+    if (getenv("PMCS_FONT_GUARD") || getenv("PMCS_FONT_LOG"))
+        fputs("[font] PMCS_FONT_GUARD / PMCS_FONT_LOG only apply to the decomp build; this build runs the game's own font module\n", stderr);
 #endif
-    if (getenv("WWHD_TRACE_FUNCS")) {
+    if (getenv("PMCS_TRACE_FUNCS")) {
         g_ppc_trace = 1;
 #ifndef _WIN32
         signal(SIGUSR1, on_usr1);

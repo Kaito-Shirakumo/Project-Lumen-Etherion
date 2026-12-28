@@ -13,7 +13,7 @@ extern "C" __attribute__((weak)) uint32_t wwhd_t60_world_all(void) { return ~0u;
 namespace t60::world {
 namespace {
 const bool g_switch = [] {
-    const char* e = getenv("WWHD_T60_WORLD");
+    const char* e = getenv("PMCS_T60_WORLD");
     return !e || atoi(e) != 0;
 }();
 }  // namespace

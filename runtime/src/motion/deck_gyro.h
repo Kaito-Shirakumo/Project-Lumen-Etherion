@@ -13,7 +13,7 @@
 //     controller the prompts follow; its gyro feeds the Controller gyro source while the controller in
 //     use has no motion sensors of its own;
 //   - without a Steam virtual pad (Steam not running, Steam Input off) it is the normal controller.
-// WWHD_DECK_GYRO=0 turns all of this off (the behaviour before #566).
+// PMCS_DECK_GYRO=0 turns all of this off (the behaviour before #566).
 //
 // This file is the host-independent part (no SDL), so the selection rules are tested on any host
 // (motion_test); input_sdl.cpp applies them.
@@ -34,7 +34,7 @@ bool is_deck_controller(uint16_t vendor, uint16_t product);
 // Steam Input's virtual pad: 28DE:11FF, or a pad SDL reports a Steam Input handle for
 bool is_steam_virtual_pad(uint16_t vendor, uint16_t product, uint64_t steam_handle = 0);
 
-// The feature is on: a Steam Deck, and WWHD_DECK_GYRO (`env`, may be null) is not "0" / "off" / "false"
+// The feature is on: a Steam Deck, and PMCS_DECK_GYRO (`env`, may be null) is not "0" / "off" / "false"
 bool enabled(bool steam_deck, const char* env);
 
 // SDL VID/PID lists ("0x28de/0x1205,0x28de/0x11ff"; SDL reads every "0xVVVV" ... "0xPPPP" pair in the

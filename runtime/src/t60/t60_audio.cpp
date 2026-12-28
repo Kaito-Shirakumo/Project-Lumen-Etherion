@@ -13,10 +13,10 @@ namespace interp { bool enabled(); bool hold_pass(); uint64_t logic_steps(); }
 namespace t60::audio {
 namespace {
 const bool g_switch = [] {
-    const char* e = getenv("WWHD_T60_AUD");
+    const char* e = getenv("PMCS_T60_AUD");
     return !e || atoi(e) != 0;
 }();
-const bool g_stats = getenv("WWHD_T60_AUD_STATS") != nullptr;
+const bool g_stats = getenv("PMCS_T60_AUD_STATS") != nullptr;
 bool on() { return g_switch && active(); }  // (true 60 runs this 30 Hz frame at N > 1)
 // once per 30 Hz frame: the frame (record step) the work last ran for
 struct Once {
@@ -47,8 +47,8 @@ bool ctl_runs(bool interp_rule) {
 bool player_runs() {
     // N = 1 with frame interpolation: once per logic step (the frame loop calls it on every displayed pass, so the fades
     // ran at double speed at 60 fps; the normal port's PR #627 hook_0202FA3C rule, here in the decompiled function's
-    // gate). debug: WWHD_SND_PLAYER_EVERY_PASS=1 restores the every-pass behaviour.
-    static const bool every = getenv("WWHD_SND_PLAYER_EVERY_PASS") != nullptr;
+    // gate). debug: PMCS_SND_PLAYER_EVERY_PASS=1 restores the every-pass behaviour.
+    static const bool every = getenv("PMCS_SND_PLAYER_EVERY_PASS") != nullptr;
     static uint64_t done_for = ~0ull;
     bool ran = true;
     if (on()) {
@@ -64,7 +64,7 @@ bool camera_timer_counts() {
     // JAIZelBasic::getCameraInfo's mNoCameraTimer: one count per camera hand-over of the original's frame. The listener
     // takes the camera twice per logic step while interpolating (the exact pre-run and the record pass, interp_listener.h),
     // and true 60's tick30 draw likewise: counted once per 30 Hz frame (true 60) / once per logic step (interpolation)
-    static const bool every = getenv("WWHD_SND_PLAYER_EVERY_PASS") != nullptr;
+    static const bool every = getenv("PMCS_SND_PLAYER_EVERY_PASS") != nullptr;
     static uint64_t done_for = ~0ull;
     bool ran = true;
     if (on()) {
@@ -79,7 +79,7 @@ bool camera_timer_counts() {
 bool camera_group_counts() {
     // JAIZelBasic::setCameraGroupInfo (camera_draw's audio pass): the camera's ground group can switch the audio scene;
     // the same double hand-over as the camera timer (exact pre-run + record pass): taken on the frame's first one only
-    static const bool every = getenv("WWHD_SND_PLAYER_EVERY_PASS") != nullptr;
+    static const bool every = getenv("PMCS_SND_PLAYER_EVERY_PASS") != nullptr;
     static uint64_t done_for = ~0ull;
     bool ran = true;
     if (on()) {
@@ -96,7 +96,7 @@ bool camera_map_counts() {
     // fallback frame with interpolation the record pass draws a BLENDED camera after the exact pre-run, and its ground
     // flipped the map info back for a frame (mdT2 trace, frame 369: pre-run sound 3, record pass 0xB at a boundary):
     // the frame's first hand-over only, as the camera timer / group
-    static const bool every = getenv("WWHD_SND_PLAYER_EVERY_PASS") != nullptr;
+    static const bool every = getenv("PMCS_SND_PLAYER_EVERY_PASS") != nullptr;
     static uint64_t done_for = ~0ull;
     bool ran = true;
     if (on()) {

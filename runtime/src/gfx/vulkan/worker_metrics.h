@@ -1,5 +1,8 @@
 #pragma once
 #include "platform/host.h"
+#ifdef __SWITCH__
+#include "../../../../switch/platform.hpp"
+#endif
 #include "stutter_trace.h"
 #include <ctime>
 
@@ -14,6 +17,8 @@ inline uint64_t thread_cpu_now() {
     return ((uint64_t(value.dwHighDateTime) << 32) | value.dwLowDateTime) * 100;
   };
   return ns(kernel) + ns(user);
+#elif defined(__SWITCH__)
+  return pmcs::sd::thread_cpu_ns();
 #else
   timespec value{};
   if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &value)) return 0;

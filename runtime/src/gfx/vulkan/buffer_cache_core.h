@@ -261,7 +261,7 @@ class Cache {
 
   // Verify mode: compares the region's first n bytes with freshly computed ones. A difference with a
   // newer stamp on the range is a write racing this check (counted, not a mismatch). Diagnostics only
-  // (WWHD_VK_BUFFER_CACHE_VERIFY=1). It compares against the CPU copy of the upload (keepShadow): the
+  // (PMCS_VK_BUFFER_CACHE_VERIFY=1). It compares against the CPU copy of the upload (keepShadow): the
   // mapped GPU memory is uncached or write-combined on discrete GPUs, and reading it made verify mode
   // run at ~1 fps on an RX 6700 XT (issue #91). Without a copy it falls back to the mapped bytes.
   bool verify(Entry& e, const void* expected, uint32_t n, uint32_t* firstDiff = nullptr) {

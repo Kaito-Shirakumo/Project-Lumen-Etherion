@@ -4,7 +4,7 @@
 // 6-8 are no downscales). At a higher internal resolution the GPU picks a finer level than the Wii U did, and
 // forced anisotropy blends other levels in; both change what such a texture shows. The renderers add
 // log2(resolution scale) to its LOD bias and leave anisotropy off for it (metal_draw.mm, vulkan/draw.cpp).
-// WWHD_ARTISTIC_MIPS=1 turns the detection on; WWHD_ARTISTIC_MIPS_LOG=1 logs each texture checked with a verdict.
+// PMCS_ARTISTIC_MIPS=1 turns the detection on; PMCS_ARTISTIC_MIPS_LOG=1 logs each texture checked with a verdict.
 //
 // Detection after aurora's arb_mip_check (MIT, Copyright (c) 2022 Luke Street; lib/gfx/texture_convert.cpp:36-110):
 // box-downscale each level into the next one's size and compare (RMS difference in percent); the downscale and the
@@ -12,7 +12,7 @@
 // here: the chain starts at the first level of at most kMaxPixels pixels (the cost stays small on area loads) and
 // stops below kMinSide (BC blocks make 1-2 pixel levels noisy). In WWHD the Tower of the Gods effect sprite
 // (2EC6C000, BC5 384x384, sampled with bias -6) turns out an ordinary downscale chain (differences 0.5-0.6 once
-// level 1 is read at the mip pointer, #297); a handful of textures pass the check (WWHD_ARTISTIC_MIPS_LOG=2 lists
+// level 1 is read at the mip pointer, #297); a handful of textures pass the check (PMCS_ARTISTIC_MIPS_LOG=2 lists
 // every verdict).
 #pragma once
 #include <algorithm>
@@ -33,11 +33,11 @@ constexpr uint32_t kMaxPixels = 64 * 64; // first level compared
 constexpr uint32_t kMinSide = 4;         // levels below 4x4 (BC: one block) are not compared
 
 inline bool enabled() {
-    static const bool on = [] { const char* e = std::getenv("WWHD_ARTISTIC_MIPS"); return e && !std::strcmp(e, "1"); }();
+    static const bool on = [] { const char* e = std::getenv("PMCS_ARTISTIC_MIPS"); return e && !std::strcmp(e, "1"); }();
     return on;
 }
 inline bool log_enabled() {
-    static const bool on = std::getenv("WWHD_ARTISTIC_MIPS_LOG") != nullptr;
+    static const bool on = std::getenv("PMCS_ARTISTIC_MIPS_LOG") != nullptr;
     return on;
 }
 
@@ -126,7 +126,7 @@ inline Verdict check(uint32_t gx2Format, uint32_t width, uint32_t height, uint32
     if (!level(first, data, size) || !to_rgba8(gx2Format, data, size, side(width, first), side(height, first), chain)) return v;
     for (uint32_t n = first + 1; n < mips && n < 16; ++n) {
         const uint32_t w = side(width, n), h = side(height, n);
-        static const uint32_t minSide = [] { const char* e = std::getenv("WWHD_ARTISTIC_MIPS_MIN_SIDE"); return e && *e ? uint32_t(std::max(1, std::atoi(e))) : kMinSide; }();
+        static const uint32_t minSide = [] { const char* e = std::getenv("PMCS_ARTISTIC_MIPS_MIN_SIDE"); return e && *e ? uint32_t(std::max(1, std::atoi(e))) : kMinSide; }();
         if (w < minSide || h < minSide) break;
         if (!level(n, data, size) || !to_rgba8(gx2Format, data, size, w, h, next)) break;
         chain = downscale(chain, side(width, n - 1), side(height, n - 1), w, h);

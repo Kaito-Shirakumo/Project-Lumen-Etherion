@@ -1,4 +1,4 @@
-// addr_cache.h: guest address -> host object, read without a lock (decomp build fast mode, WWHD_DECOMP_FAST_MUTEX).
+// addr_cache.h: guest address -> host object, read without a lock (decomp build fast mode, PMCS_DECOMP_FAST_MUTEX).
 //
 // threads.cpp's ObjTable looks every OSMutex up in an unordered_map under one process-wide mutex, on every
 // OSLockMutex / OSUnlockMutex / OSTryLockMutex. Host mutexes are never deleted or replaced (OSInitMutex re-initialises

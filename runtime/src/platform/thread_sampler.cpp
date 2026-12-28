@@ -153,7 +153,7 @@ void sampler_main() {
 }  // namespace
 
 void add_current_thread(const char* tag) {
-    static const char* env = getenv("WWHD_SAMPLE_THREADS");
+    static const char* env = getenv("PMCS_SAMPLE_THREADS");
     if (!env || !*env) return;
     std::lock_guard<std::mutex> lk(g_mu);
     const int i = g_count.load();
@@ -166,8 +166,8 @@ void add_current_thread(const char* tag) {
     g_count.store(i + 1);
     if (i == 0) {
         g_prefix = env;
-        if (const char* a = getenv("WWHD_SAMPLE_AFTER")) g_after = atof(a);
-        if (const char* s = getenv("WWHD_SAMPLE_SECONDS")) g_seconds = atof(s);
+        if (const char* a = getenv("PMCS_SAMPLE_AFTER")) g_after = atof(a);
+        if (const char* s = getenv("PMCS_SAMPLE_SECONDS")) g_seconds = atof(s);
         std::thread(sampler_main).detach();
     }
 }

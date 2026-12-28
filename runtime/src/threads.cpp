@@ -141,7 +141,7 @@ struct HostThread {
     uint32_t wait_obj = 0;     // guest address of the object waited on
     bool woken = false;        // wakeup token of OSWaitEvent / OSSleepThread (guarded by the object's mutex)
 #ifdef WWHD_DECOMP_FAST
-    int8_t spin_ok = -1;       // WWHD_DECOMP_FAST_SPIN_THREADS: this thread may spin before a receive sleeps (-1: not decided yet)
+    int8_t spin_ok = -1;       // PMCS_DECOMP_FAST_SPIN_THREADS: this thread may spin before a receive sleeps (-1: not decided yet)
 #endif
     // loading a save state: park at this function entry (thread saved there, see try_entry_park)
     bool has_target = false;
@@ -157,7 +157,7 @@ static uint32_t core_from_affinity(uint32_t mask, uint32_t fallback) {
     return (uint32_t)__builtin_ctz(mask);
 }
 
-bool g_trace_msg = getenv("WWHD_TRACE_MSG") != nullptr;
+bool g_trace_msg = getenv("PMCS_TRACE_MSG") != nullptr;
 static std::mutex g_threads_mutex;
 static std::unordered_map<uint32_t, HostThread*> g_threads;  // by guest OSThread*
 static thread_local HostThread* t_self = nullptr;
@@ -186,9 +186,9 @@ bool current_stack_bounds(const Cpu* c, uint32_t& bottom, uint32_t& top) {
 // ---------------------------------------------------------------- per-core scheduling
 // Each emulated core runs one guest thread at a time; a ready thread with a higher priority than
 // the running one sets g_core_preempt, and the running thread yields at its next function entry.
-// WWHD_NO_SCHED=1 lets all threads run freely (the old behaviour).
+// PMCS_NO_SCHED=1 lets all threads run freely (the old behaviour).
 volatile int g_core_preempt[3];
-static const bool g_sched_on = getenv("WWHD_NO_SCHED") == nullptr;
+static const bool g_sched_on = getenv("PMCS_NO_SCHED") == nullptr;
 
 struct CoreSched {
     std::mutex m;
@@ -203,17 +203,17 @@ static NoDestroy<threads::SchedulerTick> g_tick_store;
 static threads::SchedulerTick& g_tick = g_tick_store.value;
 
 #if defined(WWHD_DECOMP_FAST) || defined(WWHD_MSGQ_FAST)
-// Fast decomp build only (with WWHD_MSGQ_FAST also the message queues of any build) (step d, WWHD_DECOMP_FAST_WAKES; the normal and the default decomp build keep the code
+// Fast decomp build only (with PMCS_MSGQ_FAST also the message queues of any build) (step d, PMCS_DECOMP_FAST_WAKES; the normal and the default decomp build keep the code
 // below the #else branches): a notify is sent only when a thread may be asleep on that condition. Android's bionic
 // makes every notify_one / notify_all a futex syscall, sleeper or not; the game thread sent ~2.9k per logic step
 // at the cliff (OSSendMessage to the update_ubo queue, OSUnlockMutex), ~2.6k with nobody to wake.
 // `unsignaled` (guarded by the object's mutex) counts the times a waiter's predicate failed right before it went to
 // sleep, since the last notify_all; it is never below the number of threads in the condition's wait set (spurious
 // wakeups and other notifiers only lower that number), so skipping the notify at 0 never strands a waiter. Message
-// order, blocking and every result stay as before. WWHD_DECOMP_FAST_WAKES=0 (env): notify always, as before.
+// order, blocking and every result stay as before. PMCS_DECOMP_FAST_WAKES=0 (env): notify always, as before.
 // (read at first use: Android sets the app's variables after the library's static initialisation)
 static bool fast_wakes() {
-    static const bool on = [] { const char* e = getenv("WWHD_DECOMP_FAST_WAKES"); return !(e && e[0] == '0'); }();
+    static const bool on = [] { const char* e = getenv("PMCS_DECOMP_FAST_WAKES"); return !(e && e[0] == '0'); }();
     return on;
 }
 // the predicate a waiter sleeps on, counting each failed check (made with the object's mutex held, right before
@@ -256,7 +256,7 @@ static void core_acquire(HostThread* t) {
     static std::once_flag tick;
     std::call_once(tick, [] {
         std::thread(sched_tick_thread).detach();
-        if (getenv("WWHD_WATCH_MEM")) std::thread(mem_watch_thread).detach();
+        if (getenv("PMCS_WATCH_MEM")) std::thread(mem_watch_thread).detach();
     });
     uint32_t core = t->core;
     CoreSched& k = g_sched[core];
@@ -350,13 +350,13 @@ extern "C" void ppc_preempt(Cpu* c) {
 // scheduler tick: requests time-slice / starvation preemption on cores that need it
 namespace threads { void report_sched(); }
 
-// debug: WWHD_WATCH_MEM=addr|*ptr+off[,...] polls guest words and logs every change together with
+// debug: PMCS_WATCH_MEM=addr|*ptr+off[,...] polls guest words and logs every change together with
 // where each guest thread is (lr), to find who writes a flag
 static void mem_watch_thread() {
     host::set_thread_name("mem watch");
     struct W { bool deref; uint32_t a, off; uint32_t last; bool init = false; };
     std::vector<W> ws;
-    const char* e = getenv("WWHD_WATCH_MEM");
+    const char* e = getenv("PMCS_WATCH_MEM");
     while (e && *e) {
         W w{};
         if (*e == '*') { w.deref = true; e++; }
@@ -392,9 +392,9 @@ static void mem_watch_thread() {
 }
 static void sched_tick_thread() {
     host::set_thread_name("sched tick");
-    static const bool timed_stats = getenv("WWHD_SCHED_STATS") && atoi(getenv("WWHD_SCHED_STATS")) == 2;
+    static const bool timed_stats = getenv("PMCS_SCHED_STATS") && atoi(getenv("PMCS_SCHED_STATS")) == 2;
     auto next_report = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    static const bool tick_stats = getenv("WWHD_TICK_STATS") != nullptr;
+    static const bool tick_stats = getenv("PMCS_TICK_STATS") != nullptr;
     auto tick_start = std::chrono::steady_clock::now();
     uint64_t tick_cpu = tick_stats ? rprof::thread_cpu_ns() : 0, tick_wakes = 0;
     for (;;) {
@@ -430,8 +430,8 @@ static void sched_tick_thread() {
     }
 }
 
-// debug: WWHD_LOG_LONGWAIT=1 reports blocking calls that took longer than 2 s (who waited, from where)
-static const bool g_log_longwait = getenv("WWHD_LOG_LONGWAIT") != nullptr;
+// debug: PMCS_LOG_LONGWAIT=1 reports blocking calls that took longer than 2 s (who waited, from where)
+static const bool g_log_longwait = getenv("PMCS_LOG_LONGWAIT") != nullptr;
 static thread_local std::chrono::steady_clock::time_point t_block_start;
 
 namespace threads {
@@ -525,7 +525,7 @@ static void park_gate(HostThread* t) {
 #ifdef __APPLE__
 #include <execinfo.h>
 #endif
-// WWHD_DECOMP_PARK_GUARD=abort: stop at the first event (tests); otherwise one log line per (kind, LR)
+// PMCS_DECOMP_PARK_GUARD=abort: stop at the first event (tests); otherwise one log line per (kind, LR)
 [[gnu::cold, gnu::noinline]] static void native_park_report(Cpu* c, uint8_t kind, uint32_t obj) {
     static std::mutex m;
     static std::set<uint64_t> seen;
@@ -540,8 +540,8 @@ static void park_gate(HostThread* t) {
         backtrace_symbols_fd(bt, n, 2);
 #endif
     }
-    static const bool stop = [] { const char* e = getenv("WWHD_DECOMP_PARK_GUARD"); return e && !strcmp(e, "abort"); }();
-    if (stop) fatal("[decomp] park guard (WWHD_DECOMP_PARK_GUARD=abort)");
+    static const bool stop = [] { const char* e = getenv("PMCS_DECOMP_PARK_GUARD"); return e && !strcmp(e, "abort"); }();
+    if (stop) fatal("[decomp] park guard (PMCS_DECOMP_PARK_GUARD=abort)");
 }
 #endif
 
@@ -628,7 +628,7 @@ __attribute__((noinline)) static void try_entry_park(HostThread* t, Cpu* c) {
         if (!g_frozen || t == g_frz_owner) return;
     }
     if (mode == 2 && (!t->has_target || c->r[1] != t->tgt_r1 || c->lr != t->tgt_lr)) return;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__SWITCH__)
     // Entry parking requires host-frame symbol classification; Windows stack unwinding needs
     // a dedicated implementation. Ordinary waits remain saveable; never guess a safe frame.
     return;
@@ -648,7 +648,7 @@ __attribute__((noinline)) static void try_entry_park(HostThread* t, Cpu* c) {
         if (!ra || depth > 8192) break;
         uint32_t k = classify_ra(ra);
         if (k == 0) {
-            static const bool dbg = getenv("WWHD_STATE_DEBUG") != nullptr;
+            static const bool dbg = getenv("PMCS_STATE_DEBUG") != nullptr;
             static std::atomic<int> logged{0};
             if (dbg && logged++ < 20) {
 #ifdef _WIN32
@@ -693,9 +693,9 @@ void park_sleep_until(std::chrono::steady_clock::time_point tp, bool precise,
             // spun with the guest core released. The spin window follows the measured lateness: the
             // largest of the last 120 wakes plus a margin, 0.5..2 ms; a wake past the deadline goes
             // straight back to 2 ms. (A fixed 2 ms window spun ~1.5 ms per vsync, 15% of Vulkan's CPU.)
-            // WWHD_VSYNC_SPIN_US=n fixes the window at n microseconds.
+            // PMCS_VSYNC_SPIN_US=n fixes the window at n microseconds.
             using us = std::chrono::microseconds;
-            static const long fixedUs = getenv("WWHD_VSYNC_SPIN_US") ? atol(getenv("WWHD_VSYNC_SPIN_US")) : -1;
+            static const long fixedUs = getenv("PMCS_VSYNC_SPIN_US") ? atol(getenv("PMCS_VSYNC_SPIN_US")) : -1;
             static thread_local us window{fixedUs >= 0 ? fixedUs : 2000}, peak{0};
             static thread_local int wakes = 0;
             const auto sleepDeadline = tp - window;
@@ -869,8 +869,8 @@ namespace threads {
 void init(const LoadedModule& m) {
     g_sda_base = m.sda_base;
     g_sda2_base = m.sda2_base;
-    // debug: WWHD_THREAD_DUMP=s logs every guest thread's state (running/parked, wait object, lr) every s seconds
-    if (const char* e = getenv("WWHD_THREAD_DUMP")) {
+    // debug: PMCS_THREAD_DUMP=s logs every guest thread's state (running/parked, wait object, lr) every s seconds
+    if (const char* e = getenv("PMCS_THREAD_DUMP")) {
         int s = atoi(e);
         std::thread([s] { thread_dump_loop(s); }).detach();
     }
@@ -960,6 +960,14 @@ HLE(coreinit, OSJoinThread) {
 HLE(coreinit, OSGetCurrentThread) { ret(c, threads::current_thread()); }
 HLE(coreinit, OSGetCoreId) { ret(c, t_self ? t_self->core : 1); }
 HLE(coreinit, OSYieldThread) {
+#ifdef PMCS_CNFP01
+    // CNFP01 FS workers poll a guest queue here instead of blocking in OSReceiveMessage.
+    // After thaw they re-read the queue from guest RAM (025E2104).
+    if (c->lr == 0x025E2104 && g_entry_parks.load(std::memory_order_relaxed)) {
+        threads::park_sleep_until(std::chrono::steady_clock::now());
+        return;
+    }
+#endif
     // let other ready threads of the same (or higher) priority on this core run
     BlockingScope b;
     std::this_thread::yield();
@@ -1035,7 +1043,7 @@ struct HMutex {
 #endif
 };
 #ifdef WWHD_DECOMP_FAST_MUTEX
-// decomp build fast mode (WWHD_DECOMP_FAST_MUTEX): the same table, its lookups first through a cache read without a
+// decomp build fast mode (PMCS_DECOMP_FAST_MUTEX): the same table, its lookups first through a cache read without a
 // lock (addr_cache.h; a host mutex is never deleted or replaced, so a cached pair stays right), the locked map only on
 // a miss. Same objects, same per-mutex locking and wait order: only the process-wide table lock per call is gone.
 struct MutexTable : ObjTable<HMutex> {
@@ -1259,7 +1267,7 @@ struct HQueue {
 #endif
 };
 #ifdef WWHD_MSGQ_FAST
-// WWHD_MSGQ_FAST (cmake option, any build; OFF compiles the #else branches, the code as before): a cheaper message path
+// PMCS_MSGQ_FAST (cmake option, any build; OFF compiles the #else branches, the code as before): a cheaper message path
 // for the game thread's job queue (PipelineFrameQueue::enqueue -> sead Thread::sendMessage -> OSSendMessage, a NOBLOCK
 // send, ~2.4k per logic step at the cliff, received by the "update_ubo" thread). The phone profile of 2026-11-11
 // (all-decompiled fast build) put ~0.55 ms per frame into the futex syscall of the notify_all that step d's wake gate
@@ -1267,16 +1275,16 @@ struct HQueue {
 // mutexes. Message order, jam to the front, BLOCK/NOBLOCK behaviour and the full and empty returns are unchanged:
 //  1. lookups: the queue table is read through AddrCache without its process-wide lock (a host queue is never deleted
 //     or replaced; OSInitMessageQueue re-initialises it in place), the locked map only on a miss;
-//  2. step d's wake gate (unsignaled; WWHD_DECOMP_FAST_WAKES=0: notify always) for the queues of every build;
-//  3. fast decomp build: a receiver that may spin (WWHD_DECOMP_FAST_SPIN_THREADS) and whose spin ran out naps before
-//     it sleeps: it polls the queue every WWHD_MSGQ_NAP_US (default 50 us; the OS timer slack makes it ~50-60 us) for
-//     up to WWHD_MSGQ_NAP_MAX_US (default 2000; 0 = no nap), off its core as in the spin. It is not asleep on the
+//  2. step d's wake gate (unsignaled; PMCS_DECOMP_FAST_WAKES=0: notify always) for the queues of every build;
+//  3. fast decomp build: a receiver that may spin (PMCS_DECOMP_FAST_SPIN_THREADS) and whose spin ran out naps before
+//     it sleeps: it polls the queue every PMCS_MSGQ_NAP_US (default 50 us; the OS timer slack makes it ~50-60 us) for
+//     up to PMCS_MSGQ_NAP_MAX_US (default 2000; 0 = no nap), off its core as in the spin. It is not asleep on the
 //     condition, so a send meanwhile needs no wake (no futex on the sender); the message waits at most one nap.
 //     Afterwards the receive goes on exactly as before (re-checked under the mutex, then park_wait, counted).
 //     Holding wakes back on the sender instead would be wrong here: the game thread waits for its receivers by
 //     spinning on guest memory (PipelineFrameQueue::finishFrame's lock/unlock loop, drainWorkerQueues), so a held
 //     wake would stall them.
-// WWHD_MSGQ_STATS=1: per-second counts every 5 s ([msgq] lines).
+// PMCS_MSGQ_STATS=1: per-second counts every 5 s ([msgq] lines).
 struct QueueTable : ObjTable<HQueue> {
     AddrCache<HQueue> cache;
     HQueue* get(uint32_t addr) {
@@ -1292,7 +1300,7 @@ struct QueueTable : ObjTable<HQueue> {
 static QueueTable g_queues;
 // (environment read at first use: Android sets the app's variables after the library's static initialisation)
 static bool msgq_stats() {
-    static const bool on = [] { const char* e = getenv("WWHD_MSGQ_STATS"); return e && e[0] && e[0] != '0'; }();
+    static const bool on = [] { const char* e = getenv("PMCS_MSGQ_STATS"); return e && e[0] && e[0] != '0'; }();
     return on;
 }
 enum MsgqStat { MS_SENDS, MS_WAKES, MS_RECV_BLOCK, MS_RECV_SPIN, MS_RECV_NAP, MS_RECV_SLEEP,
@@ -1321,9 +1329,9 @@ static ObjTable<HQueue> g_queues;
 #endif
 
 #ifdef WWHD_DECOMP_FAST
-// Fast decomp build only (step d, WWHD_DECOMP_FAST_SPIN_US, default WWHD_DECOMP_FAST_SPIN_US_DEFAULT = 30 us since the
+// Fast decomp build only (step d, PMCS_DECOMP_FAST_SPIN_US, default PMCS_DECOMP_FAST_SPIN_US_DEFAULT = 30 us since the
 // phone pairs of 2026-11-07/08: logic -1.07 ms with every thread spinning, the default scope as fast with better frame
-// pacing and less CPU; 0 = off; a build may set another default with -DWWHD_DECOMP_FAST_SPIN_US_DEFAULT=N): a guest thread about to block in
+// pacing and less CPU; 0 = off; a build may set another default with -DPMCS_DECOMP_FAST_SPIN_US_DEFAULT=N): a guest thread about to block in
 // OSReceiveMessage on an empty queue first gives up its core and polls the queue for up to that many microseconds;
 // a message sent meanwhile needs no futex wake (nobody is counted asleep) and is taken without a sleep/wake round
 // trip. Afterwards the receive goes on exactly as before (the queue is re-checked under its mutex, then park_wait).
@@ -1332,12 +1340,12 @@ static ObjTable<HQueue> g_queues;
 #endif
 static uint64_t fast_spin_ns() {
     static const uint64_t ns = [] {
-        const char* e = getenv("WWHD_DECOMP_FAST_SPIN_US");
+        const char* e = getenv("PMCS_DECOMP_FAST_SPIN_US");
         return (e ? strtoull(e, nullptr, 10) : (uint64_t)WWHD_DECOMP_FAST_SPIN_US_DEFAULT) * 1000;
     }();
     return ns;
 }
-// WWHD_DECOMP_FAST_SPIN_THREADS (env): which guest threads spin, as comma-separated name prefixes; default the ones
+// PMCS_DECOMP_FAST_SPIN_THREADS (env): which guest threads spin, as comma-separated name prefixes; default the ones
 // that receive per-frame work the game thread then waits for: the sead workers (drainWorkerQueues spins until they are
 // done) and the PipelineFrameQueue receiver (the game thread's ~2.4k OSSendMessage per logic step at the cliff wake it).
 // "*": every guest thread. Audio and other receivers keep sleeping. Decided once per thread, when it has a name.
@@ -1345,7 +1353,7 @@ static bool spin_thread_ok(HostThread* t) {
     if (t->spin_ok >= 0) return t->spin_ok != 0;
     static const std::vector<std::string> prefixes = [] {
         std::vector<std::string> v;
-        const char* e = getenv("WWHD_DECOMP_FAST_SPIN_THREADS");
+        const char* e = getenv("PMCS_DECOMP_FAST_SPIN_THREADS");
         std::string list = e ? e : "WorkerMgr/Worker,update_ubo";
         for (size_t a = 0; a <= list.size();) {
             size_t b = list.find(',', a);
@@ -1363,7 +1371,7 @@ static bool spin_thread_ok(HostThread* t) {
     t->spin_ok = ok ? 1 : 0;
     return ok;
 }
-#ifndef WWHD_MSGQ_FAST  // (WWHD_MSGQ_FAST: msgq_spin_nap below)
+#ifndef WWHD_MSGQ_FAST  // (PMCS_MSGQ_FAST: msgq_spin_nap below)
 static void spin_for_message(HQueue* q, uint64_t ns) {
     threads::block_begin();
     const auto end = std::chrono::steady_clock::now() + std::chrono::nanoseconds(ns);
@@ -1380,14 +1388,14 @@ static void spin_for_message(HQueue* q, uint64_t ns) {
 #endif
 #ifdef WWHD_MSGQ_FAST
 static uint64_t msgq_nap_ns() {
-    static const uint64_t ns = [] { const char* e = getenv("WWHD_MSGQ_NAP_US"); return (e ? strtoull(e, nullptr, 10) : 50) * 1000; }();
+    static const uint64_t ns = [] { const char* e = getenv("PMCS_MSGQ_NAP_US"); return (e ? strtoull(e, nullptr, 10) : 50) * 1000; }();
     return ns;
 }
 static uint64_t msgq_nap_max_ns() {
-    static const uint64_t ns = [] { const char* e = getenv("WWHD_MSGQ_NAP_MAX_US"); return (e ? strtoull(e, nullptr, 10) : 2000) * 1000; }();
+    static const uint64_t ns = [] { const char* e = getenv("PMCS_MSGQ_NAP_MAX_US"); return (e ? strtoull(e, nullptr, 10) : 2000) * 1000; }();
     return ns;
 }
-// spin_for_message, then the nap (WWHD_MSGQ_FAST 3.); 1 = a message came during the spin, 2 = during the nap, 0 = none
+// spin_for_message, then the nap (PMCS_MSGQ_FAST 3.); 1 = a message came during the spin, 2 = during the nap, 0 = none
 static int msgq_spin_nap(HQueue* q, uint64_t spin_ns) {
     threads::block_begin();
     const auto end = std::chrono::steady_clock::now() + std::chrono::nanoseconds(spin_ns);
@@ -1425,7 +1433,7 @@ HLE(coreinit, OSInitMessageQueue) {
     hq->cv.notify_all();
     st32(q, 0x6D536751);  // "mSgQ"
 }
-namespace threads { void sync_loads_after_send(uint32_t queue); }  // (test aid WWHD_TEST_SYNC_LOADS, end of this file)
+namespace threads { void sync_loads_after_send(uint32_t queue); }  // (test aid PMCS_TEST_SYNC_LOADS, end of this file)
 HLE(coreinit, OSSendMessage) {
     const uint32_t queue_ea = arg(c, 0);  // (r3 is the result after ret())
     HQueue* q = g_queues.get(arg(c, 0));
@@ -1528,6 +1536,10 @@ HLE(coreinit, OSReceiveMessage) {
     if (wake)
 #endif
     q->cv.notify_all();
+#ifdef PMCS_CNFP01
+    // A restore during park_wait can move the guest stack containing the output.
+    m = arg(c, 1);
+#endif
     for (int i = 0; i < 4; i++) st32(m + 4 * i, msg[i]);
     ret(c, 1);
 }
@@ -1560,14 +1572,14 @@ HLE(coreinit, OSSleepThread) {
 // core OSGetCoreId reports) and waits until every core in its mask has arrived. WWHD's sound
 // start-up depends on it: the main thread (core 1) starts a thread on core 0 and waits with mask 1
 // until that thread has finished its set-up; the started thread waits with mask 3.
-// WWHD_TRACE_RDV=1 logs every wait (caller core, mask, arrived cores, time waited).
+// PMCS_TRACE_RDV=1 logs every wait (caller core, mask, arrived cores, time waited).
 struct HRendezvous {
     std::mutex m;
     std::condition_variable cv;
     threads::RendezvousCores cores;
 };
 static ObjTable<HRendezvous> g_rdv;
-static const bool g_trace_rdv = getenv("WWHD_TRACE_RDV") != nullptr;
+static const bool g_trace_rdv = getenv("PMCS_TRACE_RDV") != nullptr;
 HLE(coreinit, OSInitRendezvous) {
     HRendezvous* r = g_rdv.get(arg(c, 0));
     std::lock_guard<std::mutex> lk(r->m);
@@ -1747,11 +1759,11 @@ static std::once_flag g_bias_once;
 static void init_bias() {
     std::call_once(g_bias_once, [] {
         const char* why = nullptr;
-        g_bias = start_bias(getenv("WWHD_OS_TIME"), fixed_seed::enabled(), host_now(), timebase::guest_now(), &why);
+        g_bias = start_bias(getenv("PMCS_OS_TIME"), fixed_seed::enabled(), host_now(), timebase::guest_now(), &why);
         if (why) LOG("[time] %s", why);
         const Calendar t = to_calendar(g_bias.load() + (int64_t)timebase::guest_now());
         LOG("[time] calendar clock (OSGetTime): %04d-%02d-%02d %02d:%02d:%02d (%s)", t.year, t.mon + 1, t.mday, t.hour, t.min,
-            t.sec, getenv("WWHD_OS_TIME") && *getenv("WWHD_OS_TIME") ? "WWHD_OS_TIME" : fixed_seed::enabled() ? "fixed: WWHD_TEST_FIXED_SEED" : "host clock");
+            t.sec, getenv("PMCS_OS_TIME") && *getenv("PMCS_OS_TIME") ? "PMCS_OS_TIME" : fixed_seed::enabled() ? "fixed: PMCS_TEST_FIXED_SEED" : "host clock");
     });
 }
 int64_t bias() {
@@ -2007,6 +2019,42 @@ thread_chain::Diff same_chain(const Cpu& cur, const Cpu& saved) {
                                  [](uint32_t a) { return ss::snap_ld32(a); }, equivalent_return);
 }
 
+#ifdef PMCS_CNFP01
+// Sound and asset workers allocate their PPC stacks from the game heap. Allocation
+// order can differ between launches. Only accept the same parked continuation
+// with identical frame sizes and return addresses throughout the stack.
+bool matching_worker_stack(const HostThread& t, const ThreadRec& s) {
+    if (!t.stack_bounds_valid || s.wst != kParked || s.entry != t.entry ||
+        (s.wait_kind != W_MSG_RECV && s.wait_kind != W_EVENT && s.wait_kind != W_SLEEP) || s.cpu.lr != t.cpu.lr)
+        return false;
+    const auto top = ss::snap_ld32(s.guest + osthread::kStackBase);
+    const auto bottom = ss::snap_ld32(s.guest + osthread::kStackEnd);
+    if (bottom < mem::kMem2Start || top > mem::kMem2End || top <= bottom ||
+        top - bottom != t.stack_top - t.stack_bottom) return false;
+    auto a = t.cpu.r[1], b = s.cpu.r[1];
+    if (a < t.stack_bottom || b < bottom || a >= t.stack_top || b >= top ||
+        // init_cpu aligns the initial SP down to 16 bytes.
+        (t.stack_top & ~15u) - a != (top & ~15u) - b || ((a | b) & 3)) return false;
+    for (int depth = 0; depth < 512; ++depth) {
+        const auto next = ld32(a), saved = ss::snap_ld32(b);
+        // guest_call creates the outer 0x40-byte frame with only a back
+        // pointer. There is no guest LR above it: initial SP+4 is scratch.
+        const auto live_root = (t.stack_top - 0x20) & ~15u;
+        const auto saved_root = (top - 0x20) & ~15u;
+        if (next == live_root || saved == saved_root)
+            return next == live_root && saved == saved_root &&
+                   next - a == 0x40 && saved - b == 0x40;
+        if (!next || !saved) return !next && !saved && depth > 0;
+        if (next <= a || saved <= b || next - a != saved - b ||
+            next > t.stack_top - 8 || saved > top - 8 || ((next | saved) & 3) ||
+            ld32(next + 4) != ss::snap_ld32(saved + 4)) return false;
+        a = next;
+        b = saved;
+    }
+    return false;
+}
+#endif
+
 uint32_t owner_guest(const void* o, bool& ok) {
     if (!o) return 0;
     for (auto& [g, t] : g_threads)
@@ -2142,12 +2190,29 @@ bool threads_ss_save(ss::Writer& w, std::string& why) {
     return true;
 }
 
+#ifdef PMCS_CNFP01
+// Only the frozen frame thread checks and commits a restore. Keep the
+// registry untouched if any later check (including native restore) fails.
+static thread_local std::unordered_map<uint32_t,uint32_t> worker_moves;
+#endif
+
 // can the threads of this snapshot be put back into the current process? (all threads parked)
 bool threads_ss_validate(ss::Reader r, std::string& why) {
     if (!ss::metadata::threads<ThreadRec>(r)) { why = "corrupt threads section"; return false; }
     return true;
 }
 
+#ifdef PMCS_CNFP01
+bool pmcs_movie_workers() {
+    std::lock_guard<std::mutex> lk(g_threads_mutex);
+    for (auto& [g,t]:g_threads) {
+        if (t->service || !t->started || t->exited) continue;
+        const auto name=threads::thread_name(t);
+        if (name.starts_with("Mp4 ") || name.starts_with("mp4 ")) return true;
+    }
+    return false;
+}
+#endif
 bool threads_ss_check(ss::Reader r, std::string& why) {
     if (!threads_ss_validate(r,why)) return false;
     uint32_t n = r.u32();
@@ -2157,19 +2222,45 @@ bool threads_ss_check(ss::Reader r, std::string& why) {
     std::lock_guard<std::mutex> lk(g_threads_mutex);
     std::unordered_map<uint32_t, const ThreadRec*> by;
     for (auto& t : recs) by[t.guest] = &t;
+#ifdef PMCS_CNFP01
+    worker_moves.clear();
+#endif
     char buf[200];
     for (auto& s : recs) {
         auto it = g_threads.find(s.guest);
         HostThread* t = it == g_threads.end() ? nullptr : it->second;
         if (t && t->service) { snprintf(buf, sizeof buf, "thread %08X is a service thread here", s.guest); why = buf; return false; }
         bool live_s = s.started && !s.exited;
+#ifdef PMCS_CNFP01
+        if (!t && live_s && s.wst==kParked) {
+            // CNFP01 allocates OSThreads and stacks independently. A
+            // worker at the same guest continuation can keep its native
+            // stack. Never restart its entry or steal another saved owner.
+            for (auto& [addr, candidate] : g_threads) {
+                if (by.count(addr) || worker_moves.count(addr) || candidate->service ||
+                    candidate->is_main || !candidate->started || candidate->exited ||
+                    candidate->wst!=kParked || candidate->entry!=s.entry ||
+                    candidate->argc!=s.argc || candidate->argv!=s.argv ||
+                    candidate->wait_kind!=s.wait_kind || candidate->wait_obj!=s.wait_obj ||
+                    !matching_worker_stack(*candidate,s)) continue;
+                if (t) { why="ambiguous worker continuation"; return false; }
+                t=candidate;
+            }
+            if (t) worker_moves.emplace(t->guest,s.guest);
+        }
+        if (!t && !live_s) continue;
+#endif
         if (!t) {
-            if (!live_s && !s.exited) continue;  // created but not started: recreated on load
-            snprintf(buf, sizeof buf, "thread %08X (running in the save) does not exist yet", s.guest);
-            why = buf;
+            if (!live_s && !s.exited) continue;
+            snprintf(buf,sizeof buf,"waiting for worker %08X at %08X",s.guest,s.entry);
+            why=buf;
             return false;
         }
         bool live_t = t->started && !t->exited;
+#ifdef PMCS_CNFP01
+        // Dormant records have no native continuation to preserve.
+        if (!live_s && !live_t) continue;
+#endif
         if (s.started != t->started || (live_s != live_t)) {
             snprintf(buf, sizeof buf, "thread %s: %s in the save, %s now", threads::thread_name(t).c_str(),
                      !s.started ? "not started" : s.exited ? "exited" : "running", !t->started ? "not started" : t->exited ? "exited" : "running");
@@ -2191,12 +2282,20 @@ bool threads_ss_check(ss::Reader r, std::string& why) {
             return false;
         }
         if (const auto d = same_chain(t->cpu, s.cpu); !d.same()) {
+#ifdef PMCS_CNFP01
+            if (d.field == thread_chain::Diff::Sp && matching_worker_stack(*t,s)) continue;
+            if (getenv("PMCS_STATE_DEBUG"))
+                LOG("[state] wait %u lr %08X/%08X top %08X/%08X",s.wait_kind,t->cpu.lr,s.cpu.lr,t->stack_top,ss::snap_ld32(s.guest+osthread::kStackBase));
+#endif
             why = thread_chain::describe(threads::thread_name(t), d);
             return false;
         }
     }
     for (auto& [g, t] : g_threads) {
         if (t->service || !t->started || t->exited || by.count(g)) continue;
+#ifdef PMCS_CNFP01
+        if (worker_moves.count(g)) continue;
+#endif
         why = "thread " + threads::thread_name(t) + " was created after the save and is running";
         return false;
     }
@@ -2212,6 +2311,17 @@ void threads_ss_load(ss::Reader& r) {
     {
         std::lock_guard<std::mutex> lk(g_threads_mutex);
         g_next_id = std::max(g_next_id, next_id);
+#ifdef PMCS_CNFP01
+        // Rebind before restoring mutex owners and waiters by guest ID.
+        for (auto [old_id,new_id]:worker_moves) {
+            auto node=g_threads.extract(old_id);
+            node.key()=new_id;
+            node.mapped()->guest=new_id;
+            g_threads.insert(std::move(node));
+            LOG("[savestate] rebound worker %08X -> %08X",old_id,new_id);
+        }
+        worker_moves.clear();
+#endif
         for (auto& s : recs) {
             auto it = g_threads.find(s.guest);
             HostThread* t;
@@ -2222,10 +2332,18 @@ void threads_ss_load(ss::Reader& r) {
             } else {
                 t = it->second;
             }
+#ifdef PMCS_CNFP01
+            if (!t->started || t->exited) {
+#else
             if (!t->started) {
+#endif
                 t->entry = s.entry;
                 t->argc = s.argc;
                 t->argv = s.argv;
+#ifdef PMCS_CNFP01
+                t->started=s.started;
+                t->exited=s.exited;
+#endif
             }
             std::lock_guard<std::mutex> l(t->m);
             void* self = t->cpu.thread;
@@ -2233,6 +2351,12 @@ void threads_ss_load(ss::Reader& r) {
             // host-side: a parked thread's host stack keeps its native calls and running decompiled function
             const uint8_t native_depth = t->cpu.native_depth;
             const uint16_t decomp_running = t->cpu.decomp_running;
+#endif
+#ifdef PMCS_CNFP01
+            if (t->stack_bounds_valid && t->cpu.r[1] != s.cpu.r[1] && s.wst == kParked && s.started && !s.exited) {
+                t->stack_top = ld32(s.guest + osthread::kStackBase);
+                t->stack_bottom = ld32(s.guest + osthread::kStackEnd);
+            }
 #endif
             t->cpu = s.cpu;
             t->cpu.thread = t;
@@ -2461,7 +2585,7 @@ void threads_ss_targets(ss::Reader r) {
 }
 
 // ---------------------------------------------------------------- test aid: loads complete between frames
-// WWHD_TEST_SYNC_LOADS=1 (scripted comparison runs): the game's loader threads serve the main thread's requests
+// PMCS_TEST_SYNC_LOADS=1 (scripted comparison runs): the game's loader threads serve the main thread's requests
 // before the game goes on. A message the main thread sends to a loader's queue (a load request) makes it wait until
 // the loaders are idle again: parked receiving on an empty message queue (or on an event / sleep queue), never
 // running, ready, sleeping (a loader's retry wait) or waiting for a mutex; the same check runs before each full logic
@@ -2469,17 +2593,17 @@ void threads_ss_targets(ss::Reader r) {
 // actor creation and the random numbers drawn on the way take the same frames in every run. Without it the loaders are host threads racing the game: after a
 // portable state load (true 60 pairs, 2026-11-15) about one run in three created the stage's actors with another
 // random sequence (seagulls, the grass-cutting NPC's idle timing 18 frames apart). The main thread parks meanwhile
-// (its core released); WWHD_TEST_SYNC_LOADS_NAMES=a|b|... replaces the thread list; a wait longer than 2 s gives up
+// (its core released); PMCS_TEST_SYNC_LOADS_NAMES=a|b|... replaces the thread list; a wait longer than 2 s gives up
 // and logs the busy threads (that step then keeps the race).
 namespace threads {
 static bool sync_loads_on() {
-    static const bool on = [] { const char* e = getenv("WWHD_TEST_SYNC_LOADS"); return e && e[0] && e[0] != '0'; }();
+    static const bool on = [] { const char* e = getenv("PMCS_TEST_SYNC_LOADS"); return e && e[0] && e[0] != '0'; }();
     return on;
 }
 static const std::vector<std::string>& sync_loads_names() {
     static const std::vector<std::string> v = [] {
         std::vector<std::string> r;
-        const char* e = getenv("WWHD_TEST_SYNC_LOADS_NAMES");
+        const char* e = getenv("PMCS_TEST_SYNC_LOADS_NAMES");
         std::string s = e && *e ? e : "DVDThread A|ResMgrThread|ResMgrPackLoadThread|LayoutResMgr|WorkerMgr/Worker1()|WorkerMgr/Worker2()";
         for (size_t p = 0; p <= s.size();) {
             size_t q = s.find('|', p);
@@ -2530,7 +2654,7 @@ static bool loaders_idle(std::string& busy) {
     }
     if (matched != report.last) {  // (the loader threads found, logged when the count changes)
         report.last = matched;
-        LOG("[test] WWHD_TEST_SYNC_LOADS: %d loader thread(s) of %zu names found", matched, sync_loads_names().size());
+        LOG("[test] PMCS_TEST_SYNC_LOADS: %d loader thread(s) of %zu names found", matched, sync_loads_names().size());
     }
     return busy.empty();
 }
@@ -2553,7 +2677,7 @@ void sync_loads_after_send(uint32_t queue) {
     }
     if (is_sync_loads_thread(t_self)) return;
     static std::atomic<int> logged{0};
-    if (logged.fetch_add(1) < 10) LOG("[test] WWHD_TEST_SYNC_LOADS: request from \"%s\" to queue %08X", thread_name(t_self).c_str(), queue);
+    if (logged.fetch_add(1) < 10) LOG("[test] PMCS_TEST_SYNC_LOADS: request from \"%s\" to queue %08X", thread_name(t_self).c_str(), queue);
     static uint64_t waits = 0, timeouts = 0;
     std::string busy;
     // (the receiver may not have woken yet: give it a moment to take the message before calling the loaders idle)
@@ -2564,19 +2688,19 @@ void sync_loads_after_send(uint32_t queue) {
     const auto t0 = std::chrono::steady_clock::now();
     while (!loaders_idle(busy)) {
         if (std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(200)) {
-            if (++timeouts <= 10) LOG("[test] WWHD_TEST_SYNC_LOADS: a request still busy after 200 ms:%s", busy.c_str());
+            if (++timeouts <= 10) LOG("[test] PMCS_TEST_SYNC_LOADS: a request still busy after 200 ms:%s", busy.c_str());
             break;
         }
         park_sleep_until(std::chrono::steady_clock::now() + std::chrono::microseconds(100));
     }
-    if (++waits <= 3 || waits % 100 == 0) LOG("[test] WWHD_TEST_SYNC_LOADS: %llu request(s) waited for", (unsigned long long)waits);
+    if (++waits <= 3 || waits % 100 == 0) LOG("[test] PMCS_TEST_SYNC_LOADS: %llu request(s) waited for", (unsigned long long)waits);
 }
-// debug WWHD_TEST_SYNC_LOADS_TRACE=from:to: at each full logic step in [from, to], before and
+// debug PMCS_TEST_SYNC_LOADS_TRACE=from:to: at each full logic step in [from, to], before and
 // after the loaders' wait, one line with every guest thread not parked on a message queue / event / sleep queue (state,
 // wait kind, wait object, lr), the parked ones counted
 static void sync_loads_trace(uint64_t step, const char* when) {
     static const std::pair<uint64_t, uint64_t> range = [] {
-        const char* e = getenv("WWHD_TEST_SYNC_LOADS_TRACE");
+        const char* e = getenv("PMCS_TEST_SYNC_LOADS_TRACE");
         uint64_t a = 0, b = 0;
         if (e && *e) { a = strtoull(e, nullptr, 10); const char* c = strchr(e, ':'); b = c ? strtoull(c + 1, nullptr, 10) : a; }
         return std::make_pair(a, b);
@@ -2645,7 +2769,7 @@ static void sync_loads_wait_inner(uint64_t step) {
     while (!loaders_idle(busy)) {
         if (std::chrono::steady_clock::now() - t0 > std::chrono::seconds(2)) {
             ++timeouts;
-            LOG("[test] WWHD_TEST_SYNC_LOADS: step %llu: loaders still busy after 2 s:%s (timeout %llu)", (unsigned long long)step,
+            LOG("[test] PMCS_TEST_SYNC_LOADS: step %llu: loaders still busy after 2 s:%s (timeout %llu)", (unsigned long long)step,
                 busy.c_str(), (unsigned long long)timeouts);
             break;
         }
@@ -2654,7 +2778,7 @@ static void sync_loads_wait_inner(uint64_t step) {
     }
     ++waited_steps;
     if (waited_steps <= 3 || waited_steps % 50 == 0)
-        LOG("[test] WWHD_TEST_SYNC_LOADS: step %llu waited for the loaders (%llu polls); %llu steps waited so far",
+        LOG("[test] PMCS_TEST_SYNC_LOADS: step %llu waited for the loaders (%llu polls); %llu steps waited so far",
             (unsigned long long)step, (unsigned long long)polls, (unsigned long long)waited_steps);
 }
 }  // namespace threads
@@ -2665,6 +2789,23 @@ DefaultThread default_threads[3]{};
 std::mutex default_mutex;
 constexpr uint32_t default_stack_size = 0x100000;
 }
+#ifdef PMCS_CNFP01
+void restore_default_threads(const std::vector<mem::AllocRec>& log) {
+    std::lock_guard lock(default_mutex);
+    for (auto& d:default_threads) d={};
+    for (size_t i=1;i<log.size();++i) {
+        auto t=log[i-1],stack=log[i];
+        if (t.size!=osthread::kSize || stack.size!=default_stack_size ||
+            stack.addr!=((t.addr+t.size+255)&~255u)) continue;
+        // CNFP01 queries the main core without running it. OSRunThread
+        // writes the affinity for launched cores.
+        auto mask=ld8(t.addr+osthread::kAttr)&7;
+        unsigned core=mask==1?0:mask==4?2:1;
+        default_threads[core]={t.addr,stack.addr};
+        LOG("[savestate] restored default thread %u at %08X",core,t.addr);
+    }
+}
+#endif
 HLE(coreinit, OSGetDefaultThread) {
     std::lock_guard lock(default_mutex);
     uint32_t id = arg(c,0);

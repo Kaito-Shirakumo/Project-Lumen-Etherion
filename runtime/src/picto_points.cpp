@@ -1,6 +1,6 @@
 // Decomp build: the port points of the decompiled Picto Box (the decompilation's port_hooks.h PORT_PICTO;
 // tools/decomp_build/port_sites.py). Each runs its instruction hook's handler (aspect.cpp: the photo is the 16:9 part
-// of a wider picture, issue #303; the WWHD_PICTO_LOG trace) through port_points::run, with the registers the handler
+// of a wider picture, issue #303; the PMCS_PICTO_LOG trace) through port_points::run, with the registers the handler
 // reads at the hooked instruction.
 #include <cstdint>
 
@@ -28,4 +28,4 @@ extern "C" void wwhd_picto(Cpu* c, unsigned sp, unsigned site, unsigned a, unsig
     }
     port_points::run(c, sp, h, [&](Cpu& r) { r.r[ra] = a; if (rb >= 0) r.r[rb] = b; }, [](Cpu&) {});
 }
-#endif  // WWHD_PORT_POINTS
+#endif  // PMCS_PORT_POINTS

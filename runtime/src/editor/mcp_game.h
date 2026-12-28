@@ -6,7 +6,7 @@
 
 namespace editor_mcp {
 
-// Built in (WWHD_EDITOR_MCP), not Android, and the game runs in the editor launch mode.
+// Built in (PMCS_EDITOR_MCP), not Android, and the game runs in the editor launch mode.
 bool available();
 // The switch (off at every start, unless started with --editor --mcp). Turning it on starts listening with the
 // token kept in the player's settings (made and saved on first use).
@@ -43,9 +43,9 @@ bool prompt_waiting();
 // read it (and export into a picked folder) without asking again.
 void user_picked(const std::string& path);
 
-// Start-up (main thread, editor launch mode): the test-only switch. WWHD_TEST_EDITOR_MCP=<port> together
-// with WWHD_TEST_EDITOR_MCP_TOKEN=<64 hex digits> turns the interface on with that token at start, for
-// scripted end-to-end runs (tools/gametest/editor_mcp_smoke.py); WWHD_TEST_EDITOR_MCP_ANSWER=allow|deny
+// Start-up (main thread, editor launch mode): the test-only switch. PMCS_TEST_EDITOR_MCP=<port> together
+// with PMCS_TEST_EDITOR_MCP_TOKEN=<64 hex digits> turns the interface on with that token at start, for
+// scripted end-to-end runs (tools/gametest/editor_mcp_smoke.py); PMCS_TEST_EDITOR_MCP_ANSWER=allow|deny
 // then answers the Allow prompts. Never set these outside test runs.
 void start_for_tests();
 

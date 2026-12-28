@@ -27,7 +27,7 @@
 // and written back when the switch goes off (where the file still holds what the scan made there).
 // (Until #753 both waited for the manager's +0x94C to read 1, which is only the talk window: item-get, event and
 // scroll messages kept typing, and the files were first scanned at a talk.)
-// WWHD_INSTANT_TEXT_LOG=1 logs each message seen and how far it is typed after 1, 2, 4 ... 64 steps.
+// PMCS_INSTANT_TEXT_LOG=1 logs each message seen and how far it is typed after 1, 2, 4 ... 64 steps.
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -47,9 +47,9 @@ bool env_on(const char* n) {
     const char* e = std::getenv(n);
     return e && std::atoi(e) != 0;
 }
-std::atomic<bool> g_instant{env_on("WWHD_MOD_INSTANT_TEXT")};
-std::atomic<bool> g_no_pauses{env_on("WWHD_MOD_NO_TEXT_PAUSES")};
-const bool kLog = env_on("WWHD_INSTANT_TEXT_LOG");
+std::atomic<bool> g_instant{env_on("PMCS_MOD_INSTANT_TEXT")};
+std::atomic<bool> g_no_pauses{env_on("PMCS_MOD_NO_TEXT_PAUSES")};
+const bool kLog = env_on("PMCS_INSTANT_TEXT_LOG");
 
 constexpr uint32_t kMessage = 0x14;        // its message text work (HdMsgText)
 constexpr uint32_t kWindow = 0x94C;        // which window shows it (the log only)

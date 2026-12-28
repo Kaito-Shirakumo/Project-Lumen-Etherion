@@ -42,7 +42,7 @@ inline bool locate(std::vector<std::string>& python, fs::path& script) {
         return true;
     };
     try {
-        const char* config = std::getenv("WWHD_GUEST_BUILD_CONFIG");
+        const char* config = std::getenv("PMCS_GUEST_BUILD_CONFIG");
         if (config && fs::is_regular_file(config) && fs::file_size(config) < 1024 * 1024) {
             std::ifstream input(config);
             std::string text{std::istreambuf_iterator<char>(input), {}};
@@ -61,7 +61,7 @@ inline bool locate(std::vector<std::string>& python, fs::path& script) {
         }
     } catch (...) { python.clear(); }
     std::vector<fs::path> roots;
-    if (const char* install = std::getenv("WWHD_INSTALL_DIR")) roots.push_back(fs::path(install).parent_path());
+    if (const char* install = std::getenv("PMCS_INSTALL_DIR")) roots.push_back(fs::path(install).parent_path());
     if (const auto release = guestmods::release_root(); !release.empty()) roots.push_back(release);  // AppImage
     for (fs::path dir = fs::path(host::exe_dir()); !dir.empty(); dir = dir.parent_path()) {
         roots.push_back(dir);

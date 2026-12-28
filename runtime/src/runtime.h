@@ -41,9 +41,18 @@ inline uint32_t fixed_slot(FixedSlot id) { return kFixedStart + 0x100 * id; }
 uint32_t runtime_top();
 void raise_runtime_top(uint32_t top);
 struct AllocRec { uint32_t addr, size; uint64_t tag; };
+void restore_runtime_allocs(uint32_t top, std::vector<AllocRec>& log);
 std::vector<AllocRec> runtime_alloc_log();  // sorted by address
-inline uint8_t* ptr(uint32_t ea) { return PPC_MEM_BASE + ea; }
+inline uint8_t* ptr(uint32_t ea) { return ppc_ptr(ea); }
+#ifdef __SWITCH__
+inline uint32_t guest(const void* p) {
+    const uintptr_t offset = uintptr_t(p)-uintptr_t(PPC_MEM_BASE);
+    if (offset>=PMCS_NX_BYTES) std::abort();
+    return pmcs_nx_ea(uint32_t(offset));
+}
+#else
 inline uint32_t guest(const void* p) { return (uint32_t)((const uint8_t*)p - PPC_MEM_BASE); }
+#endif
 // the game's image (cking.rpx) is in guest memory: before that, threads other than the game's (the world editor's
 // command thread, its MCP requests) must not read game addresses (main.cpp sets it right after loading it)
 bool game_loaded();
@@ -127,7 +136,7 @@ void park_sleep_until(std::chrono::steady_clock::time_point t,
 // (1: any such thread, 2: only at the place a loaded snapshot has them)
 bool quiesce(int timeout_ms, std::string& busy, int entry_mode = 0, int entry_after_ms = 0);
 void thaw();
-// test aid WWHD_TEST_SYNC_LOADS (threads.cpp): the main thread, before each full logic step, waits until the game's
+// test aid PMCS_TEST_SYNC_LOADS (threads.cpp): the main thread, before each full logic step, waits until the game's
 // loader threads are idle (requests of one frame complete before the next); nothing without the switch
 void sync_loads_wait(uint64_t step);
 // the step clock's AX frames (hle/ax.cpp): wait (at most max_us) until the game's audio threads (JASThread, nw::snd's
@@ -192,7 +201,7 @@ void log_msg(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 // every later log line also goes to `sink` (one line without '\n'); nullptr stops (main.cpp: log file)
 void log_set_sink(void (*sink)(const char*, size_t));
 // log_msg queues the line (crash ring at once); a writer thread writes the file sink and stderr (log_queue.h).
-// WWHD_LOG_SYNC=1: written on the calling thread, as before. log_flush(): waits (up to 3 s) until every line logged
+// PMCS_LOG_SYNC=1: written on the calling thread, as before. log_flush(): waits (up to 3 s) until every line logged
 // before is written (before _exit / _Exit; exit() runs it through atexit). log_crash_flush(): crash handlers, the
 // lines still queued, written without waiting on a lock (skipped when the queue or the sink is busy).
 bool log_flush();

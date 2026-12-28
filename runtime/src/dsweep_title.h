@@ -1,4 +1,4 @@
-// Setup's title-hosted model sweep (dsweep.cpp, WWHD_DSWEEP=title): getting to the title and keeping it (#690).
+// Setup's title-hosted model sweep (dsweep.cpp, PMCS_DSWEEP=title): getting to the title and keeping it (#690).
 //
 // The boot's notice screen waits for A, so the sweep presses A (pad_buttons) until the title is up. The title
 // (daTitle, decomp wwhd_src/d/actor/d_a_title.cpp) takes any trigger in its intro (daTitle_proc_c::proc_execute,

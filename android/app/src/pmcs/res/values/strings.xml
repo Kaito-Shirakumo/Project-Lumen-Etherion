@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Paper Mario: Color Splash Recompiled</string>
+    <string name="choose">Choose Loadiine folder</string>
+    <string name="intro">Select your extracted European game (CNFP01). Choose the folder containing code, content and meta. The app copies it once to the folder shown below. Leave at least 8.4 GB free. Keep this screen open during the import.</string>
+    <string name="copying">Importing... %1$d MiB</string>
+    <string name="failed">Import stopped. %1$s</string>
+    <string name="checking">Checking main.rpx and meta.xml...</string>
+    <string name="controller_note" translatable="false">Note: An external controller (Bluetooth or USB gamepad) is required to play. The touchscreen works natively as the Wii U GamePad screen.</string>
+</resources>
+

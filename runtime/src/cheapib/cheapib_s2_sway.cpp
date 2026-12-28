@@ -32,7 +32,7 @@ namespace {
 // trunks and opaque tops at +0xAA48, the fading tops at +0x1DB90; frame uniforms +0xAA3C and +0x1DB84.
 struct Kind {
     const char* name;
-    uint32_t mask;  // its WWHD_CHEAPIB_S2 bit
+    uint32_t mask;  // its PMCS_CHEAPIB_S2 bit
     uint32_t anm, anm_stride;
     int anm_n;
     uint32_t rooms, packets;
@@ -132,22 +132,22 @@ bool write_field(uint32_t buffer, uint32_t index, const uint32_t* src, int count
 
 uint32_t read_mask() {
 #ifdef WWHD_DECOMP_FAST
-    const char* e = render_replay::env("WWHD_CHEAPIB_S2");  // (render_replay.h)
+    const char* e = render_replay::env("PMCS_CHEAPIB_S2");  // (render_replay.h)
     const uint32_t m = e ? (uint32_t)strtoul(e, nullptr, 0) : 0;
     if (m && mode() == 1) {
-        LOG("[cheapib] WWHD_CHEAPIB_S2=0x%X (stage 2): replayed in-betweens write the sway matrices of the logic pass's "
+        LOG("[cheapib] PMCS_CHEAPIB_S2=0x%X (stage 2): replayed in-betweens write the sway matrices of the logic pass's "
             "plants (grass %s, flower %s, tree %s, bush %s; camera in their frame uniforms %s) into the buffers its lists bind", m,
             m & 1 ? "on" : "off", m & 2 ? "on" : "off", m & 8 ? "on" : "off", m & 16 ? "on" : "off", m & 4 ? "on" : "off");
         return m;
     }
-    if (m) LOG("[cheapib] WWHD_CHEAPIB_S2 needs WWHD_CHEAPIB=1: off");
+    if (m) LOG("[cheapib] PMCS_CHEAPIB_S2 needs PMCS_CHEAPIB=1: off");
 #endif
     return 0;
 }
 
-// WWHD_CHEAPIB_S2_DBG (debug): 1 no buffer writes, 2 no matrix helper calls
+// PMCS_CHEAPIB_S2_DBG (debug): 1 no buffer writes, 2 no matrix helper calls
 uint32_t dbg() {
-    static const uint32_t d = getenv("WWHD_CHEAPIB_S2_DBG") ? (uint32_t)strtoul(getenv("WWHD_CHEAPIB_S2_DBG"), nullptr, 0) : 0;
+    static const uint32_t d = getenv("PMCS_CHEAPIB_S2_DBG") ? (uint32_t)strtoul(getenv("PMCS_CHEAPIB_S2_DBG"), nullptr, 0) : 0;
     return d;
 }
 // the slot's rotation of a part at its current angles, as the update computes it: YrotS(a), XrotM(b), YrotM(c)

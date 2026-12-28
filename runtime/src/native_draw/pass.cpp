@@ -1,6 +1,6 @@
 // Native pass and copy descriptions (gx2/native_pass.h): the decompiled sites' entry points (game thread) and the
 // render thread's open pass, its check against the registers, and the counters. Decomp build, fast mode,
-// WWHD_NATIVE_DRAW=ON only.
+// PMCS_NATIVE_DRAW=ON only.
 #include "../../third_party/cemu/cemu_shim.h"  // (as the gx2 sources get it: -include)
 #include "Cafe/HW/Latte/Core/FetchShader.h"
 #include "gx2/native_pass.h"
@@ -26,7 +26,7 @@ namespace native_pass {
 bool on() {
     static const bool v = [] {
         const bool b = native_draw::pass_requested();
-        LOG("[native-pass] pass and copy descriptions %s (WWHD_NATIVE_PASS=%d)", b ? "on" : "off", b ? 1 : 0);
+        LOG("[native-pass] pass and copy descriptions %s (PMCS_NATIVE_PASS=%d)", b ? "on" : "off", b ? 1 : 0);
         return b;
     }();
     return v;
@@ -243,8 +243,8 @@ void copy(const uint32_t* p, uint32_t n) {
 // the targets every draw derives from the registers (CB_COLOR*_BASE, DB_DEPTH_BASE) against the open pass
 int trust_mode() {
     static const int v = [] {
-        const int m = on() ? native_draw::switch_value("WWHD_NATIVE_PASS_TRUST", 1) : 0;
-        if (on()) LOG("[native-pass] backend trusting the open pass: %s (WWHD_NATIVE_PASS_TRUST=%d)",
+        const int m = on() ? native_draw::switch_value("PMCS_NATIVE_PASS_TRUST", 1) : 0;
+        if (on()) LOG("[native-pass] backend trusting the open pass: %s (PMCS_NATIVE_PASS_TRUST=%d)",
                       m == 1 ? "on" : m == 2 ? "verify" : "off", m);
         return m == 1 || m == 2 ? m : 0;
     }();

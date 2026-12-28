@@ -27,7 +27,7 @@ constexpr uint32_t Magic=0x494D4431,Phase=40,Name=80,Safe=180,Matrix=200,Retirin
 void table_hook(Cpu*);void archive_hook(Cpu*);void backing_hook(Cpu*);
 struct Keep{Cpu*c;Cpu saved;explicit Keep(Cpu*p):c(p),saved(*p){}~Keep(){*c=saved;}};
 bool span(uint32_t p,uint32_t n){return p>=0x10000000u&&p<0x68000000u&&n<=0x68000000u-p;}
-bool trace(){const char* v=std::getenv("WWHD_ITEM_TRACE");return v&&v[0]=='1'&&v[1]==0;}
+bool trace(){const char* v=std::getenv("PMCS_ITEM_TRACE");return v&&v[0]=='1'&&v[1]==0;}
 Decl* definition(uint32_t key){for(auto&d:declarations)if(d.key==key)return &d;return nullptr;}
 std::string fingerprint(uint16_t key,const std::string&s,unsigned frames){return mods::hash::sha256_text(std::to_string(key)+":"+s+":"+std::to_string(frames));}
 bool valid(){auto*d=area?definition(ld32(area+4)):nullptr;return d&&ld32(area)==Magic&&std::memcmp(mem::ptr(area+280),d->hash.data(),64)==0&&std::memcmp(mem::ptr(area+Name),d->archive.c_str(),d->archive.size()+1)==0;}

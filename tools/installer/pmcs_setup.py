@@ -1,4 +1,4 @@
-"""Loadiine validation and installation for the local PMCS Windows build."""
+"""Loadiine validation and installation for the PMCS builds."""
 import argparse
 import filecmp
 import hashlib
@@ -12,7 +12,8 @@ import uuid
 import xml.etree.ElementTree as ET
 
 TITLE_IDS = {"000500001F600B00", "00050000101F6000", "00050000101F5F00"}
-EXE = "bin/pmcs-v29.exe"
+LINUX = sys.platform.startswith("linux")
+EXE = "bin/pmcs-runtime" if LINUX else "bin/pmcs-v30.exe"
 
 
 def validate(path, digest):
@@ -51,7 +52,7 @@ def publish(dest, source=None, state=None):
     stage = dest.with_name(uuid.uuid4().hex + ".tmp")
     try:
         if source is not None:
-            shutil.copyfile(source, stage)
+            shutil.copy(source, stage)
         else:
             stage.write_text(json.dumps(state, indent=2), encoding="utf-8")
         stage.replace(dest)
@@ -93,7 +94,7 @@ def wizard(pkg, data, emit):
         version = json.loads((pkg / "sdk/manifest.json").read_text(encoding="utf-8"))["version"]
         digest = (package / "rpx.sha256").read_text().strip()
         if not (package / EXE).is_file():
-            raise ValueError("Missing PMCS runtime in sdk/pmcs. Rebuild the local Windows package.")
+            raise ValueError("Missing PMCS runtime in sdk/pmcs. Rebuild the package.")
     except (OSError, ValueError, KeyError) as error:
         emit(dict(event="fatal", message=str(error)))
         return 1
@@ -101,11 +102,12 @@ def wizard(pkg, data, emit):
     try:
         state = json.loads((data / "install.json").read_text(encoding="utf-8"))
         game, _ = validate(data / state["game_dir"], digest)
-        if state["exe"] == EXE and (data / EXE).is_file():
+        if (state["exe"] == EXE and (data / EXE).is_file()
+                and (not LINUX or (state["version"] == version and (data / "bin/libpmcs-guest.so").is_file()))):
             installed = dict(state, exe=str(data / EXE), game_dir=str(game))
     except (OSError, ValueError, KeyError, TypeError, ET.ParseError):
         pass
-    emit(dict(event="hello", version=version, platform="windows", portable=True,
+    emit(dict(event="hello", version=version, platform="linux" if LINUX else "windows", portable=not LINUX,
               package=str(pkg), data_dir=str(data), installed=installed,
               game_files=bool(installed), game_dir=installed["game_dir"] if installed else ""))
     for line in sys.stdin:
@@ -123,7 +125,17 @@ def wizard(pkg, data, emit):
                 reply.update(kind="folder", path=str(game), title="Paper Mario: Color Splash", in_place=True)
             elif cmd == "install":
                 emit(dict(event="plan", steps=[dict(id="runtime", title="Install Paper Mario: Color Splash Recompiled")]))
-                installed = install(package, data, game, tid, version)
+                if LINUX:
+                    emit(dict(event="step", id="runtime"))
+                    def progress(line):
+                        if line.startswith("progress "):
+                            _, fraction, detail = line.split(" ", 2)
+                            emit(dict(event="progress", done=float(fraction), total=1, detail=detail))
+                    if prepare(pkg, data, game, progress):
+                        raise ValueError("Linux compilation failed. See pmcs-build.log in " + str(data))
+                    installed = dict(exe=str(data / EXE), game_dir=str(data / "game"))
+                else:
+                    installed = install(package, data, game, tid, version)
                 reply.update(installed, data_dir=str(data))
             else:
                 raise ValueError("Unsupported setup request.")
@@ -183,6 +195,27 @@ def prepare(pkg, data, path, say=print):
         if held is None:
             say("The setup is already running.")
             return 1
+        if LINUX:
+            dest = data / "game"
+            for sub in ("states", "save"):
+                (data / sub).mkdir(exist_ok=True)
+            (data / "config.ini").touch(exist_ok=True)
+            if dest.resolve() != game:
+                if dest.exists() and any(dest.iterdir()):
+                    raise ValueError(f"{dest} already contains files. Select that folder or move it first.")
+                if game in data.parents or data == game:
+                    raise ValueError("Choose a source outside the setup directory.")
+                stage = data / ("game-" + uuid.uuid4().hex)
+                say("progress 0.08 Copying your game")
+                try:
+                    for part in ("code", "content", "meta"):
+                        shutil.copytree(game / part, stage / part)
+                    validate(stage, digest)
+                    stage.replace(dest)
+                finally:
+                    if stage.exists():
+                        shutil.rmtree(stage)
+                game = dest
         remove_leftovers(package, data)
         todo = list(pending(package, data))
         state = dict(version=version, exe=EXE, game_dir=str(game), title_id=title_id)
@@ -190,7 +223,9 @@ def prepare(pkg, data, path, say=print):
             current = json.loads((data / "install.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             current = None
-        if not todo and current == state:
+        guest = data / "bin/libpmcs-guest.so"
+        rebuild = LINUX and (not guest.is_file() or not isinstance(current, dict) or current.get("version") != version)
+        if not rebuild and not todo and current == state:
             say("progress 1 Already set up")
             return 0
         # without install.json a setup that is stopped from here on never looks finished
@@ -199,6 +234,9 @@ def prepare(pkg, data, path, say=print):
             say(f"progress {0.1 + 0.85 * i / len(todo):.2f} Copying {dest.name}")
             dest.parent.mkdir(parents=True, exist_ok=True)
             publish(dest, source=source)
+        if LINUX:
+            from pmcs_linux import build_guest
+            build_guest(pkg, data, game, say, rebuild)
         publish(data / "install.json", state=state)
         say("progress 1 Ready to play")
         return 0
@@ -215,10 +253,17 @@ def prepare(pkg, data, path, say=print):
 
 def main():
     parser = argparse.ArgumentParser(allow_abbrev=False)
-    parser.add_argument("--prepare", action="store_true", required=True)
-    parser.add_argument("--game", required=True, help="the extracted game folder (code, content, meta)")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--prepare", action="store_true")
+    mode.add_argument("--gui-protocol", action="store_true")
+    parser.add_argument("--game", help="the extracted game folder (code, content, meta)")
     parser.add_argument("--data-dir", required=True)
     args = parser.parse_args()
+    if args.gui_protocol:
+        return wizard(Path(__file__).resolve().parents[2], args.data_dir,
+                      lambda event: print(json.dumps(event), flush=True))
+    if not args.game:
+        parser.error("--prepare requires --game")
     return prepare(Path(__file__).resolve().parents[2], args.data_dir, args.game,
                    lambda line: print(line, flush=True))
 

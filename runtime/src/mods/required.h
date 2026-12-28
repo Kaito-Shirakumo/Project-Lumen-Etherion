@@ -17,7 +17,7 @@
 
 namespace mods::required {
 inline const std::string kStoryNotebook = "story-notebook";
-// The catalogue the package comes from: WWHD_STORY_CATALOGUE, else the mod repository's main channel
+// The catalogue the package comes from: PMCS_STORY_CATALOGUE, else the mod repository's main channel
 // for releases and its devel channel for development builds ("v0.2.13+210", "dev").
 std::string catalogue_url(const std::string& build_version);
 struct Context {

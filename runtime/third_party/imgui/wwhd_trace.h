@@ -7,7 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 namespace wwhd_trace {
-inline bool enabled() { static const bool on = [] { const char* v = std::getenv("WWHD_OVERLAY_TRACE"); return v && !std::strcmp(v, "1"); }(); return on; }
+inline bool enabled() { static const bool on = [] { const char* v = std::getenv("PMCS_OVERLAY_TRACE"); return v && !std::strcmp(v, "1"); }(); return on; }
 inline bool handoff() { static const bool on = [] { const char* v = std::getenv("WWHD_OVERLAY_MOUSE_HANDOFF"); return !v || std::strcmp(v, "0"); }(); return on; }
 inline std::atomic<bool> open{false};
 inline std::atomic<void (*)(const char*)> sink{nullptr}; // host/render threads install the normal-log sink

@@ -25,7 +25,7 @@ namespace json = mods::json;
 
 constexpr const char* kRandomizerTitle = "0005000010143599";  // randomizer_compat.TITLE_ID
 // set by the installed executable for the build it starts: the seed whose files were gone (the game says so once)
-constexpr const char* kNoticeEnv = "WWHD_RANDOMIZER_FALLBACK";
+constexpr const char* kNoticeEnv = "PMCS_RANDOMIZER_FALLBACK";
 
 inline bool seed_id(const std::string& id) {
     return id.size() == 16 && id.find_first_not_of("0123456789abcdef") == std::string::npos;
@@ -103,7 +103,7 @@ inline bool select_build(const fs::path& install, const std::string& fingerprint
     for (const auto& e : fs::directory_iterator(cache / "bin", ec))
         if (e.path().filename().string().rfind("wwhd", 0) == 0) exe = e.path();
     if (exe.empty()) return why = "that build has no game executable", false;
-    const char* user = std::getenv("WWHD_USER_DIR");
+    const char* user = std::getenv("PMCS_USER_DIR");
     const std::string text = "{\"state\": \"ready\", \"hooks\": " + std::string(hooks ? "true" : "false") +
                              ", \"fingerprint\": " + json::quote(fingerprint) + ", \"exe\": " +
                              json::quote(fs::absolute(exe, ec).string()) + ", \"user_dir\": " + json::quote(user ? user : "") +

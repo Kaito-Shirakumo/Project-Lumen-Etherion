@@ -80,7 +80,7 @@ fs::path selected(){
     if(!fs::is_regular_file(install_dir/"code-mods-active.json"))return {};
     auto active=read(install_dir/"code-mods-active.json");
     if(active.get("state").string()!="ready")return {};
-    if(const char* override=std::getenv("WWHD_CODE_MODS"))
+    if(const char* override=std::getenv("PMCS_CODE_MODS"))
         if((std::string(override)=="1")!=active.get("hooks").boolean)return {};
     auto exe=fs::path(active.get("exe").string());
     // code-builds/<first 16 hex digits of the fingerprint> (setup's code_mods.cache_name); releases up to
@@ -91,30 +91,30 @@ fs::path selected(){
     if(!fs::is_regular_file(exe)||fs::weakly_canonical(exe.parent_path())!=fs::weakly_canonical(cache/"bin"))return {};
     auto record=read(cache/"ready.json");
     if(record.get("fingerprint")!=active.get("fingerprint")||record.get("hooks")!=active.get("hooks"))return {};
-    auto user=active.get("user_dir").string();if(!user.empty())environment("WWHD_USER_DIR",user);
+    auto user=active.get("user_dir").string();if(!user.empty())environment("PMCS_USER_DIR",user);
     return exe;
 }
 }
 void startup(int argc,char** argv,bool fixed_build,bool has_mod_hooks){
     launch_args.assign(argv,argv+argc);
     g_fixed_build=fixed_build;
-    if(const char* dir=std::getenv("WWHD_INSTALL_DIR"))install_dir=dir;
+    if(const char* dir=std::getenv("PMCS_INSTALL_DIR"))install_dir=dir;
     else install_dir=start_folder::install_folder(host::exe_dir());
 #ifdef __APPLE__
     // setup's macOS app (only the executable is in it): a build started from it keeps its settings (gfx/menu.mm)
     const fs::path exe_folder=host::exe_dir();
     const fs::path bundle=exe_folder.parent_path().parent_path();
     const bool in_app=exe_folder.filename()=="MacOS"&&bundle.extension()==".app";
-    if(in_app)environment("WWHD_APP_BUNDLE",bundle.string());
+    if(in_app)environment("PMCS_APP_BUNDLE",bundle.string());
 #endif
     // the decomp version outside a portable release lives in DATA/decomp/bin (tools/installer/decomp_setup.py
     // exe_path): its install folder is DATA, the folder with setup's install.json, not DATA/decomp
-    if(fixed_build&&!std::getenv("WWHD_INSTALL_DIR")&&install_dir.filename()=="decomp"&&
+    if(fixed_build&&!std::getenv("PMCS_INSTALL_DIR")&&install_dir.filename()=="decomp"&&
        !fs::is_regular_file(install_dir/"install.json")&&fs::is_regular_file(install_dir.parent_path()/"install.json"))
         install_dir=install_dir.parent_path();
-    environment("WWHD_INSTALL_DIR",install_dir.string());
+    environment("PMCS_INSTALL_DIR",install_dir.string());
     auto config=install_dir/"guest-sdk.json";
-    if(!std::getenv("WWHD_GUEST_BUILD_CONFIG")&&fs::is_regular_file(config))environment("WWHD_GUEST_BUILD_CONFIG",config.string());
+    if(!std::getenv("PMCS_GUEST_BUILD_CONFIG")&&fs::is_regular_file(config))environment("PMCS_GUEST_BUILD_CONFIG",config.string());
     // the decomp version (setup's option, docs/decomp-build.md) is a build of its own, without code-mod
     // support: it is never replaced by the cached code-mod build of the normal game
     if(fixed_build){
@@ -182,16 +182,16 @@ bool restart(std::string& error){
             error=report.get("decomp_error").string("Setup did not rebuild the decomp version; run setup's Repair, or start the normal game");
             return failed();
         }
-        {std::lock_guard guard(mutex);if(state.ready&&std::getenv("WWHD_CODE_MODS"))environment("WWHD_CODE_MODS",state.target?"1":"0");}
+        {std::lock_guard guard(mutex);if(state.ready&&std::getenv("PMCS_CODE_MODS"))environment("PMCS_CODE_MODS",state.target?"1":"0");}
         if(!relaunch(error))return failed();
         return true;
     }
 #else
     if(g_fixed_build){error="The decomp version has no code-mod support; start the normal game for code mods";return failed();}
 #endif
-    // The relaunched game uses the support the player just built: an explicit WWHD_CODE_MODS from the
+    // The relaunched game uses the support the player just built: an explicit PMCS_CODE_MODS from the
     // launch (automated runs) would otherwise select the other build and stop a setup that resumes there.
-    {std::lock_guard guard(mutex);if(state.ready&&std::getenv("WWHD_CODE_MODS"))environment("WWHD_CODE_MODS",state.target?"1":"0");}
+    {std::lock_guard guard(mutex);if(state.ready&&std::getenv("PMCS_CODE_MODS"))environment("PMCS_CODE_MODS",state.target?"1":"0");}
     try {auto exe=selected();if(exe.empty()){error="No completed code-mod build is available";return failed();}if(!replace(exe.string(),error))return failed();return true;}
     catch(const std::exception& e){error=e.what();return failed();}
 }
@@ -230,7 +230,7 @@ const char* rebuild_duration(){
 bool enabled(){
     // A recovery override disables guest loading even in an Android build that
     // contains the hooks. It never changes the compiled game or save paths.
-    if(const char* value=std::getenv("WWHD_CODE_MODS"))return std::string(value)=="1";
+    if(const char* value=std::getenv("PMCS_CODE_MODS"))return std::string(value)=="1";
 #ifdef __ANDROID__
     // the phone's build is the choice: the setup builds the game code with or without mod support
     return guestmods::hooks_built();
@@ -288,7 +288,7 @@ void begin_android(){
 #endif
 bool fixed_build(){return g_fixed_build;}
 std::vector<std::string> setup_command(fs::path& data_dir,fs::path* script){
-    const char* override=std::getenv("WWHD_GUEST_BUILD_CONFIG");
+    const char* override=std::getenv("PMCS_GUEST_BUILD_CONFIG");
     fs::path config=override?fs::path(override):fs::path("guest-sdk.json");
     auto cfg=read(config);auto base=fs::absolute(config).parent_path();
     // the same rules as the guest build bridge: $RELEASE/ (AppImage), relative paths, stale AppImage mounts

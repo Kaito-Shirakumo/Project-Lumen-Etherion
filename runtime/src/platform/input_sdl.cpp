@@ -162,6 +162,10 @@ static bool controller_values_live(){return true;}
 static bool controller_values_live(){return controllers_live();}
 #endif
 static PadState g_pad;
+#if defined(PMCS_CNFP01) && defined(__ANDROID__)
+// Protected by g_mu. Start may be released between two game polls.
+static bool pendingPlus;
+#endif
 static float g_values[input_map::kPadCount]={};
 static bool g_touch=false;static float g_tx=0,g_ty=0;
 static std::map<SDL_JoystickID,SDL_Gamepad*> g_controllers;
@@ -176,12 +180,12 @@ static std::set<SDL_JoystickID> g_rumble_controllers;  // the ones that have a r
 // Steam Input's virtual pad is connected. Never in g_controllers: no buttons, sticks, triggers, rumble,
 // prompts or Controller details from it. Under g_pads_mu (declared below) like g_controllers.
 static std::map<SDL_JoystickID,SDL_Gamepad*> g_sensor_only;
-static bool g_deck_gyro=false;           // prepare_deck_gyro: a Steam Deck, WWHD_DECK_GYRO not 0
+static bool g_deck_gyro=false;           // prepare_deck_gyro: a Steam Deck, PMCS_DECK_GYRO not 0
 static bool g_deck_reported=false;       // the one fallback line was logged
 static SDL_JoystickID g_active_pad=0;    // update(): the controller in use (main thread)
 // Only the integration fixture opts synthetic WUP-028 identity in; touch pads stay excluded.
 #ifdef WWHD_TEST_VIRTUAL_GAMEPAD_DETECTION
-static bool test_virtual_gamepad_detection(){return getenv("WWHD_TEST_VIRTUAL_GAMEPAD_DETECTION")!=nullptr;}
+static bool test_virtual_gamepad_detection(){return getenv("PMCS_TEST_VIRTUAL_GAMEPAD_DETECTION")!=nullptr;}
 #else
 static bool test_virtual_gamepad_detection(){return false;}
 #endif
@@ -404,9 +408,10 @@ bool route_desktop_event(const SDL_Event& event) {
  case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP:
   if (!overlay::is_open()) {
    const auto code=event.key.scancode;
-   if (code!=SDL_SCANCODE_F1 && code!=SDL_SCANCODE_ESCAPE) return true;
+
    const int action=input_map::shortcut_for_key(input_map::current(),keycode(code),overlay_mods(event.key.mod));
-   if (action!=input_map::kSettings) return true;
+   if (action!=input_map::kSettings &&
+       !(action>=input_map::kSave1 && action<=input_map::kLoad5)) return true;
   }
   overlay_event(event);
   return true;
@@ -558,7 +563,7 @@ static void update_sensors(){
   if(g_sensors_on)LOG("[gyro] %s",focus?"controller events reach the game again":"the game window lost the focus (or Steam's menu is open): controller motion pauses until it is back");
  }
  if(want==g_sensors_on){
-  if(!want||!focus||getenv("WWHD_NO_HOST_INPUT"))return;
+  if(!want||!focus||getenv("PMCS_NO_HOST_INPUT"))return;
   const uint64_t now=SDL_GetTicks();
   for(auto [id,pad]:pads){
    if(!SDL_GamepadConnected(pad)||!has_motion(pad))continue;
@@ -626,7 +631,7 @@ static void close_device_sensors(){
 static void update_device_sensors(){
  SDL_Window* focused=motion::wants_device_sensors()?SDL_GetKeyboardFocus():nullptr;
  const bool want=focused&&g_device_foreground&&
-                 !getenv("WWHD_NO_HOST_INPUT")&&!overlay::blocks_input();
+                 !getenv("PMCS_NO_HOST_INPUT")&&!overlay::blocks_input();
  if(!want){
   if(g_device_attempted){close_device_sensors();g_device_attempted=false;}
   return;
@@ -662,7 +667,7 @@ static void update_device_sensors(){
 }
 static void device_sensor_event(const SDL_SensorEvent& e){
  if(!g_device_gyro||!g_device_accel||g_device_rotation<0||!g_device_foreground||
-    !SDL_GetKeyboardFocus()||overlay::blocks_input()||getenv("WWHD_NO_HOST_INPUT")||!motion::wants_device_sensors())return;
+    !SDL_GetKeyboardFocus()||overlay::blocks_input()||getenv("PMCS_NO_HOST_INPUT")||!motion::wants_device_sensors())return;
  if(e.which==SDL_GetSensorID(g_device_accel)){
   std::copy_n(e.data,3,g_device_acceleration.begin());g_device_accel_seen=true;return;
  }
@@ -741,10 +746,10 @@ static void note_dominant_labels(){
 }
 // ---- Steam Deck: the built-in controller next to Steam Input (motion/deck_gyro.h, issue #566) ----
 void prepare_deck_gyro(bool steam_deck){
- const char* env=getenv("WWHD_DECK_GYRO");
+ const char* env=getenv("PMCS_DECK_GYRO");
  g_deck_gyro=deck_gyro::enabled(steam_deck,env);
  if(!g_deck_gyro){
-  if(steam_deck)LOG("[gyro] Steam Deck: the built-in controller's gyro next to Steam Input is off (WWHD_DECK_GYRO=%s)",env?env:"");
+  if(steam_deck)LOG("[gyro] Steam Deck: the built-in controller's gyro next to Steam Input is off (PMCS_DECK_GYRO=%s)",env?env:"");
   return;
  }
  auto read_file=[](const std::string& path){
@@ -760,7 +765,7 @@ void prepare_deck_gyro(bool steam_deck){
   SDL_SetHintWithPriority(name.c_str(),value.c_str(),SDL_HINT_OVERRIDE);
  }
  LOG("[gyro] Steam Deck: the built-in controller may open next to Steam Input's virtual pad for its gyro (%s; SDL's HIDAPI "
-     "Steam Deck driver on; WWHD_DECK_GYRO=0 turns this off)",p.was_ignored?"taken off Steam's controller ignore list":"Steam did not hide it");
+     "Steam Deck driver on; PMCS_DECK_GYRO=0 turns this off)",p.was_ignored?"taken off Steam's controller ignore list":"Steam did not hide it");
 }
 // every connected gamepad, but `gone` (being removed)
 static std::vector<deck_gyro::Pad> present_pads(SDL_JoystickID gone=0){
@@ -936,11 +941,11 @@ extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_SDLControllerManager_nativ
 #endif
 void init(){
  wwhd_trace::sink = [](const char* line) { LOG("[overlay-trace] %s",line); };
- if(!wwhd_trace::handoff()) LOG("[overlay] diagnostic mouse handoff disabled (WWHD_OVERLAY_MOUSE_HANDOFF=0)");
+ if(!wwhd_trace::handoff()) LOG("[overlay] diagnostic mouse handoff disabled (PMCS_OVERLAY_MOUSE_HANDOFF=0)");
  input_map::load_startup();
  apply_background_hint();  // before the controllers open (SDL also follows a later change)
- // WWHD_NO_GAMEPAD only hides the GamePad screen window; WWHD_NO_CONTROLLERS turns off host controllers
- if(!getenv("WWHD_NO_CONTROLLERS")) {
+ // PMCS_NO_GAMEPAD only hides the GamePad screen window; PMCS_NO_CONTROLLERS turns off host controllers
+ if(!getenv("PMCS_NO_CONTROLLERS")) {
   if(!SDL_InitSubSystem(SDL_INIT_GAMEPAD)){LOG("[input] SDL gamepad initialization: %s",SDL_GetError());return;}
   int count=0;auto* ids=SDL_GetGamepads(&count);for(int i=0;i<count;i++)open_controller(ids[i]);SDL_free(ids);
   rebalance_deck();
@@ -998,7 +1003,7 @@ bool touch_from_controller(SDL_TouchID id){
  (void)id;return false;
 #endif
 }
-// debug: WWHD_TEST_POST_KEYS=300:F1,410:Down,420:Return,430:K/30 (held 30 frames),500:Text=Tetra pushes key
+// debug: PMCS_TEST_POST_KEYS=300:F1,410:Down,420:Return,430:K/30 (held 30 frames),500:Text=Tetra pushes key
 // presses (and typed text) at TV frames into SDL's event queue, as gfx/input.mm does on macOS: they take the
 // real path in hidden test runs and reach only the settings overlay and the game's text prompt.
 // Mouse1..Mouse5 click in the TV window (the mouse camera captures the pointer; needs host input);
@@ -1008,7 +1013,7 @@ static bool test_event(const SDL_Event& e){return e.common.timestamp==kTestEvent
 static void post_test_keys(){
  struct Post{uint64_t frame;SDL_Scancode code;bool down;std::string text;SDL_Keymod mods=SDL_KMOD_NONE;Uint8 button=0;float fx=-1,fy=-1;};
  static std::vector<Post> posts=[]{
-  std::vector<Post> v;const char* e=getenv("WWHD_TEST_POST_KEYS");
+  std::vector<Post> v;const char* e=getenv("PMCS_TEST_POST_KEYS");
   for(const char* p=e;p&&*p;){
    char* end;uint64_t f=strtoull(p,&end,10);if(*end!=':')break;p=end+1;
    size_t len=strcspn(p,",");std::string k(p,len);p+=len+(p[len]==',');
@@ -1030,7 +1035,7 @@ static void post_test_keys(){
     v.push_back({f,sc,true,{},mods,button,fx,fy});v.push_back({f+hold,sc,false,{},mods,button,fx,fy});continue;
    }
    for(int i=0;i<SDL_SCANCODE_COUNT&&code!=input_map::kNoKey;i++)if(keycode((SDL_Scancode)i)==code){sc=(SDL_Scancode)i;break;}
-   if(sc==SDL_SCANCODE_UNKNOWN){LOG("[input] WWHD_TEST_POST_KEYS: unknown key %s",k.c_str());continue;}
+   if(sc==SDL_SCANCODE_UNKNOWN){LOG("[input] PMCS_TEST_POST_KEYS: unknown key %s",k.c_str());continue;}
    v.push_back({f,sc,true,{},mods});v.push_back({f+hold,sc,false,{},mods});
   }
   std::stable_sort(v.begin(),v.end(),[](const Post& a,const Post& b){return a.frame<b.frame;});
@@ -1052,24 +1057,24 @@ static void post_test_keys(){
   SDL_PushEvent(&e);
  }
 }
-// debug: WWHD_TEST_VIRTUAL_PAD=2000-2010:a,2100-2105:start attaches an SDL virtual gamepad and holds its
-// buttons (SDL gamepad button names) during TV frame ranges (script frames with WWHD_TEST_FIXED_SEED, as
-// WWHD_PRESS). Unlike WWHD_PRESS the presses take SDL's own
+// debug: PMCS_TEST_VIRTUAL_PAD=2000-2010:a,2100-2105:start attaches an SDL virtual gamepad and holds its
+// buttons (SDL gamepad button names) during TV frame ranges (script frames with PMCS_TEST_FIXED_SEED, as
+// PMCS_PRESS). Unlike PMCS_PRESS the presses take SDL's own
 // path and the host's focus rule (window_focus.h; issue #267: a hidden run has no focus, so they reach the
 // game only with controller input in the background on; issue #406: with SDL_VIDEO_DRIVER=offscreen a shown
 // window takes the focus, so a shown GamePad window holds it). Just before the first range a window focus
-// loss is posted for the TV window, as the window manager sends it. Needs host input (no WWHD_NO_HOST_INPUT); to leave real
+// loss is posted for the TV window, as the window manager sends it. Needs host input (no PMCS_NO_HOST_INPUT); to leave real
 // controllers out, start with SDL_JOYSTICK_HIDAPI=0 SDL_JOYSTICK_MFI=0 SDL_JOYSTICK_IOKIT=0 (macOS).
 static void test_virtual_pad(){
  struct Hold{uint64_t from,to;SDL_GamepadButton button;};
  static const std::vector<Hold> holds=[]{
-  std::vector<Hold> v;const char* e=getenv("WWHD_TEST_VIRTUAL_PAD");
+  std::vector<Hold> v;const char* e=getenv("PMCS_TEST_VIRTUAL_PAD");
   for(const char* p=e;p&&*p;){
    char* end;const uint64_t a=strtoull(p,&end,10);if(*end!='-')break;
    const uint64_t b=strtoull(end+1,&end,10);if(*end!=':')break;p=end+1;
    const size_t len=strcspn(p,",");const std::string name(p,len);p+=len+(p[len]==',');
    const SDL_GamepadButton button=SDL_GetGamepadButtonFromString(name.c_str());
-   if(button==SDL_GAMEPAD_BUTTON_INVALID){LOG("[input] WWHD_TEST_VIRTUAL_PAD: unknown button %s",name.c_str());continue;}
+   if(button==SDL_GAMEPAD_BUTTON_INVALID){LOG("[input] PMCS_TEST_VIRTUAL_PAD: unknown button %s",name.c_str());continue;}
    v.push_back({a,b,button});
   }
   return v;
@@ -1084,7 +1089,7 @@ static void test_virtual_pad(){
   LOG("[input] test virtual pad %u %s",(unsigned)id,pad?"attached":SDL_GetError());
   if(!pad){failed=true;return;}
  }
- const uint64_t frame=fixed_seed::script_frame(render::frame_count());  // as WWHD_PRESS (WWHD_TEST_FIXED_SEED: from the boot's anchor)
+ const uint64_t frame=fixed_seed::script_frame(render::frame_count());  // as PMCS_PRESS (PMCS_TEST_FIXED_SEED: from the boot's anchor)
  static bool focusPosted=false;
  if(!focusPosted&&g_prompt_window&&frame+1>=holds.front().from){
   focusPosted=true;SDL_Event e{};e.type=SDL_EVENT_WINDOW_FOCUS_LOST;e.window.windowID=SDL_GetWindowID(g_prompt_window);SDL_PushEvent(&e);
@@ -1103,7 +1108,7 @@ static void test_virtual_pad(){
 // input, input method composition) and the keys of every game window. True = the prompt took the event.
 static bool text_entry_event(const SDL_Event& event){
  if(!text_entry::active()||overlay::is_open())return false;
- if(getenv("WWHD_NO_HOST_INPUT")&&!test_event(event))return false;
+ if(getenv("PMCS_NO_HOST_INPUT")&&!test_event(event))return false;
  switch(event.type){
  case SDL_EVENT_TEXT_INPUT:text_entry::text(event.text.text);return true;
  case SDL_EVENT_TEXT_EDITING:text_entry::preedit(event.edit.text);return true;
@@ -1143,7 +1148,7 @@ void handle_event(const SDL_Event& event){
  if (event.type==SDL_EVENT_MOUSE_REMOVED) {
   std::lock_guard lk(g_mu);g_mouse_bindings.remove_device(event.mdevice.which);
  }
- if (!getenv("WWHD_NO_HOST_INPUT")) {
+ if (!getenv("PMCS_NO_HOST_INPUT")) {
   // captured, or released for a game menu the mouse can use (issue #733, menu_pointer.h)
   const bool eligible = g_prompt_window && mods::mouse_bindings_on() && !overlay::captures() && !g_done;
   if (event.type==SDL_EVENT_MOUSE_BUTTON_DOWN || event.type==SDL_EVENT_MOUSE_BUTTON_UP) {
@@ -1167,15 +1172,15 @@ void handle_event(const SDL_Event& event){
  }
  if(overlay::captures())mods::update_mouse();
  else if(mods::handle_mouse_event(event))return;
- if(event.type==SDL_EVENT_GAMEPAD_ADDED&&!getenv("WWHD_NO_CONTROLLERS")){open_controller(event.gdevice.which);rebalance_deck();note_dominant_labels();}
+ if(event.type==SDL_EVENT_GAMEPAD_ADDED&&!getenv("PMCS_NO_CONTROLLERS")){open_controller(event.gdevice.which);rebalance_deck();note_dominant_labels();}
  if(event.type==SDL_EVENT_GAMEPAD_REMOVED){close_controller(event.gdevice.which);rebalance_deck(event.gdevice.which);}
  // a device SDL sees only as a joystick (no gamepad mapping) is not used; say so for bug reports (#556)
  if(event.type==SDL_EVENT_JOYSTICK_ADDED&&!SDL_IsGamepad(event.jdevice.which)){
   const char* n=SDL_GetJoystickNameForID(event.jdevice.which);
   LOG("[input] joystick without a gamepad mapping, not used: %s (vendor %04X, product %04X)",n?n:"?",
       SDL_GetJoystickVendorForID(event.jdevice.which),SDL_GetJoystickProductForID(event.jdevice.which));}
- if(event.type==SDL_EVENT_GAMEPAD_SENSOR_UPDATE){g_sensor_seen[event.gsensor.which]=SDL_GetTicks();if(!getenv("WWHD_NO_HOST_INPUT")&&!overlay::blocks_input()&&controller_values_live())sensor_event(event.gsensor);return;}
- static const bool trace=getenv("WWHD_OVERLAY_TRACE")&&std::string(getenv("WWHD_OVERLAY_TRACE"))=="1";
+ if(event.type==SDL_EVENT_GAMEPAD_SENSOR_UPDATE){g_sensor_seen[event.gsensor.which]=SDL_GetTicks();if(!getenv("PMCS_NO_HOST_INPUT")&&!overlay::blocks_input()&&controller_values_live())sensor_event(event.gsensor);return;}
+ static const bool trace=getenv("PMCS_OVERLAY_TRACE")&&std::string(getenv("PMCS_OVERLAY_TRACE"))=="1";
  if(trace&&(event.type==SDL_EVENT_WINDOW_FOCUS_LOST||event.type==SDL_EVENT_WINDOW_FOCUS_GAINED))
   LOG("[overlay] focus %s window %s id %u timestamp %llu",event.type==SDL_EVENT_WINDOW_FOCUS_LOST?"lost":"gained",window_name(event.window.windowID),event.window.windowID,(unsigned long long)event.window.timestamp);
  if(trace&&(event.type==SDL_EVENT_KEY_DOWN||event.type==SDL_EVENT_KEY_UP)&&(event.key.scancode==SDL_SCANCODE_F1||event.key.scancode==SDL_SCANCODE_ESCAPE))
@@ -1197,7 +1202,7 @@ void handle_event(const SDL_Event& event){
    }show_prompt();
   }return;
  }
- if(getenv("WWHD_NO_HOST_INPUT")&&!test_event(event))return;
+ if(getenv("PMCS_NO_HOST_INPUT")&&!test_event(event))return;
 #ifdef __ANDROID__
  // Android's Back (the navigation bar's back button or the back gesture) opens and closes Settings, like F1 on
  // desktop: the one control every Android device has (#215). SDL passes it on as AC_BACK; backend.cpp traps it
@@ -1215,12 +1220,12 @@ void handle_event(const SDL_Event& event){
  #ifdef __ANDROID__
  // phones: the controller is the GamePad. Keys only type text (above): controllers such as the
  // GameSir also show up as a keyboard and would press keyboard-mapped GamePad buttons twice.
- static const bool keyboardPad=getenv("WWHD_ANDROID_KEYBOARD")!=nullptr;
+ static const bool keyboardPad=getenv("PMCS_ANDROID_KEYBOARD")!=nullptr;
  if(!keyboardPad&&(event.type==SDL_EVENT_KEY_DOWN||event.type==SDL_EVENT_KEY_UP)) {
   static std::set<std::pair<SDL_KeyboardID, SDL_Scancode>> logged;
   const auto key=std::make_pair(event.key.which,event.key.scancode);
   if(event.type==SDL_EVENT_KEY_DOWN&&!event.key.repeat&&logged.size()<512&&logged.insert(key).second)
-   LOG("[input] Android key not delivered to game: keyboard=%u scancode=%d (%s) keycode=%u reason=keys-only-type-text WWHD_ANDROID_KEYBOARD=unset",
+   LOG("[input] Android key not delivered to game: keyboard=%u scancode=%d (%s) keycode=%u reason=keys-only-type-text PMCS_ANDROID_KEYBOARD=unset",
        (unsigned)event.key.which,int(event.key.scancode),SDL_GetScancodeName(event.key.scancode),(unsigned)event.key.key);
   return;
  }
@@ -1249,7 +1254,7 @@ void update(){
  update_device_sensors();
 #endif
  std::function<void(bool,std::u16string)> cancelled;
- {std::lock_guard lk(g_mu);if(g_pending&&!g_done){g_done=std::exchange(g_pending,nullptr);g_text=std::move(g_initial);g_max_len=g_pending_max_len;g_mouse_bindings.consume();memset(g_keys,0,sizeof g_keys);if(!g_prompt_window)g_prompt_window=SDL_GetKeyboardFocus();if(g_prompt_window){g_previous_title=SDL_GetWindowTitle(g_prompt_window);if(SDL_StartTextInput(g_prompt_window)){other_windows_text_input(true);show_prompt();LOG("[input] the game asks for text: type it in a game window (shown in the window title), Enter confirms, Escape cancels; WWHD_SWKBD_TEXT=<text> answers automatically");}else{LOG("[input] text input unavailable (%s); set WWHD_SWKBD_TEXT=<text>",SDL_GetError());cancelled=std::exchange(g_done,nullptr);}}else{LOG("[input] text input: no window to type in; set WWHD_SWKBD_TEXT=<text>");cancelled=std::exchange(g_done,nullptr);}}}
+ {std::lock_guard lk(g_mu);if(g_pending&&!g_done){g_done=std::exchange(g_pending,nullptr);g_text=std::move(g_initial);g_max_len=g_pending_max_len;g_mouse_bindings.consume();memset(g_keys,0,sizeof g_keys);if(!g_prompt_window)g_prompt_window=SDL_GetKeyboardFocus();if(g_prompt_window){g_previous_title=SDL_GetWindowTitle(g_prompt_window);if(SDL_StartTextInput(g_prompt_window)){other_windows_text_input(true);show_prompt();LOG("[input] the game asks for text: type it in a game window (shown in the window title), Enter confirms, Escape cancels; PMCS_SWKBD_TEXT=<text> answers automatically");}else{LOG("[input] text input unavailable (%s); set PMCS_SWKBD_TEXT=<text>",SDL_GetError());cancelled=std::exchange(g_done,nullptr);}}else{LOG("[input] text input: no window to type in; set PMCS_SWKBD_TEXT=<text>");cancelled=std::exchange(g_done,nullptr);}}}
  if(cancelled)cancelled(false,{});
  // SDL text input in every game window while the overlay's text prompt shows (typed text, input methods;
  // on Android it brings up the system keyboard); the input method's candidates open over the prompt
@@ -1397,15 +1402,20 @@ void update(){
  // + went down: the view may switch to the GamePad screen while the game is paused
  // (not while the settings overlay or the text prompt takes the buttons: Start acts there)
  {static bool plus=false;const bool now=(state.buttons&input::kPlus)!=0;if(now&&!plus&&!overlay::blocks_input())gfx::display_plus_pressed();plus=now;}
- std::lock_guard lk(g_mu);std::copy(std::begin(v),std::end(v),g_values);g_pad=state;g_infos=std::move(infos);
- if(!overlay::blocks_input()&&!getenv("WWHD_NO_HOST_INPUT")){motion::poll_recalibrate(game,g_keys);screenshot::poll_controller(game);}
+ std::lock_guard lk(g_mu);
+#if defined(PMCS_CNFP01) && defined(__ANDROID__)
+ if (overlay::blocks_input()) pendingPlus=false;
+ else if ((state.buttons & ~g_pad.buttons) & input::kPlus) pendingPlus=true;
+#endif
+ std::copy(std::begin(v),std::end(v),g_values);g_pad=state;g_infos=std::move(infos);
+ if(!overlay::blocks_input()&&!getenv("PMCS_NO_HOST_INPUT")){motion::poll_recalibrate(game,g_keys);screenshot::poll_controller(game);}
 }
 void prompt_text(const std::u16string& initial,int max_len,std::function<void(bool,std::u16string)> done){std::lock_guard lk(g_mu);g_initial=initial;g_pending_max_len=std::max(0,max_len);if(g_initial.size()>(size_t)g_pending_max_len)g_initial.resize(g_pending_max_len);g_pending=std::move(done);}
-// debug: WWHD_PRESS=1000-1010:8000,1500-1505:0008 holds VPAD buttons (hex) during TV frame ranges
+// debug: PMCS_PRESS=1000-1010:8000,1500-1505:0008 holds VPAD buttons (hex) during TV frame ranges
 struct Press { uint64_t from, to; uint32_t bits; };
 static std::vector<Press> scripted() {
     std::vector<Press> v;
-    if (const char* e = getenv("WWHD_PRESS")) {
+    if (const char* e = getenv("PMCS_PRESS")) {
         unsigned long long a, b; unsigned bits; int n;
         while (sscanf(e, "%llu-%llu:%x%n", &a, &b, &bits, &n) == 3) {
             v.push_back({a, b, bits});
@@ -1417,13 +1427,13 @@ static std::vector<Press> scripted() {
     return v;
 }
 
-// debug: WWHD_KEYS=1200-1210:K,1300-1305:LeftShift+J holds keyboard keys (input_map key names)
-// during TV frame ranges. Unlike WWHD_PRESS they go through the controls mapping, so a test can
-// check a remapped controls file (also with WWHD_NO_HOST_INPUT=1).
+// debug: PMCS_KEYS=1200-1210:K,1300-1305:LeftShift+J holds keyboard keys (input_map key names)
+// during TV frame ranges. Unlike PMCS_PRESS they go through the controls mapping, so a test can
+// check a remapped controls file (also with PMCS_NO_HOST_INPUT=1).
 struct KeyPress { uint64_t from, to; std::vector<int> codes; };
 static std::vector<KeyPress> scripted_keys() {
     std::vector<KeyPress> v;
-    if (const char* e = getenv("WWHD_KEYS")) {
+    if (const char* e = getenv("PMCS_KEYS")) {
         unsigned long long a, b; int n;
         while (sscanf(e, "%llu-%llu:%n", &a, &b, &n) == 2) {
             e += n;
@@ -1431,7 +1441,7 @@ static std::vector<KeyPress> scripted_keys() {
             for (;;) {
                 size_t len = strcspn(e, "+,");
                 int code = input_map::key_from_id(std::string(e, len));
-                if (code == input_map::kNoKey) LOG("[input] WWHD_KEYS: unknown key %.*s", (int)len, e);
+                if (code == input_map::kNoKey) LOG("[input] PMCS_KEYS: unknown key %.*s", (int)len, e);
                 else kp.codes.push_back(code);
                 e += len;
                 if (*e != '+') break;
@@ -1445,10 +1455,10 @@ static std::vector<KeyPress> scripted_keys() {
     return v;
 }
 
-// debug: WWHD_STICK=9400-9600:0:1,... holds the left stick at (x, y) during TV frame ranges
-// (WWHD_RSTICK: the same for the right stick)
+// debug: PMCS_STICK=9400-9600:0:1,... holds the left stick at (x, y) during TV frame ranges
+// (PMCS_RSTICK: the same for the right stick)
 struct Stick { uint64_t from, to; float x, y; };
-static std::vector<Stick> scripted_stick(const char* var = "WWHD_STICK") {
+static std::vector<Stick> scripted_stick(const char* var = "PMCS_STICK") {
     std::vector<Stick> v;
     if (const char* e = getenv(var)) {
         unsigned long long a, b; float x, y; int n;
@@ -1462,14 +1472,14 @@ static std::vector<Stick> scripted_stick(const char* var = "WWHD_STICK") {
     return v;
 }
 
-// debug: timed test scenario, in real seconds from TV frame WWHD_TEST_ORIGIN (so a 30 fps and a 60 fps
+// debug: timed test scenario, in real seconds from TV frame PMCS_TEST_ORIGIN (so a 30 fps and a 60 fps
 // run get the same input at the same real time):
-//   WWHD_TEST_STICK=2-5:0:1,...   left stick (x, y) from 2 s to 5 s
-//   WWHD_TEST_RSTICK=2-5:1:0,...  right stick
-//   WWHD_TEST_PRESS=3-3.1:8000    buttons (hex)
-//   WWHD_TEST_MODE=1@0.5          60 fps mode at 0.5 s (0 off, 1 interpolation; 2, the retired True 60, = 1 at 60 fps)
-//   WWHD_TEST_END=12              writes the file "test_done" at 12 s (the test script stops the game)
-//   WWHD_TEST_PRO=2.5             the keyboard/controller act as a Pro Controller from 2.5 s (as the player's choice)
+//   PMCS_TEST_STICK=2-5:0:1,...   left stick (x, y) from 2 s to 5 s
+//   PMCS_TEST_RSTICK=2-5:1:0,...  right stick
+//   PMCS_TEST_PRESS=3-3.1:8000    buttons (hex)
+//   PMCS_TEST_MODE=1@0.5          60 fps mode at 0.5 s (0 off, 1 interpolation; 2, the retired True 60, = 1 at 60 fps)
+//   PMCS_TEST_END=12              writes the file "test_done" at 12 s (the test script stops the game)
+//   PMCS_TEST_PRO=2.5             the keyboard/controller act as a Pro Controller from 2.5 s (as the player's choice)
 namespace {
 struct TimedStick { double from, to; float x, y; };
 struct TimedPress { double from, to; uint32_t bits; };
@@ -1480,7 +1490,7 @@ struct Scenario {
     int mode = -1;
     double mode_at = 0, end = 0, pro_at = -1;
     Scenario() {
-        if (const char* e = getenv("WWHD_TEST_ORIGIN")) origin = strtoull(e, nullptr, 10);
+        if (const char* e = getenv("PMCS_TEST_ORIGIN")) origin = strtoull(e, nullptr, 10);
         auto timed_sticks = [](const char* e, std::vector<TimedStick>& out) {
             double a, b; float x, y; int n;
             while (e && sscanf(e, "%lf-%lf:%f:%f%n", &a, &b, &x, &y, &n) == 4) {
@@ -1490,9 +1500,9 @@ struct Scenario {
                 e++;
             }
         };
-        timed_sticks(getenv("WWHD_TEST_STICK"), sticks);
-        timed_sticks(getenv("WWHD_TEST_RSTICK"), rsticks);
-        if (const char* e = getenv("WWHD_TEST_PRESS")) {
+        timed_sticks(getenv("PMCS_TEST_STICK"), sticks);
+        timed_sticks(getenv("PMCS_TEST_RSTICK"), rsticks);
+        if (const char* e = getenv("PMCS_TEST_PRESS")) {
             double a, b; unsigned bits; int n;
             while (sscanf(e, "%lf-%lf:%x%n", &a, &b, &bits, &n) == 3) {
                 presses.push_back({a, b, bits});
@@ -1501,9 +1511,9 @@ struct Scenario {
                 e++;
             }
         }
-        if (const char* e = getenv("WWHD_TEST_MODE")) sscanf(e, "%d@%lf", &mode, &mode_at);
-        if (const char* e = getenv("WWHD_TEST_END")) end = atof(e);
-        if (const char* e = getenv("WWHD_TEST_PRO")) pro_at = atof(e);
+        if (const char* e = getenv("PMCS_TEST_MODE")) sscanf(e, "%d@%lf", &mode, &mode_at);
+        if (const char* e = getenv("PMCS_TEST_END")) end = atof(e);
+        if (const char* e = getenv("PMCS_TEST_PRO")) pro_at = atof(e);
     }
 };
 }  // namespace
@@ -1515,9 +1525,9 @@ namespace ss { void test_origin_reseed(); uint64_t test_scenario_paused(uint64_t
 namespace input {
 static void apply_scenario(PadState& s) {
     static Scenario sc;
-    // WWHD_TEST_ORIGIN_LOAD=n: the scenario starts n logic steps after the last save-state load (a
+    // PMCS_TEST_ORIGIN_LOAD=n: the scenario starts n logic steps after the last save-state load (a
     // load completes asynchronously, so a fixed frame can fall a step apart between two runs)
-    static const char* ol = getenv("WWHD_TEST_ORIGIN_LOAD");
+    static const char* ol = getenv("PMCS_TEST_ORIGIN_LOAD");
     uint64_t ol_step = 0;
     // (the clock is the number of Link's executes since the load, game_hooks::link_steps: the
     // pass at which a load lands differs between runs, and the steps after it are the game's)
@@ -1537,10 +1547,10 @@ static void apply_scenario(PadState& s) {
     static const uint64_t s0 = [ol_step] {
         present_observer::scenario_origin(render::frame_count(), ol_step ? ol_step : interp::logic_steps());
         if (ol_step) {
-            LOG("[test] origin at logic step %llu (load + WWHD_TEST_ORIGIN_LOAD), logic step %llu", (unsigned long long)ol_step,
+            LOG("[test] origin at logic step %llu (load + PMCS_TEST_ORIGIN_LOAD), logic step %llu", (unsigned long long)ol_step,
                 (unsigned long long)ol_step);
             test_aids::set_origin_step(ol_step);
-            ss::test_origin_reseed();  // (WWHD_TEST_ORIGIN_RESEED)
+            ss::test_origin_reseed();  // (PMCS_TEST_ORIGIN_RESEED)
             return ol_step;
         }
         LOG("[test] origin at guest time %.4f s, logic step %llu", (double)timebase::now() / timebase::kTicksPerSec,
@@ -1550,14 +1560,14 @@ static void apply_scenario(PadState& s) {
     }();
     // (true 60: the frame's input read on its first step, an in-between pass, sees the same scripted time as the 30 Hz
     // game's read of that frame on its logic pass: the step clock, not record_step, which runs one frame ahead there)
-    // (minus a test warp's loading frames, WWHD_TEST_LOAD_SEED_HOLD only: savestate.cpp test_scenario_paused)
+    // (minus a test warp's loading frames, PMCS_TEST_LOAD_SEED_HOLD only: savestate.cpp test_scenario_paused)
     double t = (double)(interp::logic_steps() - s0 - ss::test_scenario_paused(interp::logic_steps())) / 30.0;
 #if WWHD_DECOMP
-    t60::test_scenario_time(t);  // (WWHD_T60_TEST_CONVERT_FROM)
+    t60::test_scenario_time(t);  // (PMCS_T60_TEST_CONVERT_FROM)
 #endif
     static std::atomic<bool> mode_set{false}, ended{false};
     static std::atomic<int> dbg{0};
-    if (getenv("WWHD_TEST_DEBUG") && dbg++ % 30 == 0) LOG("[test] t=%.3f frame %llu", t, (unsigned long long)render::frame_count());
+    if (getenv("PMCS_TEST_DEBUG") && dbg++ % 30 == 0) LOG("[test] t=%.3f frame %llu", t, (unsigned long long)render::frame_count());
     static std::atomic<bool> pro_set{false};
     if (sc.pro_at >= 0 && t >= sc.pro_at && !pro_set.exchange(true)) {
         LOG("[test] t=%.3f s: Pro Controller (frame %llu)", t, (unsigned long long)render::frame_count());
@@ -1585,7 +1595,7 @@ static void apply_scenario(PadState& s) {
     }
     test_aids::tick(t, sc.end > 0 && t >= sc.end);
     // Opt-in raw controller fixture: exercise bindings and the dead zone before guest delivery.
-    static const bool controller_stick = getenv("WWHD_TEST_CONTROLLER_STICK") != nullptr;
+    static const bool controller_stick = getenv("PMCS_TEST_CONTROLLER_STICK") != nullptr;
     for (auto& p : sc.sticks)
         if (t >= p.from && t < p.to) {
             s.lx = p.x; s.ly = p.y;
@@ -1599,16 +1609,16 @@ static void apply_scenario(PadState& s) {
         }
     for (auto& p : sc.rsticks)
         if (t >= p.from && t < p.to) { s.rx = p.x; s.ry = p.y; }
-    // test aid WWHD_T60_TEST_INPUT_STEP=d (true 60 fps input; d in 30 Hz frames, 0 < d < 1):
+    // test aid PMCS_T60_TEST_INPUT_STEP=d (true 60 fps input; d in 30 Hz frames, 0 < d < 1):
     // the scripted presses at step resolution. Each press window starts and ends d frames before the frame boundary at
     // which it lands at 30 Hz, and a read sees the time of its own step (the frame's time + k / N for step k of N). At
     // N = 1 every read is on a frame boundary, so the presses land exactly as without the aid; at N > 1 a press reaches
     // the step it falls in (d = 0.5 at N 2: the step before the boundary).
     static const double step_early = [] {
-        const char* e = getenv("WWHD_T60_TEST_INPUT_STEP");
+        const char* e = getenv("PMCS_T60_TEST_INPUT_STEP");
         double d = e ? atof(e) : 0.0;
         if (d > 0.0 && d < 1.0) {
-            LOG("[test] WWHD_T60_TEST_INPUT_STEP: presses %.3f frame(s) early at step resolution", d);
+            LOG("[test] PMCS_T60_TEST_INPUT_STEP: presses %.3f frame(s) early at step resolution", d);
             return d / 30.0;
         }
         return 0.0;
@@ -1622,10 +1632,10 @@ static void apply_scenario(PadState& s) {
         for (auto& p : sc.presses)
             if (t >= p.from && t < p.to) s.buttons |= p.bits;
     }
-    // debug: WWHD_TEST_INPUT_LOG=<file> writes every change of the input the game reads, at scenario
-    // time, as "t buttons lx ly rx ry": played live, it becomes a WWHD_TEST_* scenario that repeats it
+    // debug: PMCS_TEST_INPUT_LOG=<file> writes every change of the input the game reads, at scenario
+    // time, as "t buttons lx ly rx ry": played live, it becomes a PMCS_TEST_* scenario that repeats it
     static FILE* input_log = [] {
-        const char* path = getenv("WWHD_TEST_INPUT_LOG");
+        const char* path = getenv("PMCS_TEST_INPUT_LOG");
         return path ? fopen(path, "w") : nullptr;
     }();
     if (input_log) {
@@ -1641,7 +1651,7 @@ static void apply_scenario(PadState& s) {
     }
 }
 
-static std::atomic<bool> g_pro{getenv("WWHD_PRO_CONTROLLER") != nullptr};
+static std::atomic<bool> g_pro{getenv("PMCS_PRO_CONTROLLER") != nullptr};
 bool pro_controller() { return g_pro.load(std::memory_order_relaxed); }
 static std::atomic<void (*)(bool)> g_controller_listener{nullptr};
 void set_controller_listener(void (*fn)(bool pro)) { g_controller_listener = fn; }
@@ -1656,11 +1666,11 @@ PadState read() {
     static const std::vector<Press> script = scripted();
     static const std::vector<Stick> sticks = scripted_stick();
     static const std::vector<KeyPress> keys = scripted_keys();
-    static const std::vector<Stick> rsticks = scripted_stick("WWHD_RSTICK");
+    static const std::vector<Stick> rsticks = scripted_stick("PMCS_RSTICK");
     std::lock_guard<std::mutex> lk(g_mu);
-    // debug: WWHD_NO_HOST_INPUT=1 ignores keyboard and host controllers (scripted test runs)
-    static const bool no_host = getenv("WWHD_NO_HOST_INPUT") != nullptr;
-    const uint64_t frame = fixed_seed::script_frame(render::frame_count());  // (TV frame unless WWHD_TEST_FIXED_SEED)
+    // debug: PMCS_NO_HOST_INPUT=1 ignores keyboard and host controllers (scripted test runs)
+    static const bool no_host = getenv("PMCS_NO_HOST_INPUT") != nullptr;
+    const uint64_t frame = fixed_seed::script_frame(render::frame_count());  // (TV frame unless PMCS_TEST_FIXED_SEED)
     if (!keys.empty()) {
         memset(g_script_keys, 0, sizeof g_script_keys);
         for (auto& p : keys)
@@ -1673,10 +1683,14 @@ PadState read() {
     constexpr bool desktop = true;
 #endif
     PadState k = desktop ? keyboard_state(!no_host) : PadState{}, s = g_pad;
+#if defined(PMCS_CNFP01) && defined(__ANDROID__)
+    if (pendingPlus) s.buttons |= input::kPlus;
+    pendingPlus=false;
+#endif
     if (no_host) s = PadState{};
-    // debug: WWHD_TEST_PAD_GAME=1 also plays WWHD_TEST_PAD's held inputs into the game as one controller with
-    // the shared bindings (scripted controller runs; WWHD_TEST_PAD alone reaches only the overlay)
-    static const bool test_pad_game = getenv("WWHD_TEST_PAD_GAME") && getenv("WWHD_TEST_PAD");
+    // debug: PMCS_TEST_PAD_GAME=1 also plays PMCS_TEST_PAD's held inputs into the game as one controller with
+    // the shared bindings (scripted controller runs; PMCS_TEST_PAD alone reaches only the overlay)
+    static const bool test_pad_game = getenv("PMCS_TEST_PAD_GAME") && getenv("PMCS_TEST_PAD");
     if (test_pad_game) {
         float v[input_map::kPadCount] = {};
         overlay::test_pad_values(v);
@@ -1702,8 +1716,8 @@ PadState read() {
     test_input::queue().apply_touch(s, render::frame_count());  // the world editor's touch (MCP play-testing)
     s.virt |= g_touch_virt.load(std::memory_order_relaxed);  // the on-screen Jump / Moon jump buttons
     input_map::apply_slow_walk(s, input_map::slow_walk_share());  // issue #626: held, the stick walks slowly
-    // debug: WWHD_LOG_BUTTONS=1 logs every change of the merged button bits
-    static const bool log_buttons = getenv("WWHD_LOG_BUTTONS") != nullptr;
+    // debug: PMCS_LOG_BUTTONS=1 logs every change of the merged button bits
+    static const bool log_buttons = getenv("PMCS_LOG_BUTTONS") != nullptr;
     static uint32_t last_buttons = 0;
     if (log_buttons && s.buttons != last_buttons) {
         LOG("[input] frame %llu buttons %04X", (unsigned long long)render::frame_count(), s.buttons);

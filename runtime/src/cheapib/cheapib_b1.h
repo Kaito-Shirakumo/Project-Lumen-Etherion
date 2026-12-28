@@ -1,6 +1,6 @@
 // cheapib b1: the render side of a replayed in-between (decomp build, fast mode; cheapib/DESIGN.md §2.2 b1).
-// Included once, at the end of gfx/vulkan/backend.cpp (the renderer's flags and headers; game-thread part too). Switch WWHD_CHEAPIB_B1=1, with WWHD_CHEAPIB=1 (stage 1) and the record worker
-// (WWHD_VK_RECORD_WORKER=1: every command goes through its POD stream); otherwise off.
+// Included once, at the end of gfx/vulkan/backend.cpp (the renderer's flags and headers; game-thread part too). Switch PMCS_CHEAPIB_B1=1, with PMCS_CHEAPIB=1 (stage 1) and the record worker
+// (PMCS_VK_RECORD_WORKER=1: every command goes through its POD stream); otherwise off.
 //
 // A replayed in-between's painter calls the logic pass's display lists again; today the render thread executes them
 // again in full (register decode, draw decisions, uploads, descriptor sets, the commands). b1 executes them once:
@@ -36,7 +36,7 @@
 #include <stdexcept>
 #include "../gx2/submitted_uniforms.h"
 #include "../gx2/gx2_cmd.h"  // (gx2::regs, apply_alu_regs)
-#include "../drawoff/vertex_source.h"  // (drawoff c2: a call's vertex copies, WWHD_VERTEX_PTR)
+#include "../drawoff/vertex_source.h"  // (drawoff c2: a call's vertex copies, PMCS_VERTEX_PTR)
 #include "../drawoff/drawoff.h"
 #include "../render_prof.h"
 #include <cstdlib>
@@ -67,20 +67,20 @@ std::deque<Tag> g_tags;
 
 bool requested() {
     static const bool on = [] {
-        const char* e = render_replay::env("WWHD_CHEAPIB_B1");  // (render_replay.h)
+        const char* e = render_replay::env("PMCS_CHEAPIB_B1");  // (render_replay.h)
         if (!e || !atoi(e)) return false;
 #ifdef CHEAPIB_B1_RENDER
-        // second-thread recording as this start has it (WWHD_VK_RECORD_WORKER, else the saved setting or the device's
+        // second-thread recording as this start has it (PMCS_VK_RECORD_WORKER, else the saved setting or the device's
         // default: record_worker.h), not only the variable
         if (mode() != 1 || !gfxvk::record_worker_requested()) {
-            LOG("[cheapib] WWHD_CHEAPIB_B1=1 needs WWHD_CHEAPIB=1 and second-thread recording (WWHD_VK_RECORD_WORKER=1 or "
+            LOG("[cheapib] PMCS_CHEAPIB_B1=1 needs PMCS_CHEAPIB=1 and second-thread recording (PMCS_VK_RECORD_WORKER=1 or "
                 "\"Record graphics on a second thread\"): off");
             return false;
         }
         LOG("[cheapib] b1: replayed in-betweens re-emit the logic pass's recorded commands with the patched uniform blocks");
         return true;
 #else
-        LOG("[cheapib] WWHD_CHEAPIB_B1=1: not in this build (Vulkan native draw only): off");
+        LOG("[cheapib] PMCS_CHEAPIB_B1=1: not in this build (Vulkan native draw only): off");
         return false;
 #endif
     }();
@@ -88,7 +88,7 @@ bool requested() {
 }
 
 bool check_on() {
-    static const bool on = getenv("WWHD_CHEAPIB_B1_CHECK") && atoi(getenv("WWHD_CHEAPIB_B1_CHECK"));
+    static const bool on = getenv("PMCS_CHEAPIB_B1_CHECK") && atoi(getenv("PMCS_CHEAPIB_B1_CHECK"));
     return on;
 }
 #ifdef CHEAPIB_B1_RENDER
@@ -114,7 +114,7 @@ struct IRec {
 // (the sea grid); its segments at Seg::vsrc[at .. at + 3 * n) (offset in the slice, guest address, size). A replayed
 // pass's vertex writes reach guest memory before its calls (OP_CHEAPIB_VTX), so a replay rebuilds the segments from
 // guest memory, the rest of the slice from the logic pass's bytes. With drawoff c2 the segments are read where the
-// renderers read them (WWHD_VERTEX_PTR: the copy c2 took at this call, which holds the pass's replayed writes,
+// renderers read them (PMCS_VERTEX_PTR: the copy c2 took at this call, which holds the pass's replayed writes,
 // cheapib::c2_vtx_patch): the game thread runs a pass ahead and writes the free grid side, the one an earlier
 // step's replays read, before the render thread has executed them (the sea went black)
 struct VRec {
@@ -163,7 +163,7 @@ struct Seg {
     int startInst = -1;
     bool moved = false;
     std::vector<Surface*> written;  // surfaces the call marked GPU-written (in order; repeats folded)
-    // WWHD_CHEAPIB_B1_CHECK=1: every upload slice the call allocated (in order) and, for a logic pass's, their bytes
+    // PMCS_CHEAPIB_B1_CHECK=1: every upload slice the call allocated (in order) and, for a logic pass's, their bytes
     struct Alloc {
         uint64_t buffer, offset, size;
         void* mapped;
@@ -192,7 +192,7 @@ struct Cap {
     uint64_t draws0 = 0, passes0 = 0;
 };
 Cap g_cap;
-Seg* g_into = nullptr;  // the segment the notes go to: the captured one, or the checked call's (WWHD_CHEAPIB_B1_CHECK)
+Seg* g_into = nullptr;  // the segment the notes go to: the captured one, or the checked call's (PMCS_CHEAPIB_B1_CHECK)
 Renderer::Submission* g_held = nullptr;  // the submission slot held for the replays (&R.submissions[g_cap.slot])
 // a slot a replay was appended to: MARK, lastSubmissionSerial at the replay (the user's own sealing gives it a higher
 // serial); ACTIVATION, the slot's activation then (Submission::activation): once the slot has been activated again, the
@@ -227,7 +227,7 @@ uint32_t g_ctx = 0;
 struct Kept {
     std::vector<uint32_t> src, rsrc;
 };
-#include "cheapib_b1_fast.h"  // (WWHD_CHEAPIB_B1_FAST: cheaper bookkeeping, same results)
+#include "cheapib_b1_fast.h"  // (PMCS_CHEAPIB_B1_FAST: cheaper bookkeeping, same results)
 std::unordered_map<const void*, Kept> g_kept;  // supBytes -> the source lists of the packing they were copied from  // the ALU constants the captured (or checked) call has written so far
 PtrTable<Kept> g_fkept;  // (fast 8: g_kept, flat)
 uint32_t g_armNext = 0;
@@ -371,7 +371,7 @@ void apply_reg_net(const Seg& s) {
         g_st.aluWords += n;
     }
 }
-void check_report();             // (WWHD_CHEAPIB_B1_CHECK, below)
+void check_report();             // (PMCS_CHEAPIB_B1_CHECK, below)
 void keep_alloc_bytes(Seg& s);
 #include "cheapib_b2.h"  // (b2: the render-thread part)
 void report() {
@@ -578,7 +578,7 @@ void capture_end() {
     s.slot1 = R.activeSubmission;
     s.gen1 = R.submissionGeneration;
     b2_capture_edge(s, true);
-    static int trace = getenv("WWHD_CHEAPIB_B1_TRACE") ? atoi(getenv("WWHD_CHEAPIB_B1_TRACE")) : 0;
+    static int trace = getenv("PMCS_CHEAPIB_B1_TRACE") ? atoi(getenv("PMCS_CHEAPIB_B1_TRACE")) : 0;
     if (trace > 0) {
         trace--;
         LOG("[cheapib] b1 capture: step %llu segment %d list %08X: %u commands, %zu recs, slot %zu->%zu, generation "
@@ -595,7 +595,7 @@ void capture_end() {
     g_cap.cur = -1;
 }
 
-// WWHD_CHEAPIB_B1_CHECK=1 (debug, Mac): no in-between call is replayed; each call b1 would replay executes, and the
+// PMCS_CHEAPIB_B1_CHECK=1 (debug, Mac): no in-between call is replayed; each call b1 would replay executes, and the
 // slices it uploads are compared, in order, with the bytes b1's replay would have bound (the logic pass's slices, the
 // noted ones rebuilt from this call's blocks as replay() does). Counted by upload kind; the first mismatches logged
 struct Check {
@@ -830,18 +830,18 @@ void check_report() {
     g_ckLogL = 24;
 }
 
-// debug: WWHD_CHEAPIB_B1_SEGS=a:b replays only segments a..b-1 (the others execute); WWHD_CHEAPIB_B1_LOG=n logs the
+// debug: PMCS_CHEAPIB_B1_SEGS=a:b replays only segments a..b-1 (the others execute); PMCS_CHEAPIB_B1_LOG=n logs the
 // opcodes of the first n replayed segments
-uint32_t seg_lo() { static const uint32_t v = getenv("WWHD_CHEAPIB_B1_SEGS") ? (uint32_t)atoi(getenv("WWHD_CHEAPIB_B1_SEGS")) : 0; return v; }
+uint32_t seg_lo() { static const uint32_t v = getenv("PMCS_CHEAPIB_B1_SEGS") ? (uint32_t)atoi(getenv("PMCS_CHEAPIB_B1_SEGS")) : 0; return v; }
 uint32_t seg_hi() {
     static const uint32_t v = [] {
-        const char* e = getenv("WWHD_CHEAPIB_B1_SEGS");
+        const char* e = getenv("PMCS_CHEAPIB_B1_SEGS");
         const char* c = e ? strchr(e, ':') : nullptr;
         return c ? (uint32_t)atoi(c + 1) : ~0u;
     }();
     return v;
 }
-int g_oplog = getenv("WWHD_CHEAPIB_B1_LOG") ? atoi(getenv("WWHD_CHEAPIB_B1_LOG")) : 0;
+int g_oplog = getenv("PMCS_CHEAPIB_B1_LOG") ? atoi(getenv("PMCS_CHEAPIB_B1_LOG")) : 0;
 // the replay of segment g_tag.index; false: executed instead (counted)
 bool replay(uint32_t list, uint32_t size) {
     int why = -1;
@@ -875,7 +875,7 @@ bool replay(uint32_t list, uint32_t size) {
         const uint64_t d = R.submissionGeneration - g_cap.gen;
         g_st.activations[std::min<uint64_t>(d, 7)]++;
     }
-    if (why < 0 && check_on()) {  // (WWHD_CHEAPIB_B1_CHECK: executed and compared instead)
+    if (why < 0 && check_on()) {  // (PMCS_CHEAPIB_B1_CHECK: executed and compared instead)
         check_begin(g_cap.segs[g_tag.index]);
         g_st.executed++;
         return false;
@@ -1537,7 +1537,7 @@ bool b1_hold(const void* slot) {
 }
 namespace b1 {
 bool skip_requested() {
-    static const bool on = [] { const char* e = render_replay::env("WWHD_CHEAPIB_B1_SKIP"); return e && atoi(e); }();  // (render_replay.h)
+    static const bool on = [] { const char* e = render_replay::env("PMCS_CHEAPIB_B1_SKIP"); return e && atoi(e); }();  // (render_replay.h)
     return on;
 }
 }  // namespace b1

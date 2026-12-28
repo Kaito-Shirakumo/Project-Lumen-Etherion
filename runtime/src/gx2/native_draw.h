@@ -1,5 +1,5 @@
 // Native draw packets (the port's native renderer: engine-level draw descriptions). Decomp build, fast mode, cmake
-// WWHD_NATIVE_DRAW=ON only; nothing here exists in any other build.
+// PMCS_NATIVE_DRAW=ON only; nothing here exists in any other build.
 //
 // A hot decompiled draw site (decomp: wwhd_src/include/port_native_draw.h) describes its pass once as a packet
 // (OP_PACKET_DEFINE) and each of its draws as an instance (OP_PACKET_DRAW). Both are ordinary commands: recorded into
@@ -40,17 +40,17 @@
 // thread keys it by list_serial()), and a definition identical to the one held does not end the lowered
 // state.
 //
-// Run-time switches (ON builds): WWHD_NATIVE_DRAW=0 turns packets off (on by default); WWHD_NATIVE_DRAW_<SITE>=0 keeps
+// Run-time switches (ON builds): PMCS_NATIVE_DRAW=0 turns packets off (on by default); PMCS_NATIVE_DRAW_<SITE>=0 keeps
 // one site off (GRASS, TREE, WOOD, FLOWER, MAGMA, STAR, HOUSI, WAVE, MOYA, VRKUMO, RAIN, SEA, LINE, JPA, LAYOUT,
-// TEXT, POST, SHADOW, AGLQUAD, AGLPAIR, SUN); WWHD_NATIVE_DRAW_JOURNAL=0 turns the register journal's check off
-// (draw.cpp); WWHD_NATIVE_DRAW_KEEP=N keeps up to N earlier lowered states per kind (native_draw/alt_states.h; 8 by
-// default, 0: off); WWHD_NATIVE_DRAW_VERIFY=N draws
+// TEXT, POST, SHADOW, AGLQUAD, AGLPAIR, SUN); PMCS_NATIVE_DRAW_JOURNAL=0 turns the register journal's check off
+// (draw.cpp); PMCS_NATIVE_DRAW_KEEP=N keeps up to N earlier lowered states per kind (native_draw/alt_states.h; 8 by
+// default, 0: off); PMCS_NATIVE_DRAW_VERIFY=N draws
 // every Nth replayable instance through the full path and compares what it resolved with the packet (mismatches
-// logged, "[native-draw] VERIFY MISMATCH"); WWHD_NATIVE_DRAW_J3D=1 turns the J3D material cache on (off by default,
+// logged, "[native-draw] VERIFY MISMATCH"); PMCS_NATIVE_DRAW_J3D=1 turns the J3D material cache on (off by default,
 // below).
 //
-// Shader-rewrite batches (WWHD_NATIVE_DRAW_BATCH; Vulkan; on by default in this build (cmake WWHD_NATIVE_DRAW_BATCH,
-// ON), WWHD_NATIVE_DRAW_BATCH=0 turns them off): the replayable instances of a kind with the kind's own vertex input and
+// Shader-rewrite batches (PMCS_NATIVE_DRAW_BATCH; Vulkan; on by default in this build (cmake PMCS_NATIVE_DRAW_BATCH,
+// ON), PMCS_NATIVE_DRAW_BATCH=0 turns them off): the replayable instances of a kind with the kind's own vertex input and
 // index range (a static mesh whose instances differ only in their instance blocks) are not drawn one by one but
 // collected and drawn as one instanced draw with a native shader pair: the kind's translated vertex (and pixel)
 // program, rewritten so that the instance blocks' entries it reads come from a per-instance vertex stream (each
@@ -61,10 +61,10 @@
 // pipeline variant not compiled yet) replays its instances one by one.
 // Not bit-exact: on GPUs whose automatic texture-level (mip LOD) choice depends on how the draws are split (Apple),
 // one instanced draw can pick another level than one draw per instance at some pixels. That difference is accepted
-// per kind, and only where it is the only one: a site is enabled (batch_site_on; WWHD_NATIVE_DRAW_BATCH_SITES lists
+// per kind, and only where it is the only one: a site is enabled (batch_site_on; PMCS_NATIVE_DRAW_BATCH_SITES lists
 // them, default GRASS,TREE,WOOD,FLOWER,MAGMA,HOUSI,WAVE,MOYA,VRKUMO,JPA) only after its gate proved, for each of its kinds, that with every texture
 // read at explicit LOD 0 the batched picture is bit-identical to the unbatched one. Every other kind refuses (logged
-// once). (Fewer draws also move the draw-batch submission split, WWHD_VK_DRAW_BATCH, which by itself can change a
+// once). (Fewer draws also move the draw-batch submission split, PMCS_VK_DRAW_BATCH, which by itself can change a
 // pixel or two in scenes above the split's draw count, batched or not; the proof of such a scene runs with it off.)
 // Stream batches: a kind whose instances bring a stream of their own (a vertex buffer of the instance's) and whose
 // blocks vary from instance to instance (cloud cards: a colour pair per card; particles: material, frame and matrix
@@ -95,15 +95,15 @@ namespace native_draw {
 
 // The run-time switches' defaults, one place for every file that reads them (native_draw.cpp, pass.cpp, the Vulkan
 // backend and shaders): packets, multi-draw batches, pass descriptions and pass trust on unless set to 0 (pass
-// descriptions follow packets unless WWHD_NATIVE_PASS is set); the J3D material cache off unless set to 1;
-// shader-rewrite batches as cmake WWHD_NATIVE_DRAW_BATCH says (ON: on)
+// descriptions follow packets unless PMCS_NATIVE_PASS is set); the J3D material cache off unless set to 1;
+// shader-rewrite batches as cmake PMCS_NATIVE_DRAW_BATCH says (ON: on)
 inline int switch_value(const char* name, int fallback) {
     const char* e = std::getenv(name);
     return e && *e ? std::atoi(e) : fallback;
 }
-inline bool packets_requested() { return switch_value("WWHD_NATIVE_DRAW", 1) != 0; }
-inline bool mdi_requested() { return packets_requested() && switch_value("WWHD_NATIVE_DRAW_MDI", 1) != 0; }
-inline bool pass_requested() { return switch_value("WWHD_NATIVE_PASS", packets_requested() ? 1 : 0) != 0; }
+inline bool packets_requested() { return switch_value("PMCS_NATIVE_DRAW", 1) != 0; }
+inline bool mdi_requested() { return packets_requested() && switch_value("PMCS_NATIVE_DRAW_MDI", 1) != 0; }
+inline bool pass_requested() { return switch_value("PMCS_NATIVE_PASS", packets_requested() ? 1 : 0) != 0; }
 
 // the sites (port_native_draw.h: the same values)
 enum Site : uint32_t {
@@ -217,17 +217,17 @@ bool instance_regs(uint32_t first, uint32_t n);
 // render thread: is a write of N registers from FIRST inside the checked register ranges of the packet whose instance
 // was drawn last. Such a write keeps that packet's lowered state: its next instance replays only if the compared
 // ranges equal the ones it was lowered with (else it lowers again: "checked registers changed"); attribute buffers
-// are decided by the replay's vertex input rule. Switch WWHD_NATIVE_DRAW_CHECK=0: such writes end the lowered state
+// are decided by the replay's vertex input rule. Switch PMCS_NATIVE_DRAW_CHECK=0: such writes end the lowered state
 // as any register write (the comparison is then never reached)
 bool checked_regs(uint32_t first, uint32_t n);
 // render thread: a layout projection (OP_SET_PROJ_REGS, aspect.cpp) ends the lowered state only through its register
 // writes, like OP_SET_REGS: the values as narrowed for the bound target; unchanged ones keep it, ones inside the
 // declared instance register ranges of the packet drawn last are patched by its next instance. Off (every projection
-// ends it) with stereo on (stereo::tag_layout) or WWHD_NATIVE_DRAW_PROJ=0
+// ends it) with stereo on (stereo::tag_layout) or PMCS_NATIVE_DRAW_PROJ=0
 bool projection_as_regs();
 void frame_end();  // render thread, at each swap: the periodic counter line
-bool batch_on();   // shader-rewrite batches on (packets on, WWHD_NATIVE_DRAW_BATCH not 0)
-bool batch_site_on(uint32_t site);  // the site's kinds may be batched (WWHD_NATIVE_DRAW_BATCH_SITES)
+bool batch_on();   // shader-rewrite batches on (packets on, PMCS_NATIVE_DRAW_BATCH not 0)
+bool batch_site_on(uint32_t site);  // the site's kinds may be batched (PMCS_NATIVE_DRAW_BATCH_SITES)
 // render thread: an instanced batch is collected (gfxvk); flush_batch draws it now
 extern bool g_batchPending;
 void flush_batch();
@@ -245,7 +245,7 @@ enum Reason : uint32_t {
     kReasons
 };
 void count(uint32_t site, Reason r);
-// Multi-draw batches (with packets on; on by default, WWHD_NATIVE_DRAW_MDI=0 turns them off; Vulkan): consecutive replayable instances
+// Multi-draw batches (with packets on; on by default, PMCS_NATIVE_DRAW_MDI=0 turns them off; Vulkan): consecutive replayable instances
 // of one packet kind that bind the same blocks and differ only in their own vertex stream, or only in their own index
 // range, are drawn as one indirect multi-draw (gfxvk::packet_mdi_flush): same pipeline, shaders, descriptors and bytes
 // as replaying them one by one.
@@ -256,16 +256,16 @@ bool mdi_on();
 extern bool g_mdiPending;  // render thread: a multi-draw batch is collected
 void flush_mdi();
 void count_mdi(uint32_t site, uint32_t instances, bool indirect);  // one batch draw of INSTANCES instances
-// WWHD_VK_BATCH_AT_PASS_END=1 (Vulkan, off by default): a draw-batch submission (WWHD_VK_DRAW_BATCH) that falls inside
+// PMCS_VK_BATCH_AT_PASS_END=1 (Vulkan, off by default): a draw-batch submission (PMCS_VK_DRAW_BATCH) that falls inside
 // an open render pass waits; the render thread makes it at the next command boundary with no pass open and no batch
 // collected (gfxvk::deferred_batch_point), or drops it when another submission came first (the swap's included)
 extern bool g_batchSubmitPending;
 void batch_submit_point();
 void verify_mismatch(const char* what);
-uint32_t verify_every();  // WWHD_NATIVE_DRAW_VERIFY (0: off)
+uint32_t verify_every();  // PMCS_NATIVE_DRAW_VERIFY (0: off)
 
 // ---------------------------------------------------------------- J3D material cache
-// WWHD_NATIVE_DRAW_J3D=1 (with packets on; off by default; Vulkan). The J3D shape draw
+// PMCS_NATIVE_DRAW_J3D=1 (with packets on; off by default; Vulkan). The J3D shape draw
 // (j3d::ShapePacket::submitShape, decomp) still makes every GX2 call it makes without packets, so the register file
 // and every later emulated draw stay exactly as they are; right before its GX2DrawIndexedEx it names the draw
 // (OP_J3D_SHAPE: shape resource, material binding, pass, view, program record). That draw then looks up a persistent
@@ -278,10 +278,10 @@ uint32_t verify_every();  // WWHD_NATIVE_DRAW_VERIFY (0: off)
 // surface change (a surface made or released, an image replaced or rescaled...), the render pass of its targets
 // open, the settings. The draw is then drawn as a continued draw of that state (its
 // uniforms, support uniforms, descriptors, vertex and index data are prepared as for any draw). Anything else: the
-// full draw, which refreshes the entry. WWHD_NATIVE_DRAW_VERIFY=N also checks every Nth cache hit against the full
+// full draw, which refreshes the entry. PMCS_NATIVE_DRAW_VERIFY=N also checks every Nth cache hit against the full
 // resolution (a mismatch is logged, counted and drawn the full way).
 bool j3d_on();
-// gather-grid packets (WWHD_NATIVE_DRAW_GATHER, default 1; 0 turns them off): instance blocks of a pixel program with
+// gather-grid packets (PMCS_NATIVE_DRAW_GATHER, default 1; 0 turns them off): instance blocks of a pixel program with
 // gather units (the upscaled light buffer's grid in its support uniforms, gfx/area_sample.h) may be patched per
 // instance; the replay scales the patched entries as the full draw does. Off: such a packet is not lowered (drawn the
 // full way every time)

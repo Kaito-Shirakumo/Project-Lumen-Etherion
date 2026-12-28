@@ -42,11 +42,11 @@ void slot_reset(const SlotReset& s) {
 unsigned bits() {
   static const unsigned value = [] {
     unsigned v = 0;
-    if (const char* e = std::getenv("WWHD_VK_RECORD_MT")) v = !std::strcmp(e, "all") ? 127u : unsigned(std::atoi(e)) & 127u;
+    if (const char* e = std::getenv("PMCS_VK_RECORD_MT")) v = !std::strcmp(e, "all") ? 127u : unsigned(std::atoi(e)) & 127u;
     else v = smooth_defaults::record_mt();  // (smooth_defaults.h: phones and the Steam Deck)
-    if (const char* e = std::getenv("WWHD_VK_RECORD_DESCRIPTORS"); e && *e == '1') v |= kTokens;
-    if (const char* e = std::getenv("WWHD_VK_RECORD_PIPELINE_FUTURES"); e && *e == '1') v |= kFutures;
-    LOG("[vulkan record mt] WWHD_VK_RECORD_MT=%u: emitter pool reset %u, publish at pass cuts %u, recycled buffers %u, "
+    if (const char* e = std::getenv("PMCS_VK_RECORD_DESCRIPTORS"); e && *e == '1') v |= kTokens;
+    if (const char* e = std::getenv("PMCS_VK_RECORD_PIPELINE_FUTURES"); e && *e == '1') v |= kFutures;
+    LOG("[vulkan record mt] PMCS_VK_RECORD_MT=%u: emitter pool reset %u, publish at pass cuts %u, recycled buffers %u, "
         "native present default %u, descriptor tokens %u, pipeline futures %u, no draw-batch submissions %u; spin %u us; "
         "check %u (with the record worker only)", v, v & 1, (v >> 1) & 1, (v >> 2) & 1, (v >> 3) & 1, (v >> 4) & 1,
         (v >> 5) & 1, (v >> 6) & 1, spin_us(),
@@ -58,14 +58,14 @@ unsigned bits() {
 bool on(unsigned bit) { return (bits() & bit) && record_worker_active(); }
 unsigned spin_us() {
   static const unsigned value = [] {
-    const char* e = std::getenv("WWHD_VK_RECORD_SPIN_US");
+    const char* e = std::getenv("PMCS_VK_RECORD_SPIN_US");
     return e && *e ? unsigned(std::atoi(e)) : 30u;
   }();
   return value;
 }
 bool check() {
   static const bool value = [] {
-    const char* e = std::getenv("WWHD_VK_RECORD_CHECK");
+    const char* e = std::getenv("PMCS_VK_RECORD_CHECK");
     return e && *e == '1';
   }();
   return value;
@@ -79,7 +79,7 @@ void emitter_started() {
 bool on_emitter() { return emitterThread; }
 
 bool defer_command_pool_reset(const void* slot, VkCommandPool commands) {
-  // (not for a slot the WWHD_VK_ASYNC_POOL_RESET reset thread owns: one the render thread submitted itself; the record
+  // (not for a slot the PMCS_VK_ASYNC_POOL_RESET reset thread owns: one the render thread submitted itself; the record
   // worker's submissions are left to the emitter)
   if (!on(kPoolReset) || pool_reset::queued(slot)) return false;
   deferredResets[slot] = commands;

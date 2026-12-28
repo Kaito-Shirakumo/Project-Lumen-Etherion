@@ -1,5 +1,5 @@
-// pardecide (WWHD_NATIVE_PAR_DECIDE, decomp build fast mode): one POD extension command into the record worker's
-// stream (opcode 31, record_mt.h). Included by draw.cpp (which compiles with WWHD_VK_SMOOTH) at file scope.
+// pardecide (PMCS_NATIVE_PAR_DECIDE, decomp build fast mode): one POD extension command into the record worker's
+// stream (opcode 31, record_mt.h). Included by draw.cpp (which compiles with PMCS_VK_SMOOTH) at file scope.
 #pragma once
 #if defined(WWHD_DECOMP_FAST) && defined(WWHD_VK_SMOOTH)
 #include "native_draw/pardecide_ops.h"

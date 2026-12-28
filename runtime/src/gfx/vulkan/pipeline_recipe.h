@@ -25,7 +25,7 @@ struct RecipeSpirv {
 // with this pipeline. A grouped recipe is compiled ahead when one of its archives is loaded in play; an ungrouped one
 // at start.
 inline constexpr size_t kPipelineRecipeMaxGroups = 8;
-// The mark of a recipe the setup's preparation derived from the head start's Metal recipes (WWHD_VK_METAL_RECIPES):
+// The mark of a recipe the setup's preparation derived from the head start's Metal recipes (PMCS_VK_METAL_RECIPES):
 // a pipeline the game may need, not one it has asked for here. Stored as a group (never an archive's: group_of is an
 // FNV-1a hash, and this one value is kept out of the archive index). In play such recipes are compiled ahead only in
 // a throttled background queue (pipeline_worker.cpp), not with the start queue; once the game asks for one it is an

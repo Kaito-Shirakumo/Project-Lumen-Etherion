@@ -41,9 +41,9 @@ std::string hook_directory() {
     auto field=env->GetFieldID(ic,"nativeLibraryDir","Ljava/lang/String;");auto value=static_cast<jstring>(env->GetObjectField(info,field));
     auto result=jstring_text(env,value);env->DeleteLocalRef(value);env->DeleteLocalRef(ic);env->DeleteLocalRef(info);env->DeleteLocalRef(cls);env->DeleteLocalRef(activity);return result;
 }
-// the kernel's name of the GPU ("Adreno650v2"), "" if unreadable; WWHD_TEST_GPU_MODEL stands for it (tests)
+// the kernel's name of the GPU ("Adreno650v2"), "" if unreadable; PMCS_TEST_GPU_MODEL stands for it (tests)
 std::string gpu_model() {
-    if(const char* test=getenv("WWHD_TEST_GPU_MODEL"))return test;
+    if(const char* test=getenv("PMCS_TEST_GPU_MODEL"))return test;
     std::ifstream in("/sys/class/kgsl/kgsl-3d0/gpu_model");std::string model;std::getline(in,model);
     while(!model.empty()&&std::isspace((unsigned char)model.back()))model.pop_back();
     return model;
@@ -76,7 +76,7 @@ void note_device_lost() noexcept {
     }catch(...){LOG("[vulkan driver] could not persist device-loss recovery note");}
 }
 void offer_after_device_loss() {
-    const char* hidden=getenv("WWHD_HIDDEN_WINDOWS");
+    const char* hidden=getenv("PMCS_HIDDEN_WINDOWS");
     if(hidden&&*hidden&&strcmp(hidden,"0"))return;
     std::optional<DeviceLoss> loss;
     std::vector<Driver> choices;

@@ -1,4 +1,4 @@
-// cheapib stage 2, the weather sprites (WWHD_CHEAPIB_S2 bit 1024); decomp build, fast mode. See cheapib_s2.h and
+// cheapib stage 2, the weather sprites (PMCS_CHEAPIB_S2 bit 1024); decomp build, fast mode. See cheapib_s2.h and
 // cheapib_s2_sun.cpp (the same way, for the sun and lens flare).
 //
 // Rain and its sea spray (dKankyo_rain_Packet::draw 0257F32C: dKyr_drawSibuki 02571B1C, dKyr_drawRain 025712A8), snow and

@@ -17,8 +17,8 @@
 // Idea, goals and texts from the GreenNaugahyde Android fork (GreenNaugahyde/ZeldaWWHDRecompAndroid db65d60, MPL-2.0):
 // Achievements.java, AchievementPopup.java.
 //
-// Test aids: WWHD_MOD_ACHIEVEMENTS=1 switches it on; WWHD_ACHIEVEMENTS_FILE=<path> keeps the record there (tests);
-// WWHD_ACHIEVEMENTS_LOG=1 logs each check's result.
+// Test aids: PMCS_MOD_ACHIEVEMENTS=1 switches it on; PMCS_ACHIEVEMENTS_FILE=<path> keeps the record there (tests);
+// PMCS_ACHIEVEMENTS_LOG=1 logs each check's result.
 #include "achievements_host.h"
 
 #include <atomic>
@@ -59,11 +59,11 @@ bool env_on(const char* name) {
     return v && *v && *v != '0';
 }
 bool log_on() {
-    static const bool on = env_on("WWHD_ACHIEVEMENTS_LOG");
+    static const bool on = env_on("PMCS_ACHIEVEMENTS_LOG");
     return on;
 }
 
-std::atomic<bool> g_on{env_on("WWHD_MOD_ACHIEVEMENTS")};
+std::atomic<bool> g_on{env_on("PMCS_MOD_ACHIEVEMENTS")};
 std::atomic<bool> g_popup{true}, g_link{true}, g_jingle{true}, g_each_file{true}, g_with_cheats{false};
 std::atomic<float> g_volume{0.8f};
 
@@ -75,7 +75,7 @@ std::vector<std::string> g_pausing;   // at the last check
 Checker g_checker;                    // (game thread)
 
 std::string store_path() {
-    if (const char* p = std::getenv("WWHD_ACHIEVEMENTS_FILE")) return p;
+    if (const char* p = std::getenv("PMCS_ACHIEVEMENTS_FILE")) return p;
     const std::string dir = host::config_dir();
     return dir.empty() ? std::string() : dir + "/achievements.json";
 }

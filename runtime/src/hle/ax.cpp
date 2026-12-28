@@ -93,12 +93,12 @@ Voice g_voices[kMaxVoices];
 // the 4-tap SRC's two older history samples per voice (Voice::prev / cur are the newer two). Host scratch, outside
 // Voice so save states keep their layout; cleared on acquire, AXSetVoiceSrc and a state load
 int32_t g_src_old[kMaxVoices][2] = {};
-// test aid WWHD_AX_LINEAR=1: the straight-line SRC and 32 -> 48 kHz of before (before/after captures with one build)
+// test aid PMCS_AX_LINEAR=1: the straight-line SRC and 32 -> 48 kHz of before (before/after captures with one build)
 bool ax_linear() {
     static const bool on = [] {
-        const char* e = getenv("WWHD_AX_LINEAR");
+        const char* e = getenv("PMCS_AX_LINEAR");
         const bool v = e && *e == '1';
-        if (v) LOG("[ax] WWHD_AX_LINEAR: straight-line rate conversion (test aid)");
+        if (v) LOG("[ax] PMCS_AX_LINEAR: straight-line rate conversion (test aid)");
         return v;
     }();
     return on;
@@ -286,9 +286,9 @@ void mix_into(const float* in, float* out, ChMix& m) {
     }
 }
 
-// debug: WWHD_AX_STATS=1 logs the active voices about once a second
+// debug: PMCS_AX_STATS=1 logs the active voices about once a second
 void log_stats() {
-    static bool on = getenv("WWHD_AX_STATS") != nullptr;
+    static bool on = getenv("PMCS_AX_STATS") != nullptr;
     static int frame = 0;
     if (!on || ++frame % 333) return;
     int n = 0, fmt[3] = {}, filt[3] = {}, loops = 0, streams = 0;
@@ -343,7 +343,7 @@ void process_voices() {
             }
         }
         // Opt-in diagnostic: inspect every channel/bus before mix_into advances deltas.
-        static const bool trace_pad = getenv("WWHD_AX_GAMEPAD_TRACE") != nullptr;
+        static const bool trace_pad = getenv("PMCS_AX_GAMEPAD_TRACE") != nullptr;
         if (trace_pad && g_output.play_tv && !g_output.play_drc) {
             if (pad_only) {
                 LOG("[ax-pad] block=%llu time=%llu voice=%d format=%u samples=%08X envelope=%u/%d",
@@ -398,7 +398,7 @@ void init_buffers() {
     G.drc_param = mem::runtime_alloc(0x10, 32);
     for (auto& f : g_drc_aux)
         for (auto& b : f) b = mem::host_alloc(4 * kDrcChannels * kSamples, 64);  // zeroed
-    g_output.source = audio::OutputSelect::parse(getenv("WWHD_AUDIO_OUTPUT"));
+    g_output.source = audio::OutputSelect::parse(getenv("PMCS_AUDIO_OUTPUT"));
 }
 
 // The game's output mode, from its sound player's master faders (audio_output_mode.h): the player
@@ -437,14 +437,14 @@ void update_output_mode() {
     bool ok = read_game_faders(tv, drc);
     bool before = g_output.play_drc;
     g_output.update(ok, tv, drc);
-    static const bool trace_pad = getenv("WWHD_AX_GAMEPAD_TRACE") != nullptr;
+    static const bool trace_pad = getenv("PMCS_AX_GAMEPAD_TRACE") != nullptr;
     static float last_tv = -1, last_drc = -1;
     if (trace_pad && ok && (tv.value != last_tv || drc.value != last_drc)) {
         LOG("[ax-pad-mode] TV=%.3f->%.3f GamePad=%.3f->%.3f selected=%d final=%08X/%08X",
             tv.value, tv.goal(), drc.value, drc.goal(), g_output.play_gamepad_only, g_final_mix_cb[0], g_final_mix_cb[1]);
         last_tv = tv.value; last_drc = drc.value;
     }
-    static bool stats = getenv("WWHD_AX_STATS") != nullptr;
+    static bool stats = getenv("PMCS_AX_STATS") != nullptr;
     if (stats && g_output.play_drc != before)
         LOG("[ax] host output: %s (TV fader %.2f -> %.2f, GamePad fader %.2f -> %.2f)",
             g_output.play_drc ? "TV + GamePad (Off-TV Play)" : "TV", tv.value, tv.goal(), drc.value, drc.goal());
@@ -624,7 +624,7 @@ void output_frame(Cpu* c) {
 #endif
     const bool host_drc = g_output.play_drc && !remote_speaker;
     const float pad_gain = !remote_speaker && g_output.play_gamepad_only && audio::gamepad_sounds() ? audio::gamepad_sounds_volume() : 0.f;
-    static const bool trace_pad = getenv("WWHD_AX_GAMEPAD_TRACE") != nullptr;
+    static const bool trace_pad = getenv("PMCS_AX_GAMEPAD_TRACE") != nullptr;
     static uint64_t output_block = 0;
     if (trace_pad) {
         double energy = 0; int32_t peak = 0;
@@ -666,9 +666,9 @@ void output_frame(Cpu* c) {
 // after a late audio frame. Checked every frame: a save state load brings the game's value back.
 void keep_dsp_channels() {
     static const bool game_check = [] {
-        const char* e = getenv("WWHD_DSP_KILL");
+        const char* e = getenv("PMCS_DSP_KILL");
         bool on = e && *e && strcmp(e, "0") != 0;
-        if (on) LOG("[ax] WWHD_DSP_KILL: the game's DSP overload check stays on");
+        if (on) LOG("[ax] PMCS_DSP_KILL: the game's DSP overload check stays on");
         return on;
     }();
     static const uint32_t addr = GD(0x10170030);  // the 1.1 updateDSP reads (dsp_overload_guard.h)
@@ -678,17 +678,17 @@ void keep_dsp_channels() {
     st32(addr, word);
     if (!logged) {
         logged = true;
-        LOG("[ax] DSP overload check off (ratio at %08X; WWHD_DSP_KILL=1 keeps it)", addr);
+        LOG("[ax] DSP overload check off (ratio at %08X; PMCS_DSP_KILL=1 keeps it)", addr);
     }
 }
 
-// WWHD_TEST_STEP_CLOCK (test scenarios): the AX frames are clocked by the game's audio frame (step_clock_release, from
+// PMCS_TEST_STEP_CLOCK (test scenarios): the AX frames are clocked by the game's audio frame (step_clock_release, from
 // the audio frame callback 020315CC: once per 30 Hz frame, also at N > 1) instead of the wall clock: 1000 / 30 / 3 =
 // 11 1/9 AX frames (3 ms) per 30 Hz frame (an exact accumulator: 100 ninths a frame), so a sound's length in game frames
 // (checkSound-style gates: the sploosh game's SE_FIRE) does not depend on the machine's speed or N (an N 4 run at 0.51x
 // real time ended every sound after half as many frames). The release waits (at most 200 ms) until the frame's AX frames
 // are done, so the game's next step sees them. Before the first release (boot) and after 500 ms without one, the
-// frames keep the wall clock. Shipping (no step clock): unchanged. debug: WWHD_AX_WALL_CLOCK=1 keeps the wall clock.
+// frames keep the wall clock. Shipping (no step clock): unchanged. debug: PMCS_AX_WALL_CLOCK=1 keeps the wall clock.
 std::mutex g_clk_mutex;
 std::condition_variable g_clk_cv;
 int64_t g_clk_budget = 0;      // AX frames released and not run yet
@@ -698,9 +698,9 @@ std::chrono::steady_clock::time_point g_clk_last;
 uint64_t g_clk_timeouts = 0, g_clk_wall = 0;
 bool step_clocked() {
     static const bool on = [] {
-        const char* w = getenv("WWHD_AX_WALL_CLOCK");
+        const char* w = getenv("PMCS_AX_WALL_CLOCK");
         bool v = fixed_seed::step_clock() && !(w && *w && strcmp(w, "0") != 0);
-        if (v) LOG("[ax] WWHD_TEST_STEP_CLOCK: AX frames clocked by the game's audio frame (11 1/9 per 30 Hz frame)");
+        if (v) LOG("[ax] PMCS_TEST_STEP_CLOCK: AX frames clocked by the game's audio frame (11 1/9 per 30 Hz frame)");
         return v;
     }();
     return on;
@@ -806,6 +806,15 @@ void ax_ss_save(ss::Writer& w) {
     w.u32((uint32_t)g_aux_frame);
     w.pod(g_drc);  // added later: states without it load with a silent GamePad mix
     w.u8(audio::channels()); // cached guest mixer modes must match the host session
+#ifdef PMCS_CNFP01
+    w.pod(g_up_hist);
+    w.pod(g_drc_up_hist);
+    w.pod(g_post_hist);
+    w.pod(g_src_old);
+    w.pod(g_gamepad_only_hist);
+    w.pod(g_gamepad_only);
+    w.pod(g_drc_aux_idle);
+#endif
 }
 bool ax_ss_check(ss::Reader r, std::string& why) {
     bool running = r.u8();
@@ -823,6 +832,15 @@ bool ax_ss_check(ss::Reader r, std::string& why) {
     if (!r.at_end())
         r.bytes(nullptr, sizeof(DrcState));
     int saved_channels = r.at_end() ? 2 : r.u8(); // legacy full states were always stereo
+#ifdef PMCS_CNFP01
+    if (!r.at_end()) r.bytes(nullptr, sizeof(g_up_hist) +
+        sizeof(g_drc_up_hist) +
+        sizeof(g_post_hist) +
+        sizeof(g_src_old) +
+        sizeof(g_gamepad_only_hist) +
+        sizeof(g_gamepad_only) +
+        sizeof(g_drc_aux_idle));
+#endif
     if (!r.ok || !r.at_end() || (saved_channels != 2 && saved_channels != 6)) {
         why = "invalid audio state";
         return false;
@@ -860,6 +878,17 @@ void ax_ss_load(ss::Reader& r) {
     memset(g_gamepad_only_hist, 0, sizeof g_gamepad_only_hist);
     memset(g_gamepad_only, 0, sizeof g_gamepad_only);
     memset(g_drc_aux_idle, 0, sizeof g_drc_aux_idle);
+#ifdef PMCS_CNFP01
+    if (!r.at_end()) {
+        r.bytes(g_up_hist, sizeof g_up_hist);
+        r.bytes(g_drc_up_hist, sizeof g_drc_up_hist);
+        r.bytes(g_post_hist, sizeof g_post_hist);
+        r.bytes(g_src_old, sizeof g_src_old);
+        r.bytes(g_gamepad_only_hist, sizeof g_gamepad_only_hist);
+        r.bytes(g_gamepad_only, sizeof g_gamepad_only);
+        r.bytes(g_drc_aux_idle, sizeof g_drc_aux_idle);
+    }
+#endif
     audio::flush();
 }
 
@@ -935,7 +964,7 @@ HLE(snd_core, AXGetDeviceMode) {
     const uint32_t mode = arg(c, 0) == 0 && audio::channels() == 6 ? 3 : 0; // AX_MODE_6CH / STEREO
     if (arg(c, 1))
         st32(arg(c, 1), mode);
-    if (getenv("WWHD_AUDIO_MODE_TRACE"))
+    if (getenv("PMCS_AUDIO_MODE_TRACE"))
         LOG("[ax] device %u mode %u caller %08x", arg(c, 0), mode, c->lr);
     ret(c, 0);
 }
@@ -973,7 +1002,7 @@ static FILE* sound_trace_file() {  // g_ax_mutex held
     return g_sound_trace;
 }
 namespace ax {
-// WWHD_TEST_ORIGIN_RESEED (savestate.cpp test_origin_reseed): the accumulator's phase at the scenario origin, the same in
+// PMCS_TEST_ORIGIN_RESEED (savestate.cpp test_origin_reseed): the accumulator's phase at the scenario origin, the same in
 // every run (released frames still pending stay released)
 void step_clock_origin() {
     if (!step_clocked()) return;
@@ -1024,12 +1053,12 @@ static void trace_voice_start(Cpu* c, uint32_t voice_addr, uint32_t samples) {
     fflush(f);
 }
 
-// debug: WWHD_AX_STATS=1 logs calls per second of the voice API every 5 s
+// debug: PMCS_AX_STATS=1 logs calls per second of the voice API every 5 s
 enum { kAxStatCount = 15 };
 static const char* kAxStatNames[kAxStatCount] = {"AXAcquireVoiceEx", "AXFreeVoice", "AXSetVoiceState", "AXSetVoiceOffsets", "AXSetVoiceLoop", "AXSetVoiceEndOffsetEx", "AXSetVoiceLoopOffsetEx", "AXSetVoiceSrcRatio", "AXSetVoiceSrc", "AXSetVoiceVe", "AXSetVoiceDeviceMix", "AXSetVoiceAdpcm", "AXSetVoiceAdpcmLoop", "AXSetVoiceType", "AXSetVoicePriority"};
 static std::atomic<uint32_t> g_ax_stats[kAxStatCount];
 static void ax_stat(int i) {
-    static const bool on = getenv("WWHD_AX_STATS") != nullptr;
+    static const bool on = getenv("PMCS_AX_STATS") != nullptr;
     if (!on) return;
     g_ax_stats[i]++;
     static std::atomic<uint64_t> t0{timebase::now()};
@@ -1045,20 +1074,20 @@ static void ax_stat(int i) {
     }
 }
 
-// test aid: WWHD_SOUND_TRACE=file records voice starts for the first 60 s after the first voice
+// test aid: PMCS_SOUND_TRACE=file records voice starts for the first 60 s after the first voice
 static void sound_trace_env() {
     static bool done = false;
     if (done) return;
     done = true;
-    if (const char* e = getenv("WWHD_SOUND_TRACE")) ax::start_sound_trace(e, 60.0);
+    if (const char* e = getenv("PMCS_SOUND_TRACE")) ax::start_sound_trace(e, 60.0);
 }
 
 HLE(snd_core, AXAcquireVoiceEx) {
     ax_stat(0);
     sound_trace_env();
     {
-        // debug: WWHD_VOICE_RATE=1 logs voice acquisitions per second every 5 s
-        static const bool rate = getenv("WWHD_VOICE_RATE") != nullptr;
+        // debug: PMCS_VOICE_RATE=1 logs voice acquisitions per second every 5 s
+        static const bool rate = getenv("PMCS_VOICE_RATE") != nullptr;
         if (rate) {
             static uint64_t n = 0, t0 = timebase::now();
             n++;
@@ -1069,8 +1098,8 @@ HLE(snd_core, AXAcquireVoiceEx) {
                 t0 = t;
             }
         }
-        // debug: WWHD_TRACE_VOICE=n logs voice acquisitions with the frame phase (frame interpolation)
-        static int trace = getenv("WWHD_TRACE_VOICE") ? atoi(getenv("WWHD_TRACE_VOICE")) : 0;
+        // debug: PMCS_TRACE_VOICE=n logs voice acquisitions with the frame phase (frame interpolation)
+        static int trace = getenv("PMCS_TRACE_VOICE") ? atoi(getenv("PMCS_TRACE_VOICE")) : 0;
         if (trace > 0) {
             trace--;
             char buf[256];

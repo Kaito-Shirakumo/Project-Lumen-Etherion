@@ -7,7 +7,7 @@
 //               watched it) asks Link's second demo archive for the first one's animations and crashes; Link's cutscene
 //               lookups then take the file from the other archive (link_demo_archive.cpp). USA, EU and JP
 //               (tools/recomp/hooks_link_demo_archive.txt)
-// Start-up / test switch: WWHD_MOD_FIX_GAME_BUGS=0 (off) or 1 (on); it wins over the saved setting.
+// Start-up / test switch: PMCS_MOD_FIX_GAME_BUGS=0 (off) or 1 (on); it wins over the saved setting.
 #include "mods.h"
 #include "runtime.h"
 
@@ -17,7 +17,7 @@
 namespace mods {
 namespace {
 std::atomic<bool> g_fix{[] {
-    const char* e = getenv("WWHD_MOD_FIX_GAME_BUGS");
+    const char* e = getenv("PMCS_MOD_FIX_GAME_BUGS");
     return !e || atoi(e) != 0;
 }()};
 }  // namespace

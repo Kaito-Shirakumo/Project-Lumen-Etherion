@@ -11,9 +11,9 @@
 // Idea, the count and the places from the GreenNaugahyde Android fork (GreenNaugahyde/ZeldaWWHDRecompAndroid
 // db65d60, MPL-2.0): mods/progress.cpp, GameProgress.java, ProgressPlaces.java, ProgressMapView.java.
 //
-// Test aids: WWHD_MOD_GAME_PROGRESS=1 switches it on (manager.cpp); WWHD_MOD_PROGRESS_ON_SCREEN=0|1 the percent;
-// WWHD_PROGRESS_LOG=1 logs the count when it changes ("[progress] ..."). Screenshots of the page: the settings
-// page's test aids WWHD_TEST_SETTINGS_PAGE=game and WWHD_TEST_SETTINGS_DETAIL=game.progress (game_settings_page.cpp).
+// Test aids: PMCS_MOD_GAME_PROGRESS=1 switches it on (manager.cpp); PMCS_MOD_PROGRESS_ON_SCREEN=0|1 the percent;
+// PMCS_PROGRESS_LOG=1 logs the count when it changes ("[progress] ..."). Screenshots of the page: the settings
+// page's test aids PMCS_TEST_SETTINGS_PAGE=game and PMCS_TEST_SETTINGS_DETAIL=game.progress (game_settings_page.cpp).
 #include "game_progress_host.h"
 
 #include <algorithm>
@@ -47,7 +47,7 @@ bool env_on(const char* name) {
     const char* v = std::getenv(name);
     return v && *v && *v != '0';
 }
-std::atomic<bool> g_on{env_on("WWHD_MOD_GAME_PROGRESS")}, g_on_screen{env_on("WWHD_MOD_PROGRESS_ON_SCREEN")};
+std::atomic<bool> g_on{env_on("PMCS_MOD_GAME_PROGRESS")}, g_on_screen{env_on("PMCS_MOD_PROGRESS_ON_SCREEN")};
 std::mutex g_mu;
 bool g_loaded = false;                 // a save file is in play (g_mu)
 unsigned char g_save[GP_SAVE_LEN];     // its data at the last read (g_mu)
@@ -56,7 +56,7 @@ int g_percent = -1;                    // (g_mu; -1 none)
 bool g_hud = false;                    // the percent is published (game thread)
 
 bool log_on() {
-    static const bool on = std::getenv("WWHD_PROGRESS_LOG") != nullptr;
+    static const bool on = std::getenv("PMCS_PROGRESS_LOG") != nullptr;
     return on;
 }
 

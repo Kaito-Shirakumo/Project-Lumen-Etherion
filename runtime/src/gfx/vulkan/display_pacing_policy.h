@@ -1,4 +1,4 @@
-// Display pacing (display_timing.h, WWHD_VK_DISPLAY_PACING): the on-screen time asked for each TV frame. Pure logic,
+// Display pacing (display_timing.h, PMCS_VK_DISPLAY_PACING): the on-screen time asked for each TV frame. Pure logic,
 // no Vulkan: the unit test and the phone-trace replay (r5-pacing tools/pacing_replay.py) run the same rule.
 //
 // Measured on a Xiaomi 14 (120 Hz, record worker + 8 submission slots, even pacing on): the present calls are even
@@ -18,7 +18,7 @@
 namespace gfxvk::display_pacing {
 struct Policy {
     double quantile = 0.5;   // of the unpaced call-to-screen latency: the first latency target
-    bool adapt = false;      // (WWHD_VK_DISPLAY_PACING bit 4) lower the target after a window without misses
+    bool adapt = false;      // (PMCS_VK_DISPLAY_PACING bit 4) lower the target after a window without misses
     int64_t period = 0;      // refresh duration, ns (0: unknown, no pacing)
     int64_t grid = 0;        // a time on the refresh grid (an actual present time), ns
     int64_t last = 0;        // the previous frame's asked slot (a refresh time), 0: none
@@ -30,14 +30,14 @@ struct Policy {
     // Bounded latency (each 0 = off: the rule above, unchanged). Measured on the phone (land-cliff): without them the
     // target only ever goes up, half a refresh per miss, so a session's latency is the first target plus 4.2 ms for
     // every miss so far (19.8 -> 32.2 ms within one 75 s bench run, unbounded over a session).
-    int64_t cap = 0;    // (WWHD_VK_DISPLAY_PACING_CAP, ms) a miss raises the target to at most base + CAP
-    int decay = 0;      // (WWHD_VK_DISPLAY_PACING_DECAY, frames) after DECAY paced frames without a miss the target
+    int64_t cap = 0;    // (PMCS_VK_DISPLAY_PACING_CAP, ms) a miss raises the target to at most base + CAP
+    int decay = 0;      // (PMCS_VK_DISPLAY_PACING_DECAY, frames) after DECAY paced frames without a miss the target
                         // goes a quarter refresh back down, never below base (bit 4 instead goes down to one refresh,
                         // below what the frames need, and swings: lower -> misses -> raise)
-    int64_t keep = 0;   // (WWHD_VK_DISPLAY_PACING_KEEP, ms) a chain slot is kept while it is at least the call +
+    int64_t keep = 0;   // (PMCS_VK_DISPLAY_PACING_KEEP, ms) a chain slot is kept while it is at least the call +
                         // target - KEEP: a present call a few ms late keeps its slot instead of moving the chain a
                         // refresh later (the "screen latency up" 3-refresh frames)
-    bool track = false; // (WWHD_VK_DISPLAY_PACING_GRID=1) each chain slot is snapped to the nearest refresh of the
+    bool track = false; // (PMCS_VK_DISPLAY_PACING_GRID=1) each chain slot is snapped to the nearest refresh of the
                         // latest on-screen time: the driver's refresh duration (8.300-8.313 ms on the phone) is shorter
                         // than the screen's real one (8.333 ms over a run), so an untracked chain asks 0.05 ms earlier
                         // every frame, drifts off the present calls and is rebased a refresh later every ~120 frames

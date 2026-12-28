@@ -57,7 +57,7 @@ constexpr uint32_t kPlayEventRun = 0x5292;
 const uint32_t kCursorMgr = GD(0x101F5A44);      // sCursorMgrInstance (hdCursorMgr_c*)
 
 bool trace() {
-    static const bool on = getenv("WWHD_GAME_SETTINGS_TRACE") != nullptr;
+    static const bool on = getenv("PMCS_GAME_SETTINGS_TRACE") != nullptr;
     return on;
 }
 bool object(uint32_t p, uint32_t size) { return (p & 3) == 0 && p >= mem::kMem2Start && p <= mem::kMem2End - size; }
@@ -422,11 +422,11 @@ std::vector<Row> rows_of(const std::string& tab) {
     return rows;
 }
 
-// Test aid WWHD_TEST_GAME_SETTINGS_SHOTS=1: a screenshot (screenshot.h; the GamePad picture too with
-// WWHD_SCREENSHOT_GAMEPAD=1) a few reads after the entry arrow first shows, the page opens, each change and
+// Test aid PMCS_TEST_GAME_SETTINGS_SHOTS=1: a screenshot (screenshot.h; the GamePad picture too with
+// PMCS_SCREENSHOT_GAMEPAD=1) a few reads after the entry arrow first shows, the page opens, each change and
 // each move of the cursor onto, along or off the tab row
 void shot_after(int reads) {
-    static const bool on = getenv("WWHD_TEST_GAME_SETTINGS_SHOTS") && *getenv("WWHD_TEST_GAME_SETTINGS_SHOTS");
+    static const bool on = getenv("PMCS_TEST_GAME_SETTINGS_SHOTS") && *getenv("PMCS_TEST_GAME_SETTINGS_SHOTS");
     static int countdown = -1;
     if (!on) return;
     if (reads > 0) { countdown = reads; return; }
@@ -436,13 +436,13 @@ void shot_after(int reads) {
     }
 }
 
-// Test aid WWHD_TEST_TV_POINTER=4000-4006:0.05:0.5,... holds the TV pointer down at (x, y) (0..1 of a 16:9
+// Test aid PMCS_TEST_TV_POINTER=4000-4006:0.05:0.5,... holds the TV pointer down at (x, y) (0..1 of a 16:9
 // TV picture) during those (scripted) TV frames, as a click there would while the page wants it
 bool test_tv_pointer(tv_pointer::State& s) {
     struct Hold { uint64_t from, to; float x, y; };
     static const std::vector<Hold> holds = [] {
         std::vector<Hold> v;
-        const char* e = getenv("WWHD_TEST_TV_POINTER");
+        const char* e = getenv("PMCS_TEST_TV_POINTER");
         unsigned long long a, b;
         float x, y;
         int n;
@@ -467,7 +467,7 @@ std::mutex g_detail_mu;
 std::map<std::string, std::function<std::unique_ptr<Detail>()>> g_detail_makers;
 std::string g_detail_wanted;
 std::unique_ptr<Detail> g_detail;
-int g_test_detail = -1;  // reads until WWHD_TEST_SETTINGS_DETAIL's page opens (test aid)
+int g_test_detail = -1;  // reads until PMCS_TEST_SETTINGS_DETAIL's page opens (test aid)
 
 // the sheets (set_sheet): their images, and the handles made of them in the store (game thread)
 struct Sheet {
@@ -535,7 +535,7 @@ void mute(input::PadState& p) {
 }
 
 void pad(input::PadState& p, Cpu* c) {
-    static bool disabled = getenv("WWHD_GAME_SETTINGS") && *getenv("WWHD_GAME_SETTINGS") == '0';
+    static bool disabled = getenv("PMCS_GAME_SETTINGS") && *getenv("PMCS_GAME_SETTINGS") == '0';
     if (disabled) return;
     if (g_swallow_x.load(std::memory_order_relaxed)) {
         if (std::fabs(p.lx) <= 0.5f) g_swallow_x.store(false, std::memory_order_relaxed);
@@ -558,7 +558,7 @@ void pad(input::PadState& p, Cpu* c) {
         if (m.items_page && (m.selected != last_selected || m.selection_mode != last_mode || m.offset != last_offset))
             LOG("[game-settings] item screen: selection mode %u, selected child %d, page offset %.1f", m.selection_mode, int(m.selected), m.offset);
         last_selected = m.selected, last_mode = m.selection_mode, last_offset = m.offset;
-        if (m.items_page && getenv("WWHD_GAME_SETTINGS_CURSOR_TRACE")) {  // research: the game's cursor and the pages
+        if (m.items_page && getenv("PMCS_GAME_SETTINGS_CURSOR_TRACE")) {  // research: the game's cursor and the pages
             const uint32_t mgr = ld32(GD(0x101F5A44));
             const uint32_t active = object(mgr, 0x20) ? ld32(mgr + 0x18) : 0, cur = object(mgr, 0x20) && active < 2 ? ld32(mgr + 0x10 + 4 * active) : 0;
             const uint32_t wp = object(cur, 0x54) ? ld32(cur + 0x50) : 0, croot = game_look::layout_root(cur);
@@ -636,7 +636,7 @@ void pad(input::PadState& p, Cpu* c) {
             read_arrow_place(m.items);
             g_page.game_arrow = {g_arrow.x, g_arrow.y, g_arrow.w, g_arrow.h};
             if (story_notebook::game_ui().prompts) g_look.prompts = story_notebook::game_ui().prompts();
-            if (static bool dumped = false; !dumped && getenv("WWHD_GAME_SETTINGS_PANES") && story_notebook::game_ui().dump) {
+            if (static bool dumped = false; !dumped && getenv("PMCS_GAME_SETTINGS_PANES") && story_notebook::game_ui().dump) {
                 dumped = true;  // research aid: the item screen's panes and textures, in the log
                 story_notebook::game_ui().dump(c, m.items, "");
                 for (uint32_t o = 0x100; o < 0x248; o += 4) {  // the in-game UI's other screens with a layout
@@ -692,9 +692,9 @@ void pad(input::PadState& p, Cpu* c) {
         Input watched = in;
         if (!eligible) watched.touch = false, watched.arrow_focused = false;
         const bool on_arrow_touch = eligible && !pro && p.touch && g_page.on_arrow(in.x, in.y, true);
-        // test aid WWHD_TEST_SETTINGS_PAGE=<tab> (e.g. game): the page opens by itself on that tab, once, as soon as
-        // it is offered (scripted runs: the item menu opened by WWHD_PRESS)
-        static const char* test_tab = getenv("WWHD_TEST_SETTINGS_PAGE");
+        // test aid PMCS_TEST_SETTINGS_PAGE=<tab> (e.g. game): the page opens by itself on that tab, once, as soon as
+        // it is offered (scripted runs: the item menu opened by PMCS_PRESS)
+        static const char* test_tab = getenv("PMCS_TEST_SETTINGS_PAGE");
         static bool test_opened = false;
         const bool test_open = test_tab && !test_opened && eligible && m.cursor;
         if (test_open) {
@@ -751,7 +751,7 @@ void pad(input::PadState& p, Cpu* c) {
         hide_game_pieces(m, true);
     }
     if (g_test_detail > 0 && --g_test_detail == 0)
-        if (const char* id = getenv("WWHD_TEST_SETTINGS_DETAIL")) LOG("[game-settings] test: opening %s", id), open_detail(id);
+        if (const char* id = getenv("PMCS_TEST_SETTINGS_DETAIL")) LOG("[game-settings] test: opening %s", id), open_detail(id);
     {  // a row's own page asked for (its set() ran on the main thread)
         std::function<std::unique_ptr<Detail>()> make;
         {

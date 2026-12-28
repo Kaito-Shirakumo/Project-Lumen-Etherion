@@ -1,7 +1,10 @@
 #include "perf_hint.h"
 
 #ifdef __ANDROID__
+#if __has_include(<android/performance_hint.h>)
 #include <android/performance_hint.h>
+#define PMCS_HAS_PERF_HINT 1
+#endif
 #include <android/thermal.h>
 #include <jni.h>
 #include <sched.h>
@@ -31,7 +34,9 @@ namespace {
 std::mutex g_mu;
 std::vector<int32_t> g_tids;
 bool g_changed = false;
+#ifdef PMCS_HAS_PERF_HINT
 APerformanceHintSession* g_session = nullptr;
+#endif
 int64_t g_target = 0;
 // the 60 fps choice, and the mode adapt_60 last set (-1: none yet); another mode than that one was
 // chosen by the player (settings overlay, start-up options)
@@ -51,7 +56,7 @@ void set_mode_auto(int mode) {
 }
 
 bool enabled() {
-    static const bool on = [] { const char* e = getenv("WWHD_PERF_HINT"); return !e || atoi(e) != 0; }();
+    static const bool on = [] { const char* e = getenv("PMCS_PERF_HINT"); return !e || atoi(e) != 0; }();
     return on;
 }
 
@@ -133,7 +138,11 @@ void adapt_60(int64_t now) {
     {
         const heat_guard::Limits limits = heat_guard_limits();
         static AThermalManager* thermal = AThermal_acquireManager();
+#ifdef PMCS_HAS_PERF_HINT
         const float headroom = thermal ? AThermal_getThermalHeadroom(thermal, 10) : NAN;
+#else
+        const float headroom = NAN;
+#endif
         static int tick = 0;
         if (++tick % 15 == 0) LOG("[perf] thermal headroom %.2f%s", headroom, hot ? " (60 fps paused)" : "");
         // fan handhelds: a headroom pause also needs a real temperature (#254, heat_guard.h); the
@@ -243,7 +252,7 @@ static cpu_set_t fastest_cores(int& count) {
 }
 
 void add_current_thread() {
-    static const bool pin = [] { const char* e = getenv("WWHD_FAST_CORES"); return !e || atoi(e) != 0; }();
+    static const bool pin = [] { const char* e = getenv("PMCS_FAST_CORES"); return !e || atoi(e) != 0; }();
     if (pin) {
         int n = 0;
         cpu_set_t set = fastest_cores(n);
@@ -278,6 +287,7 @@ void frame_done() {
     const int64_t interval = last == clock::time_point{} ? 0 : (now - last).count();
     last = now;
     adapt_60(now.time_since_epoch().count());
+#ifdef PMCS_HAS_PERF_HINT
     if (!enabled()) return;
     std::lock_guard<std::mutex> lk(g_mu);
     // the budget of one presented frame: 33 ms at 30 fps, 25 ms at 40 fps, 17 ms at 60 fps, 8 / 4 ms at
@@ -302,6 +312,7 @@ void frame_done() {
     // the frame interval: on budget it equals the target; longer frames ask for higher clocks
     if (g_session && interval > 0 && interval < 1'000'000'000)
         APerformanceHint_reportActualWorkDuration(g_session, interval);
+#endif
 }
 }  // namespace perf_hint
 

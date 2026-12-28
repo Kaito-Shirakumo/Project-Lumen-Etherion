@@ -6,7 +6,7 @@
 //   walk_doors.cpp  Quick doors' walk-through mode (doors open as Link comes near, no door scene)
 //   instant_text.cpp instant text, no pauses in texts
 //   cheats.cpp  items, sword/shield, stats, infinite health/magic/ammo, songs, Triforce, dungeon items
-// Test/start-up switches: WWHD_MOD_<NAME>=1 (see mods.cpp).
+// Test/start-up switches: PMCS_MOD_<NAME>=1 (see mods.cpp).
 #pragma once
 #include <cstdint>
 #include <string>
@@ -220,7 +220,7 @@ bool item_names_on_hud();                  // A1 A2 A3 now: the HUD's X, Y and R
 void context_touch_pad(input::PadState& p, bool repeat);
 namespace playctx { struct PlayContext; }
 void context_touch_step(const playctx::PlayContext& c);  // each logic step, after the context was read
-void context_touch_service();                            // frame boundary (tests: WWHD_CONTEXT_ASSETS)
+void context_touch_service();                            // frame boundary (tests: PMCS_CONTEXT_ASSETS)
 bool context_touch_hide_cluster();  // the game's own button cluster is hidden now (aspect.cpp)
 bool context_touch_aim_latched();   // an item is latched by a tap (no jump buttons then)
 void context_touch_pack(int32_t* out, int n);       // context_touch.h pack (Java)
@@ -406,7 +406,7 @@ void shop_ship_service();
 // shared helpers (mods.cpp)
 uint64_t step();    // full logic steps so far (interp::logic_steps)
 double game_time(); // seconds of game time (steps / 30)
-bool trace_on();    // WWHD_MODS_TRACE: log mod decisions
+bool trace_on();    // PMCS_MODS_TRACE: log mod decisions
 void trace(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 
 }  // namespace mods

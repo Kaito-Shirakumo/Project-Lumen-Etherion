@@ -886,7 +886,7 @@ void Context::outer_return(Cpu*c,const story_native_outer_return::OuterReturn&ou
  // Diagnostic data from the actual issued callback, never a synthetic return
  // or saved CPU. No token is claimed for ordinary non-cancellation frames.
  if(!x.cancel_returned){
-  try{if(!x.cancel_outer_logged&&c&&outer.current(c,x.expected)&&(std::getenv("WWHD_TEST_NATIVE_CANCEL_EXECUTION_PROBE")||std::getenv("WWHD_TEST_NATIVE_CANCEL_AFTER_TICKS"))){x.cancel_outer_logged=true;LOG("[native_wait] cancel outer return boundary sp=%08X serial=%llu native_calls=0",c->r[1],static_cast<unsigned long long>(x.depth.snapshot().serial));}}catch(...){}
+  try{if(!x.cancel_outer_logged&&c&&outer.current(c,x.expected)&&(std::getenv("PMCS_TEST_NATIVE_CANCEL_EXECUTION_PROBE")||std::getenv("PMCS_TEST_NATIVE_CANCEL_AFTER_TICKS"))){x.cancel_outer_logged=true;LOG("[native_wait] cancel outer return boundary sp=%08X serial=%llu native_calls=0",c->r[1],static_cast<unsigned long long>(x.depth.snapshot().serial));}}catch(...){}
   return;
  }
  if(x.cancel_cleanup_attempted){x.invalidate();return;}x.cancel_cleanup_attempted=true;
@@ -989,7 +989,7 @@ R::Decision Context::route(Cpu*c,uint32_t f,const std::function<void()>&next){
   }
   // Private read-only prerequisite probe. It cannot invoke force1 or Run;
   // its actual-frame/Stage captures live only through this existing route.
-  const char*probe_env=std::getenv("WWHD_TEST_NATIVE_CANCEL_READY_PROBE");
+  const char*probe_env=std::getenv("PMCS_TEST_NATIVE_CANCEL_READY_PROBE");
   if(!x.cancel_ready_probed&&x.cancel_probe_attempts<120&&f==GC(0x024FE3E8)&&probe_env&&std::strcmp(probe_env,"1")==0&&x.expected.program&&
      x.expected.program->kind()==story_native_event_program::Kind::TurnCamera){
    story_native_event_observation::Camera observed;
@@ -1006,7 +1006,7 @@ R::Decision Context::route(Cpu*c,uint32_t f,const std::function<void()>&next){
   }
   // Private scheduler/closed-dispatch prerequisite only. probe never calls
   // force1 or the original Run; each attempt releases Stage before thawing.
-  const char*execution_env=std::getenv("WWHD_TEST_NATIVE_CANCEL_EXECUTION_PROBE");
+  const char*execution_env=std::getenv("PMCS_TEST_NATIVE_CANCEL_EXECUTION_PROBE");
   if((!x.cancel_execution_probed||!x.cancel_model_pending_probed)&&x.cancel_execution_attempts<120&&f==GC(0x024FE3E8)&&execution_env&&std::strcmp(execution_env,"1")==0&&x.expected.program&&x.expected.program->kind()==story_native_event_program::Kind::TurnCamera){
    story_native_event_observation::Camera observed;
    if(x.raw_camera(observed)&&observed.current_type==x.expected.camera.event_type&&observed.next_type==x.expected.camera.event_type&&observed.elapsed11C){
@@ -1029,7 +1029,7 @@ R::Decision Context::route(Cpu*c,uint32_t f,const std::function<void()>&next){
   }
   // Dedicated private cancellation driver. All readiness is authenticated at
   // this exact pending original; a refusal leaves the genuine Run to delegate.
-  const char*cancel_after=std::getenv("WWHD_TEST_NATIVE_CANCEL_AFTER_TICKS");
+  const char*cancel_after=std::getenv("PMCS_TEST_NATIVE_CANCEL_AFTER_TICKS");
   const bool queued_cancel=x.cancel.load(std::memory_order_acquire);
   if((queued_cancel||cancel_after)&&!x.cancel_driver_done&&x.cancel_driver_attempts<120&&f==GC(0x024FE3E8)&&x.expected.program&&x.expected.program->kind()==story_native_event_program::Kind::TurnCamera){
    unsigned trigger=0;bool valid_trigger=queued_cancel;
@@ -1092,7 +1092,7 @@ State Context::tick(Cpu*c,bool allow_start){
   if(x.fault||x.casting->fault()||x.routes->fault()||x.people->fault()||x.camera->quarantined()||x.terminal->quarantined()){x.invalidate();return state();}
   if(state()==State::Ready){if(x.explicit_cancel)return x.state=State::Refused;if(!allow_start)return state();if(!x.activation_valid())throw std::runtime_error("native scene activation changed");auto status=x.controller->start(c);LOG("[native_wait] runtime start result=%u",unsigned(status));if(status!=W::State::Started){if(status==W::State::Refused&&!retained())x.state=State::Refused;else x.invalidate();return state();}x.state=State::Started;LOG("[native_wait] runtime event published");return state();}
   if(state()==State::Released||state()==State::Refused||state()==State::Quarantined)return state();
-  const char*queue_after=std::getenv("WWHD_TEST_NATIVE_QUEUE_CANCEL_AFTER_TICKS");
+  const char*queue_after=std::getenv("PMCS_TEST_NATIVE_QUEUE_CANCEL_AFTER_TICKS");
   if(queue_after&&!x.cancel_queue_probed&&x.expected.program&&x.expected.program->kind()==story_native_event_program::Kind::TurnCamera){
    unsigned trigger=0;const auto end=queue_after+std::strlen(queue_after);const auto parsed=std::from_chars(queue_after,end,trigger);
    if(parsed.ec!=std::errc{}||parsed.ptr!=end||!trigger||trigger>=x.expected.program->watchdog())throw std::runtime_error("queued cancel private trigger");

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// The size and free space of a game heap (JKRHeap) for the heap diagnostics (WWHD_MOD_ACTOR_HEAPS and
+// The size and free space of a game heap (JKRHeap) for the heap diagnostics (PMCS_MOD_ACTOR_HEAPS and
 // the budget checks). A heap getter can return no heap (a null pointer, or one the game has not set up
 // yet), and a heap's vtable can be missing; each is a 0 answer here, never a read of guest address 0
 // or a call through a null method.

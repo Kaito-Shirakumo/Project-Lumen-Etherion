@@ -20,7 +20,7 @@ namespace story_notebook {
 class Page;
 
 // The package's layout description (manifest "notebook": {"layout": ...}) and the folder for the built
-// archive (the package's data folder); before install. WWHD_NOTEBOOK_LAYOUT=<description> overrides it.
+// archive (the package's data folder); before install. PMCS_NOTEBOOK_LAYOUT=<description> overrides it.
 void set_layout_description(const std::string& path, const std::string& data_dir);
 // a quest's portrait (its package picture, as the notebook loaded it), false if it has none
 bool portrait_pixels(uint16_t key, guestmods::hud::Image& out);
@@ -28,7 +28,7 @@ bool portrait_pixels(uint16_t key, guestmods::hud::Image& out);
 void hide_floating_notebook_icon();
 void restore_notebook_icons();
 // The notebook drawn open (a PNG: the Story Notebook package's "notebook": {"icon_open"}, or
-// WWHD_NOTEBOOK_ICON_OPEN): shown in its bag place while the page opens and closes. Before install.
+// PMCS_NOTEBOOK_ICON_OPEN): shown in its bag place while the page opens and closes. Before install.
 void set_icon_open(const std::string& png_path);
 const std::vector<uint8_t>& icon_open_png();  // empty: none
 }  // namespace story_notebook

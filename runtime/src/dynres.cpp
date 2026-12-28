@@ -1,17 +1,17 @@
 // Dynamic resolution: setting, GPU timing intake, frame-boundary decisions, log and report (dynres.h).
 //
 // Test switches (headless runs):
-//   WWHD_DYNRES_MIN=0.5             the setting for this run (0 = off; the saved choice is not applied)
-//   WWHD_DYNRES_TEST_BUDGET=f:ms,.. from render frame f on, judge against a GPU budget of ms per frame
+//   PMCS_DYNRES_MIN=0.5             the setting for this run (0 = off; the saved choice is not applied)
+//   PMCS_DYNRES_TEST_BUDGET=f:ms,.. from render frame f on, judge against a GPU budget of ms per frame
 //                                   instead of the frame rate (forces the scale down on a fast GPU);
 //                                   ms 0 ends the test budget. Lf instead of f: f frames after the last
 //                                   save state load (full: its load; portable: its arrival)
-//   WWHD_DYNRES_TEST_AT=f:factor,.. from render frame f on (or Lf), force that level (nearest of the
+//   PMCS_DYNRES_TEST_AT=f:factor,.. from render frame f on (or Lf), force that level (nearest of the
 //                                   levels); factor 0 hands back to the controller
-//   WWHD_DYN_RES_MEM_MB=mb          the memory line (MemoryGuard, dynres_core.h): default 384, 64 under 3800 MB
-//   WWHD_TEST_HEADROOM_MB=mb        stands for the room above the system's low-memory line (any system)
-//   WWHD_TEST_TOTAL_MB=mb           stands for the device's memory (MemTotal; under 3800: starts at 1x at most)
-//   WWHD_DYNRES_LOG_FRAMES=1        around each change, log the 8 frames before and after it: wall time
+//   PMCS_DYN_RES_MEM_MB=mb          the memory line (MemoryGuard, dynres_core.h): default 384, 64 under 3800 MB
+//   PMCS_TEST_HEADROOM_MB=mb        stands for the room above the system's low-memory line (any system)
+//   PMCS_TEST_TOTAL_MB=mb           stands for the device's memory (MemTotal; under 3800: starts at 1x at most)
+//   PMCS_DYNRES_LOG_FRAMES=1        around each change, log the 8 frames before and after it: wall time
 //                                   between frame boundaries and the render thread's CPU time (spikes)
 #include "dynres.h"
 #include "dynres_core.h"
@@ -39,7 +39,7 @@ float clamp_min(float m) {
     if (!(m > 0.0f) || m >= 1.0f) return 0.0f;
     return kLevels[lowest_level(m)];
 }
-const char* env_min() { return getenv("WWHD_DYNRES_MIN"); }
+const char* env_min() { return getenv("PMCS_DYNRES_MIN"); }
 std::atomic<float> g_min{env_min() ? clamp_min((float)atof(env_min())) : 0.0f};
 std::atomic<float> g_factor{1.0f};
 std::atomic<float> g_base{1.0f};
@@ -51,9 +51,9 @@ BusyUnion g_busy;  // under g_busy_mutex
 
 // render thread: this frame's scale-change costs (dynres.h note_rescale), as text, then reset
 std::string take_costs();
-// test aid (WWHD_DYNRES_LOG_FRAMES): frame times around a change
+// test aid (PMCS_DYNRES_LOG_FRAMES): frame times around a change
 struct FrameLog {
-    const bool on = getenv("WWHD_DYNRES_LOG_FRAMES") != nullptr;
+    const bool on = getenv("PMCS_DYNRES_LOG_FRAMES") != nullptr;
     static constexpr int kN = 8;
     double wall[kN]{}, cpu[kN]{};
     int next = 0, count = 0, after = 0;
@@ -122,7 +122,7 @@ int env_int(const char* name, int fallback) { const char* e = getenv(name); retu
 // room at the title). Only where the system gives a low-memory line (Android).
 bool low_ram() {
     static const bool v = [] {
-        const int t = env_int("WWHD_TEST_TOTAL_MB", -1) >= 0 ? env_int("WWHD_TEST_TOTAL_MB", -1)
+        const int t = env_int("PMCS_TEST_TOTAL_MB", -1) >= 0 ? env_int("PMCS_TEST_TOTAL_MB", -1)
 #ifdef __ANDROID__
                                                           : meminfo_mb("MemTotal");
 #else
@@ -133,13 +133,13 @@ bool low_ram() {
     return v;
 }
 int mem_line() {
-    static const int v = env_int("WWHD_DYN_RES_MEM_MB", low_ram() ? 64 : 384);
+    static const int v = env_int("PMCS_DYN_RES_MEM_MB", low_ram() ? 64 : 384);
     return v;
 }
 // the room above the line: Java's reading (every 2 s, memory_trim.h) or, fresher, MemAvailable read here every
 // 250 ms against Java's line, the lower of both (a load can eat 300 MB in 4 s); -1 unknown
 int headroom(clk::time_point now) {
-    static const int test = env_int("WWHD_TEST_HEADROOM_MB", -1);
+    static const int test = env_int("PMCS_TEST_HEADROOM_MB", -1);
     if (test >= 0) return test;
     const int h = memory_trim::headroom_mb(), thr = memory_trim::threshold_mb();
     static int fast = -1;
@@ -255,8 +255,8 @@ float latch(uint64_t frame, float base) {
         g_busy = {};
     }
     g_ctl.set_lowest(lowest_level(min_factor()));
-    static const auto forcedAt = schedule("WWHD_DYNRES_TEST_AT");
-    static const auto budgetAt = schedule("WWHD_DYNRES_TEST_BUDGET");
+    static const auto forcedAt = schedule("PMCS_DYNRES_TEST_AT");
+    static const auto budgetAt = schedule("PMCS_DYNRES_TEST_BUDGET");
     const float forced = scheduled(forcedAt, frame);
     // memory before the GPU: a step down for memory is taken at once, and limits the steps up
     {

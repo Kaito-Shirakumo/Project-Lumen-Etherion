@@ -1,6 +1,6 @@
 // 60 fps (generated): in-between frames made on the GPU by reprojecting the real frame (reproj.cpp).
 // The game side and the switch: framegen.h. Everything here is render-thread only, and nothing runs
-// while WWHD_FRAMEGEN is unset.
+// while PMCS_FRAMEGEN is unset.
 #pragma once
 #include <cstdint>
 #include <memory>

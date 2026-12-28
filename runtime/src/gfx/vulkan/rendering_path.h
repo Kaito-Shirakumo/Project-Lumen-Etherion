@@ -37,7 +37,7 @@ inline constexpr std::array renderingDriverRules{
     RenderingDriverRule{0x8086, intel_windows_driver(101, 5000), true,
         "driver rule: Intel Windows < 101.5000"},
 };
-// The platform default when neither WWHD_VK_FORCE_RENDERPASS nor a driver rule decides: render
+// The platform default when neither PMCS_VK_FORCE_RENDERPASS nor a driver rule decides: render
 // passes on Android (measured faster there: less render-thread CPU per frame), dynamic rendering
 // elsewhere. This is the one place that chooses it.
 #ifdef __ANDROID__
@@ -51,16 +51,16 @@ inline RenderingChoice choose_rendering_path(RenderingCapabilities caps, uint32_
     if (caps.api < VK_API_VERSION_1_1) return {};
     const bool forceOn = forceRenderPass && !std::strcmp(forceRenderPass, "1");
     const bool forceOff = forceRenderPass && !std::strcmp(forceRenderPass, "0");
-    if (forceOn) return {RenderingPath::RenderPass, "WWHD_VK_FORCE_RENDERPASS=1"};
+    if (forceOn) return {RenderingPath::RenderPass, "PMCS_VK_FORCE_RENDERPASS=1"};
     if (!forceOff) for (const auto& rule : renderingDriverRules)
         if (vendor == rule.vendor && (!rule.windowsOnly || windows) && driver < rule.before)
             return {RenderingPath::RenderPass, rule.reason};
     if (!forceOff && renderPassesByDefault) return {RenderingPath::RenderPass, "platform default"};
     if (caps.api >= VK_API_VERSION_1_3 && caps.core)
-        return {RenderingPath::Core, forceOff ? "WWHD_VK_FORCE_RENDERPASS=0" : "Vulkan 1.3 dynamic rendering"};
+        return {RenderingPath::Core, forceOff ? "PMCS_VK_FORCE_RENDERPASS=0" : "Vulkan 1.3 dynamic rendering"};
     if (caps.khr)
-        return {RenderingPath::KHR, forceOff ? "WWHD_VK_FORCE_RENDERPASS=0" : "VK_KHR_dynamic_rendering"};
-    if (forceOff) return {RenderingPath::None, "WWHD_VK_FORCE_RENDERPASS=0 but dynamic rendering unavailable"};
+        return {RenderingPath::KHR, forceOff ? "PMCS_VK_FORCE_RENDERPASS=0" : "VK_KHR_dynamic_rendering"};
+    if (forceOff) return {RenderingPath::None, "PMCS_VK_FORCE_RENDERPASS=0 but dynamic rendering unavailable"};
     return {RenderingPath::RenderPass, "dynamic rendering unavailable"};
 }
 inline const char* rendering_path_name(RenderingPath path) {

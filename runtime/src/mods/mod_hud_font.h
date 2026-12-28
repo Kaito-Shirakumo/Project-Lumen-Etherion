@@ -18,7 +18,7 @@ using guestmods::hud::Command;
 namespace font = story_notebook::font;
 
 inline constexpr uint32_t kVersion = 1;  // the setting hud.game-font.version
-// wwhd_guest.h WWHD_HUD_FONT_*: numbers no image handle and no forgotten field is likely to have
+// wwhd_guest.h PMCS_HUD_FONT_*: numbers no image handle and no forgotten field is likely to have
 inline constexpr uint32_t kMessage = 0x464F4E01, kMenu = 0x464F4E02;
 inline constexpr bool known(uint32_t f) { return f == kMessage || f == kMenu; }
 // per mod: the different lines of one list (text, colour and size: a line drawn nine times for an outline is two), and per font

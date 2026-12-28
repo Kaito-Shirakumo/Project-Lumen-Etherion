@@ -40,7 +40,7 @@ const char* kGetIt = "Story notebook: not installed. Install it from the Mods me
 }  // namespace
 
 std::string catalogue_url(const std::string& build_version) {
-    if (const char* forced = getenv("WWHD_STORY_CATALOGUE"); forced && *forced) return forced;
+    if (const char* forced = getenv("PMCS_STORY_CATALOGUE"); forced && *forced) return forced;
     const bool development = build_version == "dev" || build_version.find_first_of("+-") != std::string::npos;
     return std::string("https://raw.githubusercontent.com/ZeldaWWHDRecomp/ZeldaWWHDMods/") + (development ? "devel" : "main") + "/index.json";
 }

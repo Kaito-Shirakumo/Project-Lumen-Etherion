@@ -26,7 +26,7 @@ inline void note(uint32_t first, const uint32_t* values, uint32_t count) {
     if (g_sink) [[unlikely]] g_sink->write(first, values, count);
 }
 
-// (diagnostics) WWHD_GX2_FORWARD_CHECK=1: a sink keeps its own copy from the forwarded writes alone, compared with the
+// (diagnostics) PMCS_GX2_FORWARD_CHECK=1: a sink keeps its own copy from the forwarded writes alone, compared with the
 // register file at every draw; the first differences are logged (proof that the forwarding misses no write)
 struct CheckSink final : Sink {
     std::vector<uint32_t> copy;

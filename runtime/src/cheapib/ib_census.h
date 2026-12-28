@@ -1,11 +1,11 @@
-// ib_census: measurement only (cheapib design, 2026-11-16; off unless WWHD_IB_CENSUS is set). For each pass in a
+// ib_census: measurement only (cheapib design, 2026-11-16; off unless PMCS_IB_CENSUS is set). For each pass in a
 // window it walks the command stream the game hands to the render thread (top level and every called display list,
 // recursively, read from guest memory at the call) and writes one line per draw: its structure key and hashes of the
 // state it changed since the previous draw (render-state registers and texture words; ALU constants), of the
 // contents of the uniform blocks it has bound, and of its vertex and index data. Addresses are left out of the state
 // hashes (ring slices move between passes): only contents count. Offline, cheapib/tools/ib_diff.py compares an
 // in-between pass with its step's logic pass draw by draw.
-//   WWHD_IB_CENSUS=path  WWHD_IB_CENSUS_FROM=first pass (interp pass count, default 600)  WWHD_IB_CENSUS_N=passes (24)
+//   PMCS_IB_CENSUS=path  PMCS_IB_CENSUS_FROM=first pass (interp pass count, default 600)  PMCS_IB_CENSUS_N=passes (24)
 // Included by gx2_core.cpp only (uses its snapshot_readable); game threads, under its own mutex.
 #pragma once
 #include <cstdarg>
@@ -64,7 +64,7 @@ struct State {
     uint64_t invCount[16] = {}, invBytes[16] = {};
     std::unordered_map<uint64_t, uint64_t> memo;  // (addr << 32 | size) -> content hash, this pass
     uint64_t ubBytes = 0, vtxBytes = 0;
-    // WWHD_CHEAPIB_VERIFY (a second State, vst()): the draws of the current window, each with its uniform blocks
+    // PMCS_CHEAPIB_VERIFY (a second State, vst()): the draws of the current window, each with its uniform blocks
     bool verify = false;
     struct Block { uint8_t slot; uint32_t addr, size, declared; };  // declared: the shader's size for it (0 unknown)
     struct Draw { uint32_t op; uint32_t first, count; };  // blocks[first, first + count)
@@ -78,12 +78,12 @@ inline void init() {
     static std::once_flag once;
     std::call_once(once, [] {
         State& s = st();
-        const char* p = getenv("WWHD_IB_CENSUS");
+        const char* p = getenv("PMCS_IB_CENSUS");
         if (!p) return;
         s.out = fopen(p, "w");
         if (!s.out) return;
-        if (const char* e = getenv("WWHD_IB_CENSUS_FROM")) s.from = strtoull(e, nullptr, 10);
-        if (const char* e = getenv("WWHD_IB_CENSUS_N")) s.count = strtoull(e, nullptr, 10);
+        if (const char* e = getenv("PMCS_IB_CENSUS_FROM")) s.from = strtoull(e, nullptr, 10);
+        if (const char* e = getenv("PMCS_IB_CENSUS_N")) s.count = strtoull(e, nullptr, 10);
         s.on = true;
     });
 }
@@ -392,7 +392,7 @@ inline void end_pass(State& s) {
 }
 
 // gx2_core.cpp enqueue / enqueue_regs (top-level stream, game threads)
-// WWHD_CHEAPIB_VERIFY (cheapib stage 1, Mac): the painter's draws of a verified step's passes. A window opens at a
+// PMCS_CHEAPIB_VERIFY (cheapib stage 1, Mac): the painter's draws of a verified step's passes. A window opens at a
 // pass's swap (its painter follows) and is closed by cheapib at the next pass's entry, before any patch of that pass:
 // the logic pass's window keeps its draws and the contents of their blocks; each in-between window (drawn in full on
 // a verified step, with the patch written into the logic pass's slots right after the frame) compares, draw by draw,
@@ -420,7 +420,7 @@ struct V {
     std::unordered_map<uint32_t, uint64_t> sizes;
     std::unordered_map<uint32_t, uint64_t> spans;  // j3d: (slot << 24 | bound << 12 | declared) -> blocks compared
     uint64_t declared[2] = {};                     // blocks compared: declaration unknown (bound size), known  // (slot << 24 | size) -> blocks seen (j3d)  // per slot, j3d draws, patched != full: first differing word (0-7, 8-15, ... 56-63, >= 64)
-    int detail = getenv("WWHD_CHEAPIB_VERIFY_DETAIL") ? atoi(getenv("WWHD_CHEAPIB_VERIFY_DETAIL")) : 0;
+    int detail = getenv("PMCS_CHEAPIB_VERIFY_DETAIL") ? atoi(getenv("PMCS_CHEAPIB_VERIFY_DETAIL")) : 0;
 };
 inline V& v() { static V x; return x; }
 inline uint64_t hash_at(uint32_t a, uint32_t n) { return a && n && n < (1u << 24) ? hash_bytes((const uint8_t*)mem::ptr(a), n) : 0; }
@@ -490,8 +490,8 @@ inline void close() {
                     while (w < sn / 4 && wf[w] == wp[w]) ++w;
                     x.firstDiff[fb.slot & 63][std::min<uint32_t>(w / 8, 8)]++;
                 }
-                // (debug WWHD_CHEAPIB_VERIFY_DETAIL_SLOTS=mask: only those j3d slots; their words in one line, no dump)
-                static const uint64_t dslots = getenv("WWHD_CHEAPIB_VERIFY_DETAIL_SLOTS") ? strtoull(getenv("WWHD_CHEAPIB_VERIFY_DETAIL_SLOTS"), nullptr, 0) : 0;
+                // (debug PMCS_CHEAPIB_VERIFY_DETAIL_SLOTS=mask: only those j3d slots; their words in one line, no dump)
+                static const uint64_t dslots = getenv("PMCS_CHEAPIB_VERIFY_DETAIL_SLOTS") ? strtoull(getenv("PMCS_CHEAPIB_VERIFY_DETAIL_SLOTS"), nullptr, 0) : 0;
                 // (packet draws too: "packet"; each word full/logic/patched)
                 if (dslots && c >= 2 && x.detail > 0 && (f.op == 0x50 || f.op == 0x41)) {
                     if (dslots >> (fb.slot & 63) & 1) {

@@ -38,7 +38,7 @@ namespace mouse_wheel {
 enum Mode : int { kFirstPerson = 0, kZoom = 1, kBindings = 2, kModeCount };
 constexpr int kDefault = kBindings;
 inline const char* name(int m) { return m == kFirstPerson ? "first person" : m == kZoom ? "zoom" : "bindings"; }
-// WWHD_MOUSE_WHEEL: 0 / 1 / 2 or first-person / zoom / bindings; -1 when it names none
+// PMCS_MOUSE_WHEEL: 0 / 1 / 2 or first-person / zoom / bindings; -1 when it names none
 inline int parse(const char* s) {
     if (!s || !*s) return -1;
     if (!std::strcmp(s, "0") || !std::strcmp(s, "first-person") || !std::strcmp(s, "fp")) return kFirstPerson;

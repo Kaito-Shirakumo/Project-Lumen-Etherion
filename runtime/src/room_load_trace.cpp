@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-// WWHD_ROOM_LOAD_TRACE (room_load_trace.h). One "win" line per 30 logic steps, then one "prof" line per process profile:
+// PMCS_ROOM_LOAD_TRACE (room_load_trace.h). One "win" line per 30 logic steps, then one "prof" line per process profile:
 //   win step=.. stage=.. room=.. actors=<live> in_room=<live in Link's room> at= tg= co= all= (colliders set in one step,
 //       the highest; the game's tables hold 256, 768, 256 and 1280) bg= (collision models; 256) lights= (200)
-//       exec_ms= draw_ms= (host CPU per logic step / per drawn pass) thread_ms= (the whole game thread per logic step) wall_ms= (time per logic step: with WWHD_UNCAPPED=1 the frame time)
+//       exec_ms= draw_ms= (host CPU per logic step / per drawn pass) thread_ms= (the whole game thread per logic step) wall_ms= (time per logic step: with PMCS_UNCAPPED=1 the frame time)
 //   heap <name> free=<bytes>                      (the game heaps, the resource heaps and their parents, each once)
 //   prof <profile> n=<live> exec_us= draw_us=     (per logic step / per pass, all of the profile together)
 #include "room_load_trace.h"
@@ -27,7 +27,7 @@ namespace game_hooks { uint64_t pass(); }
 namespace room_load_trace {
 namespace {
 FILE* g_out = [] {
-    const char* p = getenv("WWHD_ROOM_LOAD_TRACE");
+    const char* p = getenv("PMCS_ROOM_LOAD_TRACE");
     return p && *p ? fopen(p, "w") : nullptr;
 }();
 constexpr uint32_t kWindow = 30;

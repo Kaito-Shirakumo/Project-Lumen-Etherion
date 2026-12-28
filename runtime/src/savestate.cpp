@@ -1,8 +1,8 @@
-#include <algorithm>
+﻿#include <algorithm>
 #include <atomic>
 #if WWHD_DECOMP
 #include "t60/t60.h"
-void t60_test_rng_restart();  // (t60/t60_test_rng.cpp: WWHD_TEST_RNG_KEYED's draw counters start anew with the seeds)
+void t60_test_rng_restart();  // (t60/t60_test_rng.cpp: PMCS_TEST_RNG_KEYED's draw counters start anew with the seeds)
 #endif
 #include <chrono>
 #include <fstream>
@@ -27,6 +27,7 @@ void t60_test_rng_restart();  // (t60/t60_test_rng.cpp: WWHD_TEST_RNG_KEYED's dr
 #include <thread>
 #include <unordered_map>
 #include <utility>
+#include <deque>
 #include <vector>
 #include "game_hooks.h"
 #include "state_load_result.h"
@@ -125,11 +126,22 @@ bool threads_ss_save(ss::Writer& w, std::string& why);
 bool threads_ss_check(ss::Reader r, std::string& why);
 bool threads_ss_validate(ss::Reader r,std::string& why);
 void threads_ss_load(ss::Reader& r);
+void restore_default_threads(const std::vector<mem::AllocRec>&);
 void threads_ss_targets(ss::Reader r);
+void unit_ss_save(ss::Writer&);
+std::function<void()> unit_ss_prepare(ss::Reader);
+void block_ss_save(ss::Writer&);
+void block_ss_load(ss::Reader);
 void mem_ss_save(ss::Writer& w);
 bool mem_ss_check(ss::Reader r, std::string& why);
 bool mem_ss_validate(ss::Reader r,std::string& why);
 void mem_ss_load(ss::Reader& r);
+#ifdef PMCS_CNFP01
+#include "pmcs_controls.h"
+#include "pmcs_stage.h"
+bool pmcs_fs_idle(std::string&);
+bool pmcs_movie_workers();
+#endif
 void fs_ss_save(ss::Writer& w);
 bool fs_ss_check(ss::Reader r,std::string& why);
 void fs_ss_load(ss::Reader& r);
@@ -141,6 +153,14 @@ void gx2_ss_save(ss::Writer& w);
 bool gx2_ss_check(ss::Reader r, std::string& why);
 bool gx2_ss_validate(ss::Reader r,std::string& why);
 void gx2_ss_load(ss::Reader& r);
+#if defined(PMCS_CNFP01) && defined(WWHD_HAS_VULKAN)
+void gx2_save_textures(ss::Writer&);
+bool gx2_check_textures(ss::Reader);
+void gx2_load_textures(ss::Reader);
+void gx2_save_masks(ss::Writer&);
+bool gx2_check_masks(ss::Reader);
+void gx2_load_masks(ss::Reader);
+#endif
 namespace interp { void ss_reset(); }
 namespace aspect { void ss_reset(); }
 namespace button_glyphs { void ss_reset(); }
@@ -173,9 +193,16 @@ using Header = FullStateHeader;
 enum : uint32_t {
     kSecThreads = 'THRD',
     kSecHeaps = 'HEAP',
+    kSecBlocks = 'BLKH',
+    kSecUnits = 'UNTH',
     kSecFiles = 'FILE',
+#ifdef PMCS_CNFP01
+    kSecField = 'PMFL',
+#endif
     kSecAudio = 'AX  ',
     kSecGx2 = 'GX2 ',
+    kSecTextures = 'TEX1', // resident 2D guest texture descriptors
+    kSecMasks = 'MSK1', // optional GPU-only CNFP01 R8 paint masks
     kSecAllocs = 'RALC',
     kSecDispatch = 'DSPT',
     kSecMemory = 'MEM ',
@@ -207,7 +234,36 @@ std::vector<Region> regions() {
 struct Snapshot {
     LoadResult load_result;
     bool load_applied=false;
+#ifdef PMCS_CNFP01
+    bool movie_wait=false;
+#endif
     Header h{};
+#if defined(PMCS_CNFP01) && defined(WWHD_HAS_VULKAN)
+    Writer legacyMasks;
+    void find_legacy_masks() {
+        // Old snapshots contain the GX2ColorBuffer descriptors but not the
+        // pixels. Match the exact CNFP01 R8 renderable layout, not arbitrary
+        // R8 assets. This scan runs on the file reader before freezing.
+        if (sections.count(kSecMasks)) return;
+        std::set<uint32_t> found;
+        const uint8_t head[]={0,0,0,1, 0,0,0,64, 0,0,0,64, 0,0,0,1, 0,0,0,1,
+                              0,0,0,1, 0,0,0,0, 0,0,0,3, 0,0,32,0};
+        const uint8_t tail[]={0,0,0,0, 0,0,0,0, 0,0,0,4, 0,13,0,0, 0,0,8,0, 0,0,0,128};
+        for (auto [base,data]:chunks) {
+            if (base<mem::kMem2Start || base>=mem::kMem2End) continue;
+            for (size_t i=0;i+64<=kChunk;i+=4) {
+                auto p=data+i;
+                if (p[7]!=64 || memcmp(p,head,sizeof head) || memcmp(p+40,tail,sizeof tail)) continue;
+                uint32_t addr=uint32_t(p[36])<<24 | p[37]<<16 | p[38]<<8 | p[39];
+                if (!(addr&2047) && addr>=mem::kMem2Start && addr<=mem::kMem2End-8192)
+                    found.insert(addr);
+                if (found.size()>16384) return;
+            }
+        }
+        legacyMasks.u32(uint32_t(found.size()));
+        for (auto addr:found) legacyMasks.u32(addr);
+    }
+#endif
     std::vector<uint8_t> payload;
     std::map<uint32_t, std::pair<size_t, size_t>> sections;  // tag -> (offset, size)
     std::unordered_map<uint32_t, const uint8_t*> chunks;      // chunk address -> data (absent = zero)
@@ -230,6 +286,12 @@ struct Snapshot {
             if (!sections.emplace(tag,std::make_pair(off,size_t(n))).second) return false;
         }
         if (!r.ok || !sections.count(kSecMemory) || !sections.count(kSecFiles)) return false;
+#ifdef PMCS_CNFP01
+        if (sections.count(kSecField)) {
+            auto field=section(kSecField);
+            if (field.u32()>3 || !field.ok || !field.at_end()) return false;
+        }
+#endif
         std::string fileWhy;
         if(!check_file_section(section(kSecFiles),fileWhy))return false;
         if(!guestmods::read_mod_set(section(kSecGuestMods),guest_mods))return false;
@@ -257,6 +319,24 @@ std::mutex g_io;  // one slot file operation at a time
 std::string g_message;
 std::chrono::steady_clock::time_point g_message_time;
 std::atomic<int> g_save_req{0};
+#ifdef PMCS_CNFP01
+enum class SlotAction { Save, Load, Delete };
+struct SlotRequest {
+    int slot;
+    SlotAction action;
+    std::function<void(bool, const std::string&)> done;
+    unsigned retries=0;
+};
+std::deque<SlotRequest> slot_requests;
+// Keep the short slot-list reads from holding a Windows handle during
+// deletion. Do not serialize the overlay on full state (de)compression.
+static std::mutex slot_headers;
+std::atomic<bool> writing_slot{false};
+void enqueue_slot(SlotRequest req) {
+    std::lock_guard lock(g_mu);
+    slot_requests.push_back(std::move(req));
+}
+#endif
 int g_done_slot = 0;                       // request_save(slot, done): whose `done` is waiting
 std::function<void(bool, const std::string&)> g_done;
 std::shared_ptr<Snapshot> g_load_ready;   // decompressed, waiting for the frame boundary
@@ -307,7 +387,7 @@ void report_done(int slot, bool ok, const std::string& why) {
 std::string state_dir() {
     static const std::string dir = [] {
         std::string d;
-        if (const char* e = getenv("WWHD_STATE_DIR")) d = e;
+        if (const char* e = getenv("PMCS_STATE_DIR")) d = e;
         else {
 #ifdef __APPLE__
             d=std::string(getenv("HOME")?getenv("HOME"):".")+"/Library/Application Support/wwhd/states";
@@ -317,8 +397,10 @@ std::string state_dir() {
         }
         // Declarative SDK profiles already selected and validated their owned
         // state location. Ordinary/translated seeds retain the existing layout.
+#ifndef PMCS_CNFP01
         if(!g_save_profile.empty())d=g_profile_state_directory;
         else d=randomizer::seed_directory(d);
+#endif
         g_profile_state_dir_used=true;
         std::error_code ec; std::filesystem::create_directories(d,ec);
         return d;
@@ -334,6 +416,10 @@ std::string slot_label(int slot) {
     return is_auto(slot) ? "Automatic state " + std::to_string(slot - crashrec::kAutoBase) : "Slot " + std::to_string(slot);
 }
 std::string slot_path(int slot, const char* ext = "bin") {
+#ifdef PMCS_CNFP01
+    if (slot >= 1 && slot <= kSlots)
+        return state_dir() + "/slot_" + std::to_string(slot) + "." + (strcmp(ext,"bin") ? ext : "state");
+#endif
     // the convenience slots (save_convenience.h) hold portable states only
     if (slot == conv::kLastSessionSlot) return state_dir() + "/last_session." + ext;
     if (conv::is_auto_save(slot)) {
@@ -368,6 +454,10 @@ void build_uuid(uint8_t out[16]) {
 }
 
 uint64_t game_id() {
+#ifdef PMCS_CNFP01
+    // Validated RPX identity, independent of host patches.
+    return strtoull(std::string(g_guest_build_rpx_sha256,16).c_str(),nullptr,16);
+#endif
     static const uint64_t id = [] {
         uint64_t h = 0xcbf29ce484222325ull;
         FILE* f = fopen(randomizer::game_rpx(config::game_dir).c_str(), "rb");
@@ -385,7 +475,10 @@ uint64_t game_id() {
 // current stage (dComIfG_gameInfo.play: the start stage, 8 chars)
 const uint32_t kStageName = GD(0x1046F0B0) + 0x5134;  // dStage_startStage_c (next stage at +0x5140)
 std::string stage_name() {
-    if (const char* e = getenv("WWHD_STATE_STAGE_ADDR")) {
+#ifdef PMCS_CNFP01
+    return "CNFP01";
+#endif
+    if (const char* e = getenv("PMCS_STATE_STAGE_ADDR")) {
         uint32_t a = (uint32_t)strtoul(e, nullptr, 16);
         return std::string((const char*)mem::ptr(a), strnlen((const char*)mem::ptr(a), 8));
     }
@@ -449,7 +542,7 @@ bool write_slot(int slot, const Header& h0, const std::vector<uint8_t>& payload,
     for (auto& o : out) ok = ok && fwrite(o.data(), 1, o.size(), f) == o.size();
     ok = fclose(f) == 0 && ok;
     if (ok) ok = host::replace_file(tmp,(destination.empty()?slot_path(slot):destination));
-    else remove(tmp.c_str());
+    if (!ok) remove(tmp.c_str());
     return ok;
 }
 
@@ -487,10 +580,10 @@ constexpr uint32_t kOwnBuildKind =
     0;
 #endif
 // scripted comparisons load one full state into builds of different kinds (tools/gametest, the decomp build's A/B
-// checks): their test variables, or WWHD_STATE_ANY_BUILD=1, allow it; a player's load is refused
+// checks): their test variables, or PMCS_STATE_ANY_BUILD=1, allow it; a player's load is refused
 bool cross_build_allowed() {
     static const bool on = [] {
-        for (const char* t : {"WWHD_STATE_ANY_BUILD", "WWHD_STATE_LOAD_AT", "WWHD_TEST_LOAD"})
+        for (const char* t : {"PMCS_STATE_ANY_BUILD", "PMCS_STATE_LOAD_AT", "PMCS_TEST_LOAD"})
             if (const char* v = getenv(t); v && *v && strcmp(v, "0")) return true;
         return false;
     }();
@@ -515,6 +608,9 @@ std::shared_ptr<Snapshot> read_slot(int slot, std::string& why, const std::strin
     auto state=std::make_shared<Snapshot>();state->slot=slot;
     if(!read_header(file.get(),state->h,why) || !read_full_state_payload(file.get(),state->h,state->payload,why))return nullptr;
     if(!state->parse()){why="file is corrupt";return nullptr;}
+#if defined(PMCS_CNFP01) && defined(WWHD_HAS_VULKAN)
+    state->find_legacy_masks();
+#endif
     return state;
     } catch(const std::exception&) {why="state is corrupt or exceeds available memory";return nullptr;}
 }
@@ -533,6 +629,45 @@ void save_allocs(Writer& w) {
     for (auto& a : log) w.pod(a);
 }
 
+#ifdef PMCS_CNFP01
+// Only on-demand default OSThread/stack pairs and the legacy manual
+// texture can be reconstructed when their allocation order changes.
+static bool dynamic_tail(const std::vector<mem::AllocRec>& log,size_t i) {
+    unsigned pairs=0,images=0;
+    while (i<log.size()) {
+        auto a=log[i++];
+        if (a.size==576*224*4 && !(a.addr&255) && !images++) continue;
+        if (a.size!=0x6a0 || (a.addr&7) || i==log.size() || ++pairs>3) return false;
+        auto stack=log[i++];
+        if (stack.size!=0x100000 || stack.addr!=((a.addr+a.size+255)&~255u)) return false;
+    }
+    return true;
+}
+bool check_allocs(Reader r,std::string& why,std::vector<mem::AllocRec>& saved) {
+    const auto top=r.u32(), n=r.u32();
+    if (!r.ok || top<mem::kRuntimeStart || top>mem::kHostStart ||
+        uint64_t(n)*sizeof(mem::AllocRec)!=size_t(r.e-r.p)) {
+        why="corrupt runtime allocation section"; return false;
+    }
+    auto cur=mem::runtime_alloc_log();
+    uint64_t end=mem::kRuntimeStart;
+    saved.reserve(n);
+    for (unsigned i=0;i<n;++i) {
+        auto a=r.pod<mem::AllocRec>();
+        if (a.addr<end || uint64_t(a.addr)+a.size>top) {
+            why="invalid runtime allocation range"; return false;
+        }
+        end=uint64_t(a.addr)+a.size;
+        saved.push_back(a);
+    }
+    size_t i=0;
+    while (i<n && i<cur.size() && saved[i].addr==cur[i].addr && saved[i].size==cur[i].size) ++i;
+    if (!dynamic_tail(saved,i) || !dynamic_tail(cur,i)) {
+        why="incompatible fixed runtime objects"; return false;
+    }
+    return r.ok;
+}
+#else
 bool check_allocs(Reader r, std::string& why) {
     uint32_t top = r.u32();
     uint32_t n = r.u32();
@@ -561,6 +696,7 @@ bool check_allocs(Reader r, std::string& why) {
     return r.ok;
 }
 
+#endif
 void save_dispatch(Writer& w) {
     auto v = dispatch::host_functions();
     w.u32((uint32_t)v.size());
@@ -633,7 +769,11 @@ bool do_save_fast(int slot, const std::string& destination, std::function<void(b
     }
     gx2_ss_drain();
     Writer threads_w;
-    if (!threads_ss_save(threads_w, why)) {
+    if (
+#ifdef PMCS_CNFP01
+        !pmcs_fs_idle(why) ||
+#endif
+        !threads_ss_save(threads_w, why)) {
         native_hold.reset(); // workers are still parked; thaw may wait for one
         threads::thaw();
         if (++g_attempts < 30) return false;
@@ -647,15 +787,36 @@ bool do_save_fast(int slot, const std::string& destination, std::function<void(b
     Writer w;
     mem_ss_save(w);
     put_section(*payload, kSecHeaps, w);
+#ifdef PMCS_CNFP01
+    w = Writer();
+    block_ss_save(w);
+    put_section(*payload, kSecBlocks, w);
+    w = Writer();
+    unit_ss_save(w);
+    put_section(*payload, kSecUnits, w);
+#endif
     w = Writer();
     fs_ss_save(w);
     put_section(*payload, kSecFiles, w);
+#ifdef PMCS_CNFP01
+    w = Writer();
+    w.u32((pmcs::bonusRoom.load()?1u:0u) | (pmcs::towerInterior.load()?2u:0u));
+    put_section(*payload, kSecField, w);
+#endif
     w = Writer();
     ax_ss_save(w);
     put_section(*payload, kSecAudio, w);
     w = Writer();
     gx2_ss_save(w);
     put_section(*payload, kSecGx2, w);
+#if defined(PMCS_CNFP01) && defined(WWHD_HAS_VULKAN)
+    w=Writer();
+    gx2_save_textures(w);
+    if (!w.b.empty()) put_section(*payload,kSecTextures,w);
+    w=Writer();
+    gx2_save_masks(w);
+    if (!w.b.empty()) put_section(*payload,kSecMasks,w);
+#endif
     w = Writer();
     save_allocs(w);
     put_section(*payload, kSecAllocs, w);
@@ -670,17 +831,23 @@ bool do_save_fast(int slot, const std::string& destination, std::function<void(b
         w=Writer();mods::save_profile::write_state_identity(w,current_profile_identity());
         put_section(*payload,kSecSaveProfile,w);
     }
+#ifndef PMCS_CNFP01
     w=Writer();aspect::ss_save_particles(w);
     put_section(*payload,kSecAspectParticles,w);
+#endif
     w=Writer();w.u64((uint64_t)os_time::bias());
     put_section(*payload,kSecOsTime,w);
     // memory last, written straight into the payload
     payload->u32(kSecMemory);
     size_t len_at = payload->b.size();
     payload->u64(0);
+#ifndef PMCS_CNFP01
     story_chart::capture_begin();  // the sea chart's story marks as the game left them (mod markers off)
+#endif
     capture_memory(*payload);
+#ifndef PMCS_CNFP01
     story_chart::capture_end();
+#endif
     uint64_t mlen = payload->b.size() - len_at - 8;
     memcpy(&payload->b[len_at], &mlen, 8);
     Header h{};
@@ -694,7 +861,11 @@ bool do_save_fast(int slot, const std::string& destination, std::function<void(b
     build_uuid(h.build);
     h.game_id = game_id();
     h.cpu_size = sizeof(Cpu);
+    #ifdef PMCS_CNFP01
+    h.controller = 0;
+#else
     h.controller = input::pro_controller() ? 2 : 1;
+#endif
     if (native_controller && !native_gate::try_finish_save(native_controller)) {
         native_hold.reset();
         threads::thaw();
@@ -706,8 +877,10 @@ bool do_save_fast(int slot, const std::string& destination, std::function<void(b
     threads::thaw();
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     LOG("[savestate] slot %d: captured %.1f MB in %.1f ms (stage %s)", slot, payload->b.size() / 1048576.0, ms, stage.c_str());
+#ifndef PMCS_CNFP01
     if (!is_auto(slot)) render::request_tv_dump(destination.empty()?slot_path(slot,"png"):destination+".png", 0);
-    else crashrec::on_auto_saved(slot - crashrec::kAutoBase);
+#endif
+    if (is_auto(slot)) crashrec::on_auto_saved(slot - crashrec::kAutoBase);
     // compress and write in the background; the game continues
     std::thread([slot, h, payload, stage, destination, done = done?done:take_done(slot)] {
         auto t1 = std::chrono::steady_clock::now();
@@ -766,7 +939,11 @@ bool do_save_streaming(int slot, const std::string& destination, std::function<v
     }
     gx2_ss_drain();
     Writer threads_w;
-    if (!threads_ss_save(threads_w, why)) {
+    if (
+#ifdef PMCS_CNFP01
+        !pmcs_fs_idle(why) ||
+#endif
+        !threads_ss_save(threads_w, why)) {
         native_hold.reset(); // workers are still parked; thaw may wait for one
         threads::thaw();thaw.active=false;
         if (++g_attempts < 30) return false;
@@ -780,15 +957,36 @@ bool do_save_streaming(int slot, const std::string& destination, std::function<v
     Writer w;
     mem_ss_save(w);
     put_section(*payload, kSecHeaps, w);
+#ifdef PMCS_CNFP01
+    w = Writer();
+    block_ss_save(w);
+    put_section(*payload, kSecBlocks, w);
+    w = Writer();
+    unit_ss_save(w);
+    put_section(*payload, kSecUnits, w);
+#endif
     w = Writer();
     fs_ss_save(w);
     put_section(*payload, kSecFiles, w);
+#ifdef PMCS_CNFP01
+    w = Writer();
+    w.u32((pmcs::bonusRoom.load()?1u:0u) | (pmcs::towerInterior.load()?2u:0u));
+    put_section(*payload, kSecField, w);
+#endif
     w = Writer();
     ax_ss_save(w);
     put_section(*payload, kSecAudio, w);
     w = Writer();
     gx2_ss_save(w);
     put_section(*payload, kSecGx2, w);
+#if defined(PMCS_CNFP01) && defined(WWHD_HAS_VULKAN)
+    w=Writer();
+    gx2_save_textures(w);
+    if (!w.b.empty()) put_section(*payload,kSecTextures,w);
+    w=Writer();
+    gx2_save_masks(w);
+    if (!w.b.empty()) put_section(*payload,kSecMasks,w);
+#endif
     w = Writer();
     save_allocs(w);
     put_section(*payload, kSecAllocs, w);
@@ -803,8 +1001,10 @@ bool do_save_streaming(int slot, const std::string& destination, std::function<v
         w=Writer();mods::save_profile::write_state_identity(w,current_profile_identity());
         put_section(*payload,kSecSaveProfile,w);
     }
+#ifndef PMCS_CNFP01
     w=Writer();aspect::ss_save_particles(w);
     put_section(*payload,kSecAspectParticles,w);
+#endif
     w=Writer();w.u64((uint64_t)os_time::bias());
     put_section(*payload,kSecOsTime,w);
     Header h{};
@@ -818,11 +1018,17 @@ bool do_save_streaming(int slot, const std::string& destination, std::function<v
     build_uuid(h.build);
     h.game_id = game_id();
     h.cpu_size = sizeof(Cpu);
+    #ifdef PMCS_CNFP01
+    h.controller = 0;
+#else
     h.controller = input::pro_controller() ? 2 : 1;
+#endif
     uint64_t rawSize=0;
     bool ok=false,receipt_refused=false;
     try {
+#ifndef PMCS_CNFP01
         struct ChartCaptureGuard { ChartCaptureGuard(){story_chart::capture_begin();} ~ChartCaptureGuard(){story_chart::capture_end();} } chartCapture;
+#endif
         ok=write_memory_slot(slot,h,metadata,regions(),[](uint32_t a){return mem::ptr(a);},
              [](const uint8_t* p,size_t n){return host::memory_touched(const_cast<uint8_t*>(p),n);},rawSize,
              [&]{
@@ -840,8 +1046,10 @@ bool do_save_streaming(int slot, const std::string& destination, std::function<v
     const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
     LOG("[savestate] slot %d: %s %.1f MB streamed in %.1f ms (guest paused)",slot,ok?"written":"WRITE FAILED",rawSize/1048576.0,ms);
     if(ok) {
+#ifndef PMCS_CNFP01
         if(!is_auto(slot))render::request_tv_dump(destination.empty()?slot_path(slot,"png"):destination+".png",0);
-        else crashrec::on_auto_saved(slot-crashrec::kAutoBase);
+#endif
+        if (is_auto(slot)) crashrec::on_auto_saved(slot-crashrec::kAutoBase);
     }
     if(auto notify=done?done:take_done(slot))notify(ok,ok?"":"write failed");
     if(!is_auto(slot)) {
@@ -856,7 +1064,7 @@ bool do_save_streaming(int slot, const std::string& destination, std::function<v
 // Android about to end the game for lack of memory (memory_trim.h, save_refused): the save is refused with a message
 // instead of being started (GreenNaugahyde/ZeldaWWHDRecompAndroid v0.9.9, issue #51). Automatic states stay quiet.
 int save_min_headroom_mb() {
-    static const int v = getenv("WWHD_STATE_MIN_HEADROOM_MB") ? atoi(getenv("WWHD_STATE_MIN_HEADROOM_MB")) : memory_trim::kSaveMinHeadroomMb;
+    static const int v = getenv("PMCS_STATE_MIN_HEADROOM_MB") ? atoi(getenv("PMCS_STATE_MIN_HEADROOM_MB")) : memory_trim::kSaveMinHeadroomMb;
     return v;
 }
 bool do_save(int slot,const std::string& destination = {},std::function<void(bool,const std::string&)> done = {}) {
@@ -875,6 +1083,15 @@ void cancel_portable_arrival(const std::string&);
 
 bool do_load(const std::shared_ptr<Snapshot>& s) {
     auto refused=[&](const std::string& why){s->load_result.complete(false,why);return true;};
+#ifdef PMCS_CNFP01
+    // Decoder threads own host resources. Keep the request alive until
+    // the movie releases them without repeatedly freezing playback.
+    if (pmcs_movie_workers()) {
+        if (!s->movie_wait) message("Slot %d: loading after movie",s->slot);
+        s->movie_wait=true;
+        return false;
+    }
+#endif
     if(!mods::save_profile::compatible_full_state(s->section(kSecSaveProfile),current_profile_identity())) {
         message("%s: save profile or trusted package differs",slot_label(s->slot).c_str());
         return refused("save profile or trusted package differs");
@@ -888,7 +1105,9 @@ bool do_load(const std::shared_ptr<Snapshot>& s) {
         }
     }
     // a state made in a mod stage needs the package that makes the stage (its rooms load from the stage cache)
+#ifndef PMCS_CNFP01
     if(mod_stages::missing(std::string(s->h.area,strnlen(s->h.area,sizeof s->h.area)))){message("%s: made in a mod stage that no installed package makes",slot_label(s->slot).c_str());return refused("made in a mod stage that no installed package makes");}
+#endif
     mods::fast_forward_reset();
     mods::quick_use_reset();
     mods::item_ring_reset();
@@ -896,9 +1115,28 @@ bool do_load(const std::shared_ptr<Snapshot>& s) {
     mods::steer_reset();
     std::string busy, why;
     // Structural checks precede targets: that helper changes thread wait state.
+    std::function<void()> restore_units;
     try {
-        if(!aspect::ss_validate_particles(s->section(kSecAspectParticles)) ||
+#ifdef PMCS_CNFP01
+        if (!s->sections.count(kSecUnits) || !s->sections.count(kSecBlocks)) {
+            message("%s: older state lacks allocator data", slot_label(s->slot).c_str());
+            return refused("missing allocator data");
+        }
+        if (!(restore_units = unit_ss_prepare(s->section(kSecUnits)))) {
+            message("%s: invalid unit heaps", slot_label(s->slot).c_str());
+            return refused("invalid unit heaps");
+        }
+#endif
+        if(
+#ifndef PMCS_CNFP01
+           !aspect::ss_validate_particles(s->section(kSecAspectParticles)) ||
+#endif
+#if defined(PMCS_CNFP01) && defined(WWHD_HAS_VULKAN)
+           (s->sections.count(kSecTextures) && !gx2_check_textures(s->section(kSecTextures))) ||
+           (s->sections.count(kSecMasks) && !gx2_check_masks(s->section(kSecMasks))) ||
+#endif
            !gx2_ss_validate(s->section(kSecGx2),why) || !mem_ss_validate(s->section(kSecHeaps),why) ||
+           (s->sections.count(kSecBlocks) && !mem_ss_validate(s->section(kSecBlocks),why)) ||
            !threads_ss_validate(s->section(kSecThreads),why)) {
             message("%s: invalid state metadata",slot_label(s->slot).c_str());return refused("invalid state metadata");
         }
@@ -918,11 +1156,22 @@ bool do_load(const std::shared_ptr<Snapshot>& s) {
     g_check = s.get();
     struct CheckGuard {~CheckGuard(){g_check=nullptr;}} checkGuard;
     bool ok=false,layout_ok=false;
+#ifdef PMCS_CNFP01
+    std::vector<mem::AllocRec> savedAllocations;
+#endif
     try {
-        ok=fs_ss_check(s->section(kSecFiles),why) && check_allocs(s->section(kSecAllocs),why) &&
+        ok=fs_ss_check(s->section(kSecFiles),why) &&
+#ifdef PMCS_CNFP01
+           check_allocs(s->section(kSecAllocs),why,savedAllocations) &&
+#else
+           check_allocs(s->section(kSecAllocs),why) &&
+#endif
            check_dispatch(s->section(kSecDispatch),why) && mem_ss_check(s->section(kSecHeaps),why) &&
            ax_ss_check(s->section(kSecAudio),why) && gx2_ss_check(s->section(kSecGx2),why);
         layout_ok=ok;
+#ifdef PMCS_CNFP01
+        ok=ok && pmcs_fs_idle(why);
+#endif
         ok=ok && threads_ss_check(s->section(kSecThreads),why);
     } catch(const std::exception&) {
         why="insufficient memory to validate state";ok=false;layout_ok=false;
@@ -954,26 +1203,62 @@ bool do_load(const std::shared_ptr<Snapshot>& s) {
     }
     restore_memory(*s);s->load_applied=true;  // the host's controller choice stays (controller_reapply: the game follows it)
     Reader r = s->section(kSecAllocs);
+#ifdef PMCS_CNFP01
+    restore_default_threads(savedAllocations);
+    mem::restore_runtime_allocs(r.u32(),savedAllocations);
+#else
     mem::raise_runtime_top(r.u32());
+#endif
     r = s->section(kSecHeaps);
     mem_ss_load(r);
+#ifdef PMCS_CNFP01
+    block_ss_load(s->section(kSecBlocks));
+    restore_units();
+#endif
     r = s->section(kSecFiles);
     fs_ss_load(r);
+#ifdef PMCS_CNFP01
+    // Guest progress lives in MEM1/2. Restore the host field hints too
+    // and expire any input that belonged to the previous level.
+    const auto flags=s->sections.count(kSecField)?s->section(kSecField).u32():0u;
+    pmcs::bonusRoom=(flags&1)!=0;
+    pmcs::towerInterior=(flags&2)!=0;
+    ++pmcs::fieldGeneration;
+    pmcs::reset_controls();
+#endif
     r = s->section(kSecAudio);
     ax_ss_load(r);
     r = s->section(kSecGx2);
     gx2_ss_load(r);
+#if defined(PMCS_CNFP01) && defined(WWHD_HAS_VULKAN)
+    if (s->sections.count(kSecTextures)) gx2_load_textures(s->section(kSecTextures));
+    if (s->sections.count(kSecMasks)) gx2_load_masks(s->section(kSecMasks));
+    else if (!s->legacyMasks.b.empty()) gx2_load_masks(Reader(s->legacyMasks.b.data(),s->legacyMasks.b.size()));
+#ifdef __ANDROID__
+    // 024404F8 runs only during boot. A prior GamePad save also
+    // restores the old display choice in the CNFP01 settings object.
+    auto valid=[](uint32_t p){return !(p&3) && p>=mem::kMem2Start && p<=mem::kMem2End-0x14;};
+    auto manager=ld32(0x100b5f60);
+    auto settings=valid(manager)?ld32(manager+0x10):0;
+    auto mode=valid(settings)?ld32(settings):0;
+    if (valid(mode) && ld8(mode+4)==1) st8(mode+4,0);
+#endif
+#endif
+#ifndef PMCS_CNFP01
     guestmods::state_loaded();
     interp::ss_reset();
     aspect::ss_load_particles(s->section(kSecAspectParticles));
+#endif
     {  // the calendar clock continues from the state's (os_time::restored_bias)
         Reader t = s->section(kSecOsTime);
         const bool has = s->sections.count(kSecOsTime) != 0;
         const int64_t state_bias = has ? (int64_t)t.u64() : 0;
         os_time::set_bias(os_time::restored_bias(os_time::bias(), has && t.ok, state_bias));
     }
+#ifndef PMCS_CNFP01
     aspect::ss_reset();
     button_glyphs::ss_reset();
+#endif
     rumble::reset();     // an effect running before the load is not the restored game's
     // A failed rehydrate cannot undo the restored memory. The controller's
     // begin/finish contract must keep native admission quarantined on failure.
@@ -981,6 +1266,13 @@ bool do_load(const std::shared_ptr<Snapshot>& s) {
     const bool native_reconciled = !native_controller || native_gate::try_finish_load(native_controller,
         {s->section(kSecAllocs), s->regs, s->chunks});
     r = s->section(kSecThreads);
+    if (getenv("PMCS_STATE_DEBUG")) {
+        int n=0;
+        for (auto [addr, data]:s->chunks) {
+            if (memcmp(mem::ptr(addr),data,kChunk) && n++<20) LOG("[compare] %08X",addr);
+        }
+        LOG("[compare] total %d",n);
+    }
     threads_ss_load(r);  // last: wakes the parked threads (they continue after the thaw)
     if(native_reconciled&&r.ok)NativeRestorePipelineIssuer::threads_loaded(*native_resume_window);
     native_hold.reset(); // completed restore; no held fence across core reacquire
@@ -994,7 +1286,9 @@ bool do_load(const std::shared_ptr<Snapshot>& s) {
             area.c_str(), native_reconciled ? "" : " (native event transaction quarantined)");
     append_mod_warning(mods_differ);
     LOG("[savestate] slot %d: restored in %.1f ms", s->slot, ms);
+#ifndef PMCS_CNFP01
     controller_reapply::request("full load");
+#endif
     s->load_result.complete(native_reconciled&&r.ok,native_reconciled?(r.ok?"":"restored thread state invalid"):"native event transaction quarantined");
     return true;
 }
@@ -1076,11 +1370,11 @@ int current_stage_no(Cpu* c) {
     return (ld8(stag + 9) >> 1) & 0x7F;
 }
 
-// direct start (WWHD_DIRECT_START, on unless 0): a portable load asked for on the title screen (at start, a hotkey or
+// direct start (PMCS_DIRECT_START, on unless 0): a portable load asked for on the title screen (at start, a hotkey or
 // the menu) is applied there, before any Quest Log is chosen, so the game goes from the title straight into the saved
 // place (no file select, no intro). Off, it waits until a Quest Log is being played, as before.
 bool direct_start_on() {
-    static const bool on = [] { const char* e = getenv("WWHD_DIRECT_START"); return !(e && !strcmp(e, "0")); }();
+    static const bool on = [] { const char* e = getenv("PMCS_DIRECT_START"); return !(e && !strcmp(e, "0")); }();
     return on;
 }
 
@@ -1120,7 +1414,7 @@ void track_events() {
     if (ld8(kEventRun)) g_event_wait = 5;
     else if (g_event_wait > 0) g_event_wait--;
 }
-// test aid: WWHD_TEST_WARP_FORCE=1 lets WWHD_TEST_WARP_AT warps through cutscenes, events and messages (a scripted
+// test aid: PMCS_TEST_WARP_FORCE=1 lets PMCS_TEST_WARP_AT warps through cutscenes, events and messages (a scripted
 // tour through many places must not stop at the first event a place starts)
 static bool g_warp_force = false;
 bool player_has_control(Cpu* c, std::string& why) {
@@ -1679,12 +1973,12 @@ void do_portable_save(Cpu* c, int slot) {
     report_done(slot, true, "");
 }
 
-// test aid WWHD_TEST_FIXED_SEED=1 (fixed_seed.h): fixed random seeds and loading-frame offset at
+// test aid PMCS_TEST_FIXED_SEED=1 (fixed_seed.h): fixed random seeds and loading-frame offset at
 // the first gameplay frame and after each state load, for repeatable comparison runs
 const bool g_fixed_seed = fixed_seed::enabled();
 fixed_seed::BootGate g_fixed_seed_boot;
 fixed_seed::LoadGate g_fixed_seed_load;
-// test aid (true 60 pairs, WWHD_TEST_LOAD_SEED_HOLD=1 only): the stage change of a WWHD_TEST_WARP_AT warp is followed
+// test aid (true 60 pairs, PMCS_TEST_LOAD_SEED_HOLD=1 only): the stage change of a PMCS_TEST_WARP_AT warp is followed
 // like a portable load's (seeds at its loading start and arrival, held over its loading frames), so two runs whose warp
 // load takes another number of frames enter the new stage from the same random state. Its own gate: no load-relative
 // clock or capture start (those belong to the portable load).
@@ -1703,7 +1997,7 @@ void apply_fixed_seed(const char* when) {
     const auto a = fixed_seed::apply([](uint32_t ea) { return ld32(ea); }, [](uint32_t ea, uint32_t v) { st32(ea, v); },
                                      GD(0x101FF9D4), GD(0x104B5730), GD(0x101FF558),
                                      GD(0x101FF560));  // cM_rnd seeds, JPA emitter seed, g_Counter.mCounter0, mTimer
-    LOG("[test] WWHD_TEST_FIXED_SEED: %s: cM_rnd seeds %u %u %u (were %u %u %u), particle seed %u (was %08X), mCounter0 %u "
+    LOG("[test] PMCS_TEST_FIXED_SEED: %s: cM_rnd seeds %u %u %u (were %u %u %u), particle seed %u (was %08X), mCounter0 %u "
         "(was %u, mTimer %u), logic step %llu",
         when, fixed_seed::kSeeds[0], fixed_seed::kSeeds[1], fixed_seed::kSeeds[2], a.seeds_before[0], a.seeds_before[1],
         a.seeds_before[2], fixed_seed::kParticleSeed, a.particle_seed_before, a.counter0_after, a.counter0_before, a.timer,
@@ -1737,14 +2031,14 @@ void service_portable_load(Cpu* c) {
         LOG("[savestate] %s: portable state applied: entering %s room %d layer %d at %.1f %.1f %.1f", portable_label(p.slot).c_str(),
             p.s->stage.c_str(), p.s->room, p.s->layer, p.s->pos[0], p.s->pos[1], p.s->pos[2]);
 #if WWHD_DECOMP
-        // test aid (true 60 pairs, opt-in): WWHD_TEST_PROC_ID_BASE=V makes V the next process id, so the new stage's
+        // test aid (true 60 pairs, opt-in): PMCS_TEST_PROC_ID_BASE=V makes V the next process id, so the new stage's
         // processes get the same ids in both runs of a pair (the boot before the load creates a host-timing-dependent
         // number of short-lived title processes; test pairs saw ids 2-3 apart in about one pair in three)
-        if (const char* pb = getenv("WWHD_TEST_PROC_ID_BASE")) {
+        if (const char* pb = getenv("PMCS_TEST_PROC_ID_BASE")) {
             const uint32_t v = (uint32_t)strtoul(pb, nullptr, 0);
             if (v) {
                 wwhd_test_proc_id_base = v;
-                LOG("[test] WWHD_TEST_PROC_ID_BASE: next process id 0x%X after the portable load", v);
+                LOG("[test] PMCS_TEST_PROC_ID_BASE: next process id 0x%X after the portable load", v);
             }
         }
 #endif
@@ -1844,8 +2138,8 @@ int g_full_setting = -1;  // -1: not read yet
 std::string full_cfg_path() { return state_dir() + "/full_save_states.cfg"; }
 int full_env() {  // 1 / 0 forced by the environment, -1 not forced
     static const int v = [] {
-        if (const char* e = getenv("WWHD_FULL_SAVE_STATES")) return atoi(e) != 0 ? 1 : 0;
-        for (const char* t : {"WWHD_STATE_SAVE_AT", "WWHD_STATE_LOAD_AT", "WWHD_TEST_SAVE", "WWHD_TEST_LOAD"})
+        if (const char* e = getenv("PMCS_FULL_SAVE_STATES")) return atoi(e) != 0 ? 1 : 0;
+        for (const char* t : {"PMCS_STATE_SAVE_AT", "PMCS_STATE_LOAD_AT", "PMCS_TEST_SAVE", "PMCS_TEST_LOAD"})
             if (getenv(t)) return 1;
         return -1;
     }();
@@ -1854,6 +2148,9 @@ int full_env() {  // 1 / 0 forced by the environment, -1 not forced
 
 // which file of a slot to load: the newer one
 bool newer_is_portable(int slot) {
+#ifdef PMCS_CNFP01
+    if (slot >= 1 && slot <= kSlots) return false;
+#endif
     struct stat a{}, b{};
     bool full = stat(slot_path(slot).c_str(), &a) == 0, port = stat(slot_path(slot, pstate::kExtension).c_str(), &b) == 0;
     if (full && port) {
@@ -1867,7 +2164,7 @@ bool newer_is_portable(int slot) {
     return port;
 }
 
-// test aid: WWHD_STATE_SAVE_AT=frame:slot,...  WWHD_STATE_LOAD_AT=frame:slot,... (TV frames; with WWHD_TEST_FIXED_SEED
+// test aid: PMCS_STATE_SAVE_AT=frame:slot,...  PMCS_STATE_LOAD_AT=frame:slot,... (TV frames; with PMCS_TEST_FIXED_SEED
 // counted from the first gameplay frame). Game time instead of TV frames: an entry sN:slot is due once the logic
 // step count (interp::logic_steps) reaches N, an entry tN:slot once g_Counter.mTimer (the game's gameplay step
 // counter: no loading frames) does. A build slower than the TV clock (a step the game thread misses under host
@@ -1915,6 +2212,9 @@ namespace {
 SlotInfo full_slot_info(int slot) {
     SlotInfo info;
     info.path = slot_path(slot);
+#ifdef PMCS_CNFP01
+    std::lock_guard header(slot_headers);
+#endif
     FILE* f = fopen(info.path.c_str(), "rb");
     if (!f) return info;
     Header h{};
@@ -1932,7 +2232,7 @@ SlotInfo full_slot_info(int slot) {
         localtime_r(&t, &tmv);
 #endif
         char buf[64];
-        strftime(buf, sizeof buf, "%b %d %H:%M:%S", &tmv);
+        strftime(buf, sizeof buf, "%Y-%m-%d %H:%M:%S", &tmv);
         info.when = buf;
         h.area[sizeof h.area - 1] = 0;
         if (h.area[0]) info.area = area_label(h.area);
@@ -1973,6 +2273,9 @@ SlotInfo portable_slot_info(int slot) {
 }  // namespace
 
 SlotInfo slot_info(int slot) {
+#ifdef PMCS_CNFP01
+    if (slot >= 1 && slot <= kSlots) return full_slot_info(slot);
+#endif
     if (is_auto(slot)) return full_slot_info(slot);
     if (conv::is_convenience(slot)) return portable_slot_info(slot);
     SlotInfo info = newer_is_portable(slot) ? portable_slot_info(slot) : full_slot_info(slot);
@@ -2002,6 +2305,10 @@ void request_save(int slot, std::function<void(bool ok, const std::string& why)>
         if (done) done(false, "no such slot");
         return;
     }
+#ifdef PMCS_CNFP01
+    enqueue_slot({slot, SlotAction::Save, std::move(done)});
+    return;
+#endif
     {
         std::lock_guard<std::mutex> lk(g_mu);
         g_done_slot = slot;
@@ -2013,7 +2320,19 @@ void request_save(int slot, std::function<void(bool ok, const std::string& why)>
 
 void request_save(int slot) { request_save(slot, nullptr); }
 
-bool in_gameplay() { return quitprompt::gameplay_stage(stage_name()); }
+#ifdef PMCS_CNFP01
+void request_delete(int slot) {
+    if (slot >= 1 && slot <= kSlots) enqueue_slot({slot, SlotAction::Delete, {}});
+}
+#endif
+
+bool in_gameplay() {
+#ifdef PMCS_CNFP01
+    return render::frame_count() != 0;
+#else
+    return quitprompt::gameplay_stage(stage_name());
+#endif
+}
 
 void request_load_portable_file(const std::string& path) { request_load_portable_file(path,{}); }
 
@@ -2052,6 +2371,10 @@ void request_load(int slot, std::function<void(bool,const std::string&)> done) {
         return;
     }
     if ((slot < 1 || slot > kSlots) && !is_auto(slot)) {if(done)done(false,"no such slot");return;}
+#ifdef PMCS_CNFP01
+    enqueue_slot({slot, SlotAction::Load, std::move(done)});
+    return;
+#endif
     if (!is_auto(slot) && newer_is_portable(slot)) {
         request_load_portable_file(slot_path(slot, pstate::kExtension),std::move(done));
         return;
@@ -2102,6 +2425,9 @@ void request_load_full_file(const std::string&path,std::function<void(bool,const
 bool full_states_forced() { return full_env() >= 0; }
 
 bool full_states() {
+#ifdef PMCS_CNFP01
+    return true;
+#endif
     if (full_env() >= 0) return full_env() == 1;
     std::lock_guard<std::mutex> lk(g_mu);
     if (g_full_setting < 0) {
@@ -2202,13 +2528,13 @@ std::atomic<uint32_t> g_seeded_arrival_counter{0};
 uint64_t seeded_arrival_frame() { return g_seeded_arrival_frame.load(); }
 uint64_t seeded_arrival_step() { return g_seeded_arrival_step.load(); }
 uint32_t seeded_arrival_counter() { return g_seeded_arrival_counter.load(); }
-// test aid WWHD_TEST_LOAD_QUIET=mask (savestate.h; opt-in): the gates' phases (bit 1: phase 1,
+// test aid PMCS_TEST_LOAD_QUIET=mask (savestate.h; opt-in): the gates' phases (bit 1: phase 1,
 // bit 2: phase 2) in which the in-between passes skip the per-frame function
 static int test_load_quiet_mask() {
     static const int mask = [] {
-        const char* s = getenv("WWHD_TEST_SYNC_LOADS");
-        const char* h = getenv("WWHD_TEST_LOAD_SEED_HOLD");
-        const char* q = getenv("WWHD_TEST_LOAD_QUIET");
+        const char* s = getenv("PMCS_TEST_SYNC_LOADS");
+        const char* h = getenv("PMCS_TEST_LOAD_SEED_HOLD");
+        const char* q = getenv("PMCS_TEST_LOAD_QUIET");
         return g_fixed_seed && s && s[0] && s[0] != '0' && h && atoi(h) && q ? atoi(q) : 0;
     }();
     return mask;
@@ -2232,7 +2558,7 @@ void set_save_profile(const mods::save_profile::Selection& selected,const mods::
         throw mods::save_profile::Error("Save profile must be selected before any state-slot access");
     if(!selected.empty()) {
         std::filesystem::path directory;
-        if(const char* configured=getenv("WWHD_STATE_DIR"))directory=configured;
+        if(const char* configured=getenv("PMCS_STATE_DIR"))directory=configured;
         else {
 #ifdef __APPLE__
             directory=std::string(getenv("HOME")?getenv("HOME"):".")+"/Library/Application Support/wwhd/states";
@@ -2293,7 +2619,7 @@ conv::AutoSaveTimer g_auto_timer;  // game thread
 int g_auto_slot = 0;               // the auto save being written (game thread)
 
 // At start, once the title screen or the file select is up (the game finished booting). Scripted
-// runs (WWHD_NO_HOST_INPUT) ignore the setting; WWHD_AT_START=intro|last|slotN sets it for one start.
+// runs (PMCS_NO_HOST_INPUT) ignore the setting; PMCS_AT_START=intro|last|slotN sets it for one start.
 void service_at_start() {
     static bool done = false;
     if (done) return;
@@ -2301,8 +2627,8 @@ void service_at_start() {
     if (st != "sea_T" && st != "Name" && !quitprompt::gameplay_stage(st)) return;
     done = true;
     conv::StartChoice choice;
-    if (const char* e = getenv("WWHD_AT_START")) choice = conv::parse_start(e);
-    else if (!getenv("WWHD_NO_HOST_INPUT")) choice = conv_options().start;
+    if (const char* e = getenv("PMCS_AT_START")) choice = conv::parse_start(e);
+    else if (!getenv("PMCS_NO_HOST_INPUT")) choice = conv_options().start;
     if (choice.what == conv::Start::kIntro) return;
     const int slot = choice.what == conv::Start::kLastSession ? conv::kLastSessionSlot : choice.slot;
     if (!slot_info(slot).used) {
@@ -2380,7 +2706,10 @@ bool last_session_from_auto_save(const std::string& why) {
 }  // namespace
 
 bool save_last_session(int timeout_ms) {
-    if (!conv::last_session_enabled(getenv("WWHD_LAST_SESSION"), getenv("WWHD_NO_HOST_INPUT") != nullptr)) return false;
+#ifdef PMCS_CNFP01
+    return false; // The upstream portable session format requires its own game hooks.
+#endif
+    if (!conv::last_session_enabled(getenv("PMCS_LAST_SESSION"), getenv("PMCS_NO_HOST_INPUT") != nullptr)) return false;
     // every skipped Last session says why in the log
     if (!in_gameplay()) { LOG("[savestate] Last session: not saved (not in gameplay: stage %s)", stage_name().c_str()); return false; }
     if (g_loading.load()) return last_session_from_auto_save("a state is loading");
@@ -2407,21 +2736,105 @@ void service_file_save(Cpu* c);
 }  // namespace
 
 void service(Cpu* c) {
+#ifdef PMCS_CNFP01
+    static auto saves = parse_timed("PMCS_STATE_SAVE_AT");
+    static auto loads = parse_timed("PMCS_STATE_LOAD_AT");
+    auto due = [](auto& events, auto request) {
+        if (events.empty()) return;
+        const auto frame = render::frame_count();
+        for (auto it = events.begin(); it != events.end(); ++it) {
+            if (!it->clock && it->frame <= frame) {
+                request(it->slot);
+                events.erase(it);
+                break;
+            }
+        }
+    };
+    due(saves, [](int slot){ request_save(slot); });
+    due(loads, [](int slot){ request_load(slot); });
+    // A read must not overtake an earlier asynchronous write. Only the
+    // guest frame thread takes work off the queue, including retries.
+    if (!g_loading && !g_save_req && !writing_slot) {
+        SlotRequest req;
+        {
+            std::lock_guard lock(g_mu);
+            if (slot_requests.empty()) return;
+            req = std::move(slot_requests.front());
+            slot_requests.pop_front();
+        }
+        g_attempts = 0;
+        if (req.action == SlotAction::Delete) {
+            // Previous saves have committed before this request is dequeued.
+            // Only remove the manual state file, never directories or profiles.
+            std::error_code ec;
+            const auto path = std::filesystem::u8path(slot_path(req.slot));
+            {
+                std::scoped_lock lock(g_io,slot_headers);
+                const auto type = std::filesystem::symlink_status(path, ec).type();
+                if (type == std::filesystem::file_type::not_found) ec.clear();
+                else if (type == std::filesystem::file_type::regular) std::filesystem::remove(path, ec);
+                else if (!ec) ec = std::make_error_code(std::errc::operation_not_permitted);
+            }
+#ifdef _WIN32
+            // A scanner can briefly hold the freshly published file.
+            // Retry on a later frame, ahead of any subsequent Save.
+            if (ec.category()==std::system_category() && (ec.value()==32 || ec.value()==33) && req.retries++<30) {
+                std::lock_guard lock(g_mu);
+                slot_requests.push_front(std::move(req));
+                return;
+            }
+#endif
+            if (ec) message("Slot %d: delete failed (%s)", req.slot, ec.message().c_str());
+            else message("Deleted slot %d", req.slot);
+            return;
+        }
+        if (req.action == SlotAction::Load) {
+            message("Loading slot %d...", req.slot);
+            request_full_load(req.slot, {}, std::move(req.done));
+            return;
+        }
+        message("Saving slot %d...", req.slot);
+        writing_slot = true;
+        std::lock_guard lock(g_mu);
+        g_done_slot = req.slot;
+        g_done = [done=std::move(req.done)](bool ok, const std::string& why) {
+            writing_slot = false;
+            if (done) done(ok, why);
+        };
+        g_save_req = req.slot;
+    }
+    if (int slot = g_save_req.load()) {
+        if (do_save(slot)) {
+            g_save_req = 0;
+            g_attempts = 0;
+        }
+    } else if (g_loading.load()) {
+        std::shared_ptr<Snapshot> ready;
+        { std::lock_guard lock(g_mu); ready = g_load_ready; }
+        if (ready && do_load(ready)) {
+            std::lock_guard lock(g_mu);
+            g_load_ready.reset();
+            g_attempts = 0;
+            g_loading = false;
+        }
+    }
+    return;
+#endif
     crashrec::service();
-    static const bool step_source = (fixed_seed::set_step_source(&interp::logic_steps), true);  // WWHD_TEST_STEP_CLOCK
+    static const bool step_source = (fixed_seed::set_step_source(&interp::logic_steps), true);  // PMCS_TEST_STEP_CLOCK
     (void)step_source;
     if (g_fixed_seed && g_fixed_seed_boot.due(ld32(GD(0x101FF560)))) {
         fixed_seed::set_boot_frame(render::frame_count());
-        LOG("[test] WWHD_TEST_FIXED_SEED: TV frame %llu (logic step %llu) counts as frame %llu for scripted test aids%s",
+        LOG("[test] PMCS_TEST_FIXED_SEED: TV frame %llu (logic step %llu) counts as frame %llu for scripted test aids%s",
             (unsigned long long)render::frame_count(), (unsigned long long)interp::logic_steps(),
-            (unsigned long long)fixed_seed::kBootFrame, fixed_seed::step_clock() ? " (WWHD_TEST_STEP_CLOCK: logic steps)" : "");
+            (unsigned long long)fixed_seed::kBootFrame, fixed_seed::step_clock() ? " (PMCS_TEST_STEP_CLOCK: logic steps)" : "");
         apply_fixed_seed("first gameplay frame");
     }
-    // test aids (TV frames): WWHD_STATE_SAVE_AT / WWHD_STATE_LOAD_AT for full states,
-    // WWHD_PORTABLE_SAVE_AT / WWHD_PORTABLE_LOAD_AT for portable ones; WWHD_PORTABLE_LOAD=file loads
+    // test aids (TV frames): PMCS_STATE_SAVE_AT / PMCS_STATE_LOAD_AT for full states,
+    // PMCS_PORTABLE_SAVE_AT / PMCS_PORTABLE_LOAD_AT for portable ones; PMCS_PORTABLE_LOAD=file loads
     // that portable state as soon as a Quest Log is being played (a state from a bug report)
-    static const std::vector<Timed> save_at = parse_timed("WWHD_STATE_SAVE_AT"), load_at = parse_timed("WWHD_STATE_LOAD_AT"),
-                                    psave_at = parse_timed("WWHD_PORTABLE_SAVE_AT"), pload_at = parse_timed("WWHD_PORTABLE_LOAD_AT");
+    static const std::vector<Timed> save_at = parse_timed("PMCS_STATE_SAVE_AT"), load_at = parse_timed("PMCS_STATE_LOAD_AT"),
+                                    psave_at = parse_timed("PMCS_PORTABLE_SAVE_AT"), pload_at = parse_timed("PMCS_PORTABLE_LOAD_AT");
     if (!save_at.empty() || !load_at.empty() || !psave_at.empty() || !pload_at.empty()) {
         static uint64_t last = 0;
         uint64_t f = fixed_seed::script_frame(render::frame_count());
@@ -2453,26 +2866,26 @@ void service(Cpu* c) {
         last = f;
     }
     static bool env_load = [] {
-        if (const char* e = getenv("WWHD_PORTABLE_LOAD")) request_load_portable_file(e);
+        if (const char* e = getenv("PMCS_PORTABLE_LOAD")) request_load_portable_file(e);
         return true;
     }();
     (void)env_load;
     track_events();
     service_at_start();
     service_auto_save();
-    // test aid: WWHD_TEST_WARP_AT=frame:stage:room:point[:layer][,...] enters that stage (the world editor's warp, the
+    // test aid: PMCS_TEST_WARP_AT=frame:stage:room:point[:layer][,...] enters that stage (the world editor's warp, the
     // game's own stage change at a spawn point) at each TV frame; a warp the game refuses then (no control yet) is
     // retried every 30 frames until the next one is due. frame:stage:room:@x:y:z:angle is the editor's position form
     // (Link's restart point in that room, as a void-out restarts it), for rooms without a spawn point of their own.
     // The optional layer (0-15) loads that layer of the stage instead of the one the game picks from the story state
     // (true 60 pairs of layer-only actors, e.g. GTower layer 8)
     // (a frame written tSECONDS, e.g. t1.3:LinkRM:0:0, is scenario time instead: seconds from the test origin, as
-    // WWHD_TEST_STICK / PRESS, so the two runs of a true 60 pair warp at the same game moment; their origins fall on
+    // PMCS_TEST_STICK / PRESS, so the two runs of a true 60 pair warp at the same game moment; their origins fall on
     // different TV frames)
     static std::vector<double> warp_secs;
     static std::vector<std::pair<uint64_t, Warp>> warps = [] {
         std::vector<std::pair<uint64_t, Warp>> v;
-        const char* e = getenv("WWHD_TEST_WARP_AT");
+        const char* e = getenv("PMCS_TEST_WARP_AT");
         for (std::string all = e ? e : ""; !all.empty();) {
             const size_t comma = all.find(',');
             const std::string item = all.substr(0, comma);
@@ -2517,7 +2930,7 @@ void service(Cpu* c) {
             } else if (!pending && f >= tried + 30) {
                 tried = f;
                 pending = true;
-                static const bool force = getenv("WWHD_TEST_WARP_FORCE") && atoi(getenv("WWHD_TEST_WARP_FORCE"));
+                static const bool force = getenv("PMCS_TEST_WARP_FORCE") && atoi(getenv("PMCS_TEST_WARP_FORCE"));
                 g_warp_force = force;
                 request_warp(warps[next].second, [](bool ok, const std::string&) {
                     if (ok) done = true;
@@ -2531,9 +2944,9 @@ void service(Cpu* c) {
     service_warp(c);       // world editor
     service_file_save(c);  // world editor test states
     if (int slot = g_psave_req.exchange(0)) do_portable_save(c, slot);
-    // diagnostic WWHD_TEST_LOAD_TRACE=1: while a portable load is followed (and 8 boundaries after its arrival), one line
+    // diagnostic PMCS_TEST_LOAD_TRACE=1: while a portable load is followed (and 8 boundaries after its arrival), one line
     // per frame boundary with the logic step, mTimer and cM_rnd's seeds (where two runs' loads part)
-    if (g_fixed_seed && getenv("WWHD_TEST_LOAD_TRACE")) {
+    if (g_fixed_seed && getenv("PMCS_TEST_LOAD_TRACE")) {
         static uint64_t last_step = 0;
         static int after = 0;
         const uint64_t st = interp::logic_steps();
@@ -2550,29 +2963,29 @@ void service(Cpu* c) {
         case fixed_seed::LoadGate::kLoading:
             apply_fixed_seed("portable state: loading the new stage");
 #if WWHD_DECOMP
-            // test aid (true 60 pairs, opt-in): WWHD_TEST_PROC_ID_BASE_LOADING=V makes V the next process id once the old
-            // stage is gone. The base at the portable load (WWHD_TEST_PROC_ID_BASE) still raced with the last short-lived
+            // test aid (true 60 pairs, opt-in): PMCS_TEST_PROC_ID_BASE_LOADING=V makes V the next process id once the old
+            // stage is gone. The base at the portable load (PMCS_TEST_PROC_ID_BASE) still raced with the last short-lived
             // process of the old scene (profile 0x3D0: created just before or just after the new scene's request by host
             // timing; in enemy test pairs the enemies' ids 1 apart, the keyed draws differed).
             // A second base, apart from the first (no id is reused while the first base's processes live).
-            if (const char* pb = getenv("WWHD_TEST_PROC_ID_BASE_LOADING")) {
+            if (const char* pb = getenv("PMCS_TEST_PROC_ID_BASE_LOADING")) {
                 const uint32_t v = (uint32_t)strtoul(pb, nullptr, 0);
                 if (v) {
                     wwhd_test_proc_id_base = v;
-                    LOG("[test] WWHD_TEST_PROC_ID_BASE_LOADING: next process id 0x%X (the old stage is gone)", v);
+                    LOG("[test] PMCS_TEST_PROC_ID_BASE_LOADING: next process id 0x%X (the old stage is gone)", v);
                 }
             }
 #endif
             break;
         case fixed_seed::LoadGate::kArrived:
             apply_fixed_seed("portable state: first frame in the new stage");
-            // the load-relative capture's start after a portable load (WWHD_TEST_CAPTURE_LOAD_STEP; gx2_core.cpp)
+            // the load-relative capture's start after a portable load (PMCS_TEST_CAPTURE_LOAD_STEP; gx2_core.cpp)
             g_seeded_arrival_step = interp::logic_steps();
             g_seeded_arrival_counter = ld32(GD(0x101FF560));
             g_seeded_arrival_frame = render::frame_count();
-            game_hooks::portable_arrived();  // (WWHD_TEST_ORIGIN_LOAD after a portable load: the clock starts here)
+            game_hooks::portable_arrived();  // (PMCS_TEST_ORIGIN_LOAD after a portable load: the clock starts here)
             break;
-        case fixed_seed::LoadGate::kTimedOut: LOG("[test] WWHD_TEST_FIXED_SEED: portable state: no stage change seen"); break;
+        case fixed_seed::LoadGate::kTimedOut: LOG("[test] PMCS_TEST_FIXED_SEED: portable state: no stage change seen"); break;
         default: break;
         }
         // the loading frames (2026-11-15, true 60 pairs): the seeds, the particle seed and mCounter0 are held at their
@@ -2582,9 +2995,9 @@ void service(Cpu* c) {
         // so a run with another loading length started its actors from another random state (the seagulls and the
         // grass-cutting NPC parted in about one run in three). Held per frame, the new stage starts from the same state
         // however long the load took.
-        // Opt-in (WWHD_TEST_LOAD_SEED_HOLD=1: the true 60 pair scripts), so the cliff check's references, made with the
+        // Opt-in (PMCS_TEST_LOAD_SEED_HOLD=1: the true 60 pair scripts), so the cliff check's references, made with the
         // seeds written only at the load's start and arrival, stay valid.
-        static const bool hold_on = getenv("WWHD_TEST_LOAD_SEED_HOLD") && atoi(getenv("WWHD_TEST_LOAD_SEED_HOLD"));
+        static const bool hold_on = getenv("PMCS_TEST_LOAD_SEED_HOLD") && atoi(getenv("PMCS_TEST_LOAD_SEED_HOLD"));
         if (hold_on) {  // a test warp's stage change, the same way (g_fixed_seed_warp above)
             static bool game_load = false;  // the gate follows one of the game's own stage changes, not a test warp
             if (g_warp_gate_req.exchange(false)) g_fixed_seed_warp.start(ld32(GD(0x101FF560)), interp::logic_steps()), game_load = false;
@@ -2597,7 +3010,7 @@ void service(Cpu* c) {
             // a stage loads, and on the new stage's first actor frame) is the loading start; the gate fires kLoading on
             // that step at once
             {
-                // with WWHD_TEST_LOAD_QUIET: the gate starts at the game's scene-change request
+                // with PMCS_TEST_LOAD_QUIET: the gate starts at the game's scene-change request
                 // instead, the next stage's enable (dStage_nextStage_c, set by dStage_changeScene / the event's scene
                 // change) rising with no gate running, so its phase 1 covers the old stage's fade-out and the quiet
                 // in-between passes apply there as at a test warp (the mTimer detection alone started at phase 2: B
@@ -2610,7 +3023,7 @@ void service(Cpu* c) {
                     game_load = true;
                     char nm[9] = {};
                     for (int i = 0; i < 8; i++) nm[i] = (char)ld8(kNextStage + i);
-                    LOG("[test] WWHD_TEST_LOAD_QUIET: stage change requested (next stage %s room %d point %d): followed from "
+                    LOG("[test] PMCS_TEST_LOAD_QUIET: stage change requested (next stage %s room %d point %d): followed from "
                         "logic step %llu, mTimer %u", nm, (int)(int8_t)ld8(kNextStage + 10), (int)(int16_t)ld16(kNextStage + 8),
                         (unsigned long long)wst, ld32(GD(0x101FF560)));
                 }
@@ -2642,16 +3055,16 @@ void service(Cpu* c) {
             case fixed_seed::LoadGate::kArrived:
                 apply_fixed_seed(game_load ? "stage change: first frame in the new stage" : "test warp: first frame in the new stage");
                 st32(GD(0x101FF558), 8192u);
-                LOG("[test] WWHD_TEST_FIXED_SEED: %s: g_Counter.mCounter0 8192", what);
+                LOG("[test] PMCS_TEST_FIXED_SEED: %s: g_Counter.mCounter0 8192", what);
                 if (const uint64_t from = g_warp_load_from.exchange(0)) {
                     g_warp_paused += wst - from;
                     LOG("[test] %s: scenario clock paused over logic steps %llu-%llu", what, (unsigned long long)from,
                         (unsigned long long)(wst - 1));
                 }
-                LOG("[test] WWHD_TEST_FIXED_SEED: %s: seeds held over %llu loading frame(s)", what, (unsigned long long)wheld);
+                LOG("[test] PMCS_TEST_FIXED_SEED: %s: seeds held over %llu loading frame(s)", what, (unsigned long long)wheld);
                 wheld = 0;
                 break;
-            case fixed_seed::LoadGate::kTimedOut: LOG("[test] WWHD_TEST_FIXED_SEED: %s: no stage change seen", what); break;
+            case fixed_seed::LoadGate::kTimedOut: LOG("[test] PMCS_TEST_FIXED_SEED: %s: no stage change seen", what); break;
             default: break;
             }
             if (g_fixed_seed_warp.phase == 2 && wst != wheld_step) {
@@ -2671,7 +3084,7 @@ void service(Cpu* c) {
                                   GD(0x104B5730), GD(0x101FF558), GD(0x101FF560));
                 ++held;
             } else if (!g_fixed_seed_load.phase && held) {
-                LOG("[test] WWHD_TEST_FIXED_SEED: portable state: seeds held over %llu loading frame(s)", (unsigned long long)held);
+                LOG("[test] PMCS_TEST_FIXED_SEED: portable state: seeds held over %llu loading frame(s)", (unsigned long long)held);
                 held = 0;
             }
         }
@@ -2680,8 +3093,8 @@ void service(Cpu* c) {
     watch_arrival(c);
     controller_reapply::service(c);
     guestmods::service(c);  // story layouts dropped by a load: built for the loaded item screen
-    // test aid: WWHD_STATE_DUMP=n dumps the n TV frames after each save/load (state_<save|load><slot>_<k>.png)
-    static const int dump = getenv("WWHD_STATE_DUMP") ? atoi(getenv("WWHD_STATE_DUMP")) : 0;
+    // test aid: PMCS_STATE_DUMP=n dumps the n TV frames after each save/load (state_<save|load><slot>_<k>.png)
+    static const int dump = getenv("PMCS_STATE_DUMP") ? atoi(getenv("PMCS_STATE_DUMP")) : 0;
     if (int slot = g_save_req.load()) {
         if (do_save(slot)) {
             g_save_req = 0;
@@ -2701,11 +3114,11 @@ void service(Cpu* c) {
             g_last_load_frame = render::frame_count();
             g_last_load_step = interp::logic_steps();
             g_last_load_counter = ld32(GD(0x101FF560));  // g_Counter.mTimer: the game's own step counter, part of the state
-            // test aid WWHD_TEST_STATE_KEEPS_RANDOM=1 (with WWHD_TEST_FIXED_SEED): a full state is the whole game, its random
+            // test aid PMCS_TEST_STATE_KEEPS_RANDOM=1 (with PMCS_TEST_FIXED_SEED): a full state is the whole game, its random
             // seeds and counters included; kept as loaded, a run resumed from it goes on as the run that saved it did (a
             // take resumed from a state: the same pictures and sound). Without it the seeds are set again, as before.
-            static const bool keep = fixed_seed::enabled_value(getenv("WWHD_TEST_STATE_KEEPS_RANDOM"));
-            if (keep && g_fixed_seed) LOG("[test] WWHD_TEST_STATE_KEEPS_RANDOM: full state loaded: its random state kept (cM_rnd seeds %u %u %u)",
+            static const bool keep = fixed_seed::enabled_value(getenv("PMCS_TEST_STATE_KEEPS_RANDOM"));
+            if (keep && g_fixed_seed) LOG("[test] PMCS_TEST_STATE_KEEPS_RANDOM: full state loaded: its random state kept (cM_rnd seeds %u %u %u)",
                                           ld32(GD(0x101FF9D4)), ld32(GD(0x101FF9D4) + 4), ld32(GD(0x101FF9D4) + 8));
             else apply_fixed_seed("full state loaded");
         } // g_Counter.mTimer is guest state; a refused load must not advance these markers.
@@ -2777,7 +3190,7 @@ void service_warp(Cpu* c) {
     char name[8] = {};
     memcpy(name, p.w.stage.data(), std::min<size_t>(p.w.stage.size(), 7));
     // the current stage's layer when staying in it; otherwise the game picks the layer (-1)
-    const int8_t layer = p.w.layer >= 0 ? (int8_t)p.w.layer  // (test aid: WWHD_TEST_WARP_AT's layer field)
+    const int8_t layer = p.w.layer >= 0 ? (int8_t)p.w.layer  // (test aid: PMCS_TEST_WARP_AT's layer field)
                          : p.w.stage == stage_name() ? (int8_t)ld8(kStartStage + 11) : -1;
     uint16_t point = (uint16_t)(int16_t)p.w.point;
     if (p.w.at_position) {
@@ -2873,8 +3286,8 @@ LinkPlace link_place() {
 
 }  // namespace ss
 
-// tests (WWHD_TEST_ORIGIN_RESEED with WWHD_TEST_FIXED_SEED): the fixed seeds and g_Counter again at the scenario's origin
-// (input_sdl / input.mm, WWHD_TEST_ORIGIN_LOAD), so that two runs whose state load landed at another phase of the
+// tests (PMCS_TEST_ORIGIN_RESEED with PMCS_TEST_FIXED_SEED): the fixed seeds and g_Counter again at the scenario's origin
+// (input_sdl / input.mm, PMCS_TEST_ORIGIN_LOAD), so that two runs whose state load landed at another phase of the
 // frame counter (true 60 pairs: the N-step run boots at another pass rate) start the scenario from the same RNG and
 // counter state
 namespace ax { void step_clock_origin(); }  // hle/ax.cpp
@@ -2885,8 +3298,8 @@ uint64_t test_scenario_paused(uint64_t now) {
     return g_warp_paused.load() + (from && now > from ? now - from : 0);
 }
 void test_origin_reseed() {
-    if (!getenv("WWHD_TEST_ORIGIN_RESEED") || !g_fixed_seed) return;
-    apply_fixed_seed("scenario origin (WWHD_TEST_ORIGIN_RESEED)");
+    if (!getenv("PMCS_TEST_ORIGIN_RESEED") || !g_fixed_seed) return;
+    apply_fixed_seed("scenario origin (PMCS_TEST_ORIGIN_RESEED)");
     // (fixed_seed::apply derives mCounter0 from mTimer, which the load phase shifts too: a constant here)
     st32(GD(0x101FF558), 4096u);
     // the sound system's own random state: JAIZelBasic::getRandomU32's seed (jai_rng_seed) and its TRandom_enough_
@@ -2907,25 +3320,25 @@ void test_origin_reseed() {
         st32(r, seed);
         st32(r + 4, 0);
     }
-    LOG("[test] WWHD_TEST_ORIGIN_RESEED: g_Counter.mCounter0 4096, sound RNG (seed, voice TRandom %s) at the origin",
+    LOG("[test] PMCS_TEST_ORIGIN_RESEED: g_Counter.mCounter0 4096, sound RNG (seed, voice TRandom %s) at the origin",
         in_mem2(basic) ? "set" : "absent");
-    // the AX step clock's phase (hle/ax.cpp, WWHD_TEST_STEP_CLOCK): its ninths accumulator again at 0, so both runs give
+    // the AX step clock's phase (hle/ax.cpp, PMCS_TEST_STEP_CLOCK): its ninths accumulator again at 0, so both runs give
     // the scenario's 30 Hz frames the same 11 / 12 AX-frame pattern from the origin on (mdP2r: a sub-BGM fanfare started
     // after the origin ended a frame apart, the two runs' boots having left the accumulator at another phase)
     ax::step_clock_origin();
-    // test aid (true 60 pixel pairs) WWHD_TEST_ORIGIN_TIMER=v: g_Counter.mTimer = v at the origin. Two runs whose state
+    // test aid (true 60 pixel pairs) PMCS_TEST_ORIGIN_TIMER=v: g_Counter.mTimer = v at the origin. Two runs whose state
     // load landed a frame apart reach the origin with mTimer one apart (compare60's origin-clock gate); the timer drives
     // world animation, so their pictures differ on every frame even with the logic otherwise equal. v must lie far from
     // the run's own mTimer (the stage-change detection above takes a standing mTimer for a loading start).
-    if (const char* tv = getenv("WWHD_TEST_ORIGIN_TIMER")) {
+    if (const char* tv = getenv("PMCS_TEST_ORIGIN_TIMER")) {
         const uint32_t was = ld32(GD(0x101FF560));
         const uint32_t v = (uint32_t)strtoul(tv, nullptr, 10);
         st32(GD(0x101FF560), v);
-        LOG("[test] WWHD_TEST_ORIGIN_TIMER: g_Counter.mTimer %u (was %u) at the origin", v, was);
+        LOG("[test] PMCS_TEST_ORIGIN_TIMER: g_Counter.mTimer %u (was %u) at the origin", v, was);
     }
-    // test aid WWHD_TEST_ORIGIN_MEMDUMP=path: guest memory 10000000-50000000 at the origin (after the reseeds above),
+    // test aid PMCS_TEST_ORIGIN_MEMDUMP=path: guest memory 10000000-50000000 at the origin (after the reseeds above),
     // sparse: records {u32 address, 64 KiB} for the blocks that are not all zero
-    if (const char* mp = getenv("WWHD_TEST_ORIGIN_MEMDUMP")) {
+    if (const char* mp = getenv("PMCS_TEST_ORIGIN_MEMDUMP")) {
         if (FILE* f = fopen(mp, "wb")) {
             constexpr uint32_t kBlock = 0x10000;
             size_t n = 0;
@@ -2944,8 +3357,9 @@ void test_origin_reseed() {
                 n++;
             }
             fclose(f);
-            LOG("[test] WWHD_TEST_ORIGIN_MEMDUMP: %zu non-zero 64 KiB blocks to %s", n, mp);
+            LOG("[test] PMCS_TEST_ORIGIN_MEMDUMP: %zu non-zero 64 KiB blocks to %s", n, mp);
         }
     }
 }
 }  // namespace ss
+

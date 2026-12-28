@@ -125,8 +125,8 @@ void display_init();
 void present_screens();
 void request_present_dump(const std::string& path);
 
-// enhancement, toggled in game (Graphics menu or 8; WWHD_FXAA=1 starts with it on)
-static std::atomic<bool> g_fxaa{[] { const char* e = getenv("WWHD_FXAA"); return e && atoi(e) != 0; }()};
+// enhancement, toggled in game (Graphics menu or 8; PMCS_FXAA=1 starts with it on)
+static std::atomic<bool> g_fxaa{[] { const char* e = getenv("PMCS_FXAA"); return e && atoi(e) != 0; }()};
 bool fxaa_enabled() { return g_fxaa.load(std::memory_order_relaxed); }
 void set_fxaa(bool v) { g_fxaa = v; LOG("[gfx] edge smoothing (FXAA) %s", v ? "on" : "off"); }
 
@@ -205,7 +205,7 @@ static void track_gpu_time(id<MTLCommandBuffer> cb) {
     const uint64_t token = commandToken;
     // Keep explicit profiler diagnostics, but add no timing completion handler while hidden.
     static const bool diagnostic = [] {
-        const char* p = getenv("WWHD_PROFILE"); return p && !strcmp(p, "1");
+        const char* p = getenv("PMCS_PROFILE"); return p && !strcmp(p, "1");
     }();
     if (token) {
         bool stored = false;
@@ -227,7 +227,7 @@ void end_encoder() {
         R.enc = nil;
         // submit work in chunks so the GPU starts while the frame is still being built (like the
         // hardware command processor), instead of all at once on swap
-        static const bool chunked = getenv("WWHD_NO_CHUNK") == nullptr;
+        static const bool chunked = getenv("PMCS_NO_CHUNK") == nullptr;
         if (chunked && g_draws_since_commit >= 256 && R.cmd) {
             void pool_retire(id<MTLCommandBuffer> cmd);
             pool_retire(R.cmd);
@@ -390,9 +390,9 @@ void copy_to_scan(uint32_t cb, uint32_t target) {
     if (target & 1) ::mods::draw_overlay(command_buffer(), scr.tex);  // HUD of gameplay mods (stamina wheel)
 }
 
-// debug: WWHD_DUMP_FRAMES=100,300 writes the TV image of those frames to frame_<n>.png
-static const auto g_dump_frames = capture_schedule::parse(getenv("WWHD_DUMP_FRAMES"));
-static const auto g_dump_load_frames = capture_schedule::parse(getenv("WWHD_DUMP_LOAD_FRAMES"));
+// debug: PMCS_DUMP_FRAMES=100,300 writes the TV image of those frames to frame_<n>.png
+static const auto g_dump_frames = capture_schedule::parse(getenv("PMCS_DUMP_FRAMES"));
+static const auto g_dump_load_frames = capture_schedule::parse(getenv("PMCS_DUMP_LOAD_FRAMES"));
 
 // async: write the file when the GPU gets there instead of stalling (keeps frame timing intact)
 void set_tv_format(uint32_t gx2Format, bool tv) {
@@ -551,7 +551,7 @@ static void dump_tv(const std::string& stem) {
     dump_texture(R.tv.tex, (stem + ".png").c_str(), true, R.tv.srgb);
     if (R.drc.tex)
         dump_texture(R.drc.tex, (stem + "_drc.png").c_str(), true, R.drc.srgb);
-    static const bool present = getenv("WWHD_DUMP_PRESENT") != nullptr;
+    static const bool present = getenv("PMCS_DUMP_PRESENT") != nullptr;
     if (present) request_present_dump(stem + "_present.png");
 }
 
@@ -568,16 +568,16 @@ void cache_warm_step();
 
 void swap() {
     cache_warm_step();
-    static bool sync_gpu = getenv("WWHD_SYNC_GPU") != nullptr;  // debug: no CPU/GPU overlap
+    static bool sync_gpu = getenv("PMCS_SYNC_GPU") != nullptr;  // debug: no CPU/GPU overlap
     if (sync_gpu) wait_idle();
     end_encoder();
     if (log_this_frame()) LOG("[frame] end %llu", (unsigned long long)R.frame);
     R.frame++;
     latch_res_scale();
-    static const bool passDumps = capture_schedule::pass_select(getenv("WWHD_DUMP_PASS")) != -2;
-    if (passDumps) {  // test aid WWHD_DUMP_PASS: the pass the swap named (gx2_core.cpp)
+    static const bool passDumps = capture_schedule::pass_select(getenv("PMCS_DUMP_PASS")) != -2;
+    if (passDumps) {  // test aid PMCS_DUMP_PASS: the pass the swap named (gx2_core.cpp)
         if (capture_schedule::g_pass_dump) dump_tv(capture_schedule::stem(capture_schedule::g_pass_dump - 1, false));
-    } else if (const uint64_t scripted = fixed_seed::script_frame(R.frame);  // (TV frame unless WWHD_TEST_FIXED_SEED)
+    } else if (const uint64_t scripted = fixed_seed::script_frame(R.frame);  // (TV frame unless PMCS_TEST_FIXED_SEED)
         capture_schedule::contains(g_dump_frames, scripted))
         dump_tv(capture_schedule::stem(scripted, false));
     const uint64_t loaded = g_dump_load_frames.empty() ? 0 : ss::last_load_frame();
@@ -627,7 +627,7 @@ extern uint64_t g_stat_invalidates, g_stat_invalidated_surfaces;
 void invalidate(uint32_t flags, uint32_t addr, uint32_t size) {
     g_stat_invalidates++;
     static int logged = 0;
-    if (getenv("WWHD_LOG_INVALIDATE") && (flags & 0x2) && logged++ < 400)
+    if (getenv("PMCS_LOG_INVALIDATE") && (flags & 0x2) && logged++ < 400)
         LOG("[inval] frame %llu flags %X addr %08X size %X", (unsigned long long)R.frame, flags, addr, size);
     // GX2_INVALIDATE_MODE_TEXTURE (0x2): the CPU wrote texture data; force a full check of surfaces in
     // range on next use. Uniform/attribute/shader invalidations need nothing here.
@@ -650,7 +650,7 @@ void invalidate(uint32_t flags, uint32_t addr, uint32_t size) {
             s->dirty = true;
             g_stat_invalidated_surfaces++;
             static int lg = 0;
-            if (getenv("WWHD_LOG_INVALIDATE") && lg++ < 300)
+            if (getenv("PMCS_LOG_INVALIDATE") && lg++ < 300)
                 LOG("[inval]   marks %08X %ux%u fmt %X size %X (range %08X+%X)", a, s->width, s->height, s->format, s->dataSize, addr, size);
         }
 }

@@ -83,11 +83,11 @@ struct KeepCpu{Cpu* cpu;Cpu saved;explicit KeepCpu(Cpu*c):cpu(c),saved(*c){}~Kee
 uint32_t heap_size(Cpu*c,uint32_t h){return guest_heap::size(c,h,invoke);}
 uint32_t heap_free(Cpu*c,uint32_t h){return guest_heap::free_size(c,h,invoke);}
 
-bool talk_trace(){const char* value=std::getenv("WWHD_MOD_ACTOR_TALK_TRACE");return value&&std::strcmp(value,"1")==0;}
-bool heap_trace(){const char* value=std::getenv("WWHD_MOD_ACTOR_HEAPS");return value&&std::strcmp(value,"1")==0;}
+bool talk_trace(){const char* value=std::getenv("PMCS_MOD_ACTOR_TALK_TRACE");return value&&std::strcmp(value,"1")==0;}
+bool heap_trace(){const char* value=std::getenv("PMCS_MOD_ACTOR_HEAPS");return value&&std::strcmp(value,"1")==0;}
 using HeapSnapshot=std::array<std::pair<uint32_t,uint32_t>,4>;
 HeapSnapshot heaps(Cpu*c){HeapSnapshot out{};const uint32_t getter[]={GC(0x025E3268),GC(0x025E2FBC),GC(0x025EE048),GC(0x025EE060)};for(unsigned i=0;i<4;++i){out[i].first=call(c,getter[i],{});out[i].second=heap_free(c,out[i].first);}return out;}
-// WWHD_MOD_ACTOR_HEAPS=1 also samples the four game heaps every 15 logic ticks: their size, free bytes and the
+// PMCS_MOD_ACTOR_HEAPS=1 also samples the four game heaps every 15 logic ticks: their size, free bytes and the
 // lowest free seen in the current stage and room (the building budget's measurements; nothing else reads it)
 // the heaps the game loads archives into (backing) and builds their resource tables in (table): measured only while
 // the game hands them over (a stage's heap may be gone later), the lowest free per stage and room
@@ -286,8 +286,8 @@ story_enemy_ownership::ModCollider classify_combat_collider(uint32_t object){
 // Opt-in proof bookkeeping only: bounded host storage, never simulation state.
 struct HeadingProof {uint32_t actor=0,process=0;uint64_t serial=0;bool selected=false;};
 std::array<HeadingProof,128> heading_proofs{};
-bool heading_enabled(){static const bool enabled=[](){const char*v=std::getenv("WWHD_MOD_ACTOR_HEADING_TRACE");return v&&std::strcmp(v,"1")==0;}();return enabled;}
-uint64_t heading_start(){static const uint64_t start=[](){const char*v=std::getenv("WWHD_MOD_ACTOR_HEADING_START");return v?std::min<uint64_t>(std::strtoull(v,nullptr,10),1000000):0;}();return start;}
+bool heading_enabled(){static const bool enabled=[](){const char*v=std::getenv("PMCS_MOD_ACTOR_HEADING_TRACE");return v&&std::strcmp(v,"1")==0;}();return enabled;}
+uint64_t heading_start(){static const uint64_t start=[](){const char*v=std::getenv("PMCS_MOD_ACTOR_HEADING_START");return v?std::min<uint64_t>(std::strtoull(v,nullptr,10),1000000):0;}();return start;}
 HeadingProof* heading_proof(uint32_t actor){if(!heading_enabled())return nullptr;const uint32_t process=ld32(actor+4);for(auto&entry:heading_proofs)if(entry.actor==actor&&entry.process==process)return &entry;for(auto&entry:heading_proofs)if(!entry.actor){entry={actor,process,0,false};return &entry;}return nullptr;}
 void heading_execute(uint32_t actor){auto*p=heading_proof(actor);if(!p||!p->selected)return;const auto position=point(actor+0x314);const auto morf=ld32(actor+Morf);
     LOG("[mod_actor_heading] phase=execute actor=%08X process=%u serial=%llu yaw=%d pos=%.6f,%.6f,%.6f clipframe=%.6f",actor,p->process,static_cast<unsigned long long>(p->serial),int(int16_t(ld16(actor+0x32A))),double(position.x),double(position.y),double(position.z),morf?double(number(morf+0x9C)):0.);
@@ -504,7 +504,7 @@ void morph_from_put(uint32_t a,uint32_t morf){  // before a calc of the actor's 
 // so clip = from + (blended - from) / weight. On the first draw (weight 0) it keeps the held place; one frame later it is
 // the clip's.
 void step_joint(uint32_t a,uint32_t morf,unsigned i){
-    static const bool blend=[]{const char*v=std::getenv("WWHD_STEP_JOINTS_BLEND");return v&&*v=='1';}();  // test aid: blended as before
+    static const bool blend=[]{const char*v=std::getenv("PMCS_STEP_JOINTS_BLEND");return v&&*v=='1';}();  // test aid: blended as before
     if(blend)return;
     const auto it=morph_from.find(a);if(it==morph_from.end()||it->second.process!=ld32(a+4))return;
     const float w=number(morf+0xB0);if(!(w>1e-3f)||!(w<1.f)||it->second.transforms.size()<size_t(i+1)*32)return;
@@ -547,9 +547,9 @@ void pose_evaluate(Cpu*c,uint32_t a,uint32_t morf){
     KeepCpu keep(c);PoseScope scope(morf);if(!scope.root)return;
     morph_from_put(a,morf);call(c,GC(0x025E55A0),{morf});pose_done(a,morf);number(morf+0xB4,number(morf+0xB0));
 }
-// WWHD_MOD_ACTOR_POSE_CHECK=1: how far the bones' places computed here are from the game's own matrices (once a second)
+// PMCS_MOD_ACTOR_POSE_CHECK=1: how far the bones' places computed here are from the game's own matrices (once a second)
 void pose_check(uint32_t a,uint32_t model){
-    static const bool on=[]{const char*v=std::getenv("WWHD_MOD_ACTOR_POSE_CHECK");return v&&*v=='1';}();static unsigned n=0;if(!on||++n%30)return;
+    static const bool on=[]{const char*v=std::getenv("PMCS_MOD_ACTOR_POSE_CHECK");return v&&*v=='1';}();static unsigned n=0;if(!on||++n%30)return;
     const uint32_t joints=ld32(model+0x2C),matrices=joints?ld32(joints+0x10):0;if(!matrices)return;double worst=0;unsigned at=0;
     for(unsigned i=0;i<pose_pass.bones;++i){const auto& p=pose_pass.places[i].position;for(unsigned r=0;r<3;++r){double v=number(a+Matrix+r*16+12);for(unsigned k=0;k<3;++k)v+=double(number(a+Matrix+r*16+k*4))*p[k]*number(a+0x330+k*4);const double e=std::fabs(v-number(matrices+i*48+r*16+12));if(e>worst){worst=e;at=i;}}}
     LOG("[mod_actor_pose] check actor=%08X bones=%u posed=%u worst=%.4f units at bone %u",a,pose_pass.bones,unsigned(ld32(rig_block(a)+Posed)),worst,at);
@@ -597,7 +597,7 @@ bool water_step(Cpu*c,uint32_t actor,Decl&d,bool initialize){
     if(swept.blocked){state.position.x=previous.x+swept.allowed_delta.x;state.position.z=previous.z+swept.allowed_delta.z;state.velocity.x=swept.allowed_delta.x*30;state.velocity.z=swept.allowed_delta.z*30;state.residual.x=state.residual.z=0;}
     if(config.anchored&&std::hypot(double(state.position.x)-config.anchor.x,double(state.position.z)-config.anchor.z)>config.anchor_radius){state.position.x=previous.x;state.position.z=previous.z;state.velocity.x=state.velocity.z=0;state.residual.x=state.residual.z=0;}
     water_state(actor,state);point(actor+0x314,{state.position.x,state.position.y,state.position.z});for(unsigned i=0;i<3;++i){const float degrees=i==0?state.rotation.x:i==1?state.rotation.y:state.rotation.z;st16(actor+0x328+i*2,uint16_t(int32_t(degrees*32768.f/180.f)));}
-    const char*trace=std::getenv("WWHD_WORLD_COLLISION_TRACE");if(trace&&std::strcmp(trace,"1")==0&&ld32(actor+story_world_collision::native::State+12)%30==0)LOG("[world_motion] actor=%08X id=%s x=%.4f y=%.4f z=%.4f pitch=%.4f roll=%.4f vx=%.4f vz=%.4f wave=%.4f wind_x=%.4f wind_z=%.4f blocked=%u",actor,spec.id.c_str(),double(state.position.x),double(state.position.y),double(state.position.z),double(state.rotation.x),double(state.rotation.z),double(state.velocity.x),double(state.velocity.z),double(samples.center),double(wind.x),double(wind.z),unsigned(swept.blocked));
+    const char*trace=std::getenv("PMCS_WORLD_COLLISION_TRACE");if(trace&&std::strcmp(trace,"1")==0&&ld32(actor+story_world_collision::native::State+12)%30==0)LOG("[world_motion] actor=%08X id=%s x=%.4f y=%.4f z=%.4f pitch=%.4f roll=%.4f vx=%.4f vz=%.4f wave=%.4f wind_x=%.4f wind_z=%.4f blocked=%u",actor,spec.id.c_str(),double(state.position.x),double(state.position.y),double(state.position.z),double(state.rotation.x),double(state.rotation.z),double(state.velocity.x),double(state.velocity.z),double(samples.center),double(wind.x),double(wind.z),unsigned(swept.blocked));
     return true;
 }
 bool grapple_update(Cpu*c,uint32_t actor,Decl&d){
@@ -841,8 +841,8 @@ void emitter_step(Cpu*c,uint32_t a,const Decl&d){
         LOG("[mod_actor] %s:%s emitter %s runs (emitter %08X)",d.mod.c_str(),d.spec.id.c_str(),std::string(e.effect->name).c_str(),particle_emitter::emitter_of(block));
     }
     particle_emitter::step(block,e,at,yaw);
-    // WWHD_PARTICLE_TRACE=1: each emitter's state every 5 s (its emitter, flags +0x254, max frame +0x5C, rate +0x34)
-    static const bool trace=std::getenv("WWHD_PARTICLE_TRACE")!=nullptr;
+    // PMCS_PARTICLE_TRACE=1: each emitter's state every 5 s (its emitter, flags +0x254, max frame +0x5C, rate +0x34)
+    static const bool trace=std::getenv("PMCS_PARTICLE_TRACE")!=nullptr;
     if(trace){static std::unordered_map<uint32_t,unsigned> steps;unsigned&n=steps[a];if(n++%150==0){const uint32_t em=particle_emitter::emitter_of(block);
         LOG("[mod_actor] %s:%s emitter %s state: emitter %08X flags %08X max_frame %d rate %.2f",d.mod.c_str(),d.spec.id.c_str(),std::string(e.effect->name).c_str(),em,em?ld32(em+0x254):0,em?int32_t(ld32(em+0x5C)):0,em?double(u32_as_f32(ld32(em+0x34))):0.0);}}
 }
@@ -907,7 +907,7 @@ if(ld16(a+0xF8)==1){
 }
 if(d->mod=="world-objects-w0"){story_world_collision::proof::pose(c,a,call);transform(a);if(!story_world_collision::proof::move(c,a,call)){result(c,1);return;}}else{if(d->spec.water_object()&&!water_step(c,a,*d,false)){retire_world(c,a);fail_create(a);result(c,1);return;}transform(a);if(const uint32_t morf=ld32(a+Morf),rig=morf?rig_block(a):0;rig&&(ld32(rig+Posed)||d->posed)){pose_evaluate(c,a,morf);pose_check(a,ld32(a+Model));if(d->posed&&!emit(c,a,BehaviorEvent::Posed)){result(c,1);return;}}if(d->body.active){const auto body=body_context(a,*d);mod_actor_body::place(c,body,play);mod_actor_body::move_ride(c,body);}if(d->spec.world_object()&&!story_world_collision::native::move(c,a,world_identity(a,*d),call)){retire_world(c,a);fail_create(a);result(c,1);return;}if(d->spec.world_object()&&!grapple_update(c,a,*d)){retire_world(c,a);fail_create(a);result(c,1);return;}}heading_scope.complete=true;result(c,1);}
 void trace_pose(uint32_t actor,uint32_t model,uint32_t morf){
-    static int remaining=[](){const char* value=std::getenv("WWHD_MOD_ACTOR_POSE_TRACE");return value?std::clamp(std::atoi(value),0,120):0;}();
+    static int remaining=[](){const char* value=std::getenv("PMCS_MOD_ACTOR_POSE_TRACE");return value?std::clamp(std::atoi(value),0,120):0;}();
     if(!remaining||!morf)return;const uint32_t joints=ld32(model+0x2C),matrix=joints?ld32(joints+0x10):0;const unsigned count=joints?ld16(joints+0x2C):0;
     if(!matrix||!count||count>kMaxBones)return;--remaining;
     const uint32_t data=ld32(model+0xAC),resource=data?ld32(data+8):0;
@@ -932,7 +932,7 @@ struct DistantClipScope {
 // on actor updates. New islands have no retail shore-sound actor to tick the shared clock.
 struct CoastDrawScope {
  uint32_t opa=0,xlu=0;bool active=false;
- CoastDrawScope(Cpu*c,uint32_t actor,uint32_t model,bool enabled){if(!enabled)return;const uint32_t play=call(c,GC(0x025200D4),{}),btk=ld32(actor+0x854);const uint32_t data=ld32(model+0xAC);if(!play||!btk||!data)return;const float phase=ldf32(btk+4);c->f[1].ps0=phase;call(c,GC(0x025E7FC4),{btk,data});const char*trace=std::getenv("WWHD_WORLD_VISUAL_TRACE");const unsigned tick=ld32(actor+Userdata);if(trace&&std::strcmp(trace,"1")==0&&(tick<4||tick%300==0))LOG("[world_foam] actor=%08X phase=%.3f sample_frame=%.3f binding=%08X backend=%08X",actor,double(phase),double(ldf32(btk+4)),ld32(data+0x44),btk+0x10);opa=ld32(GD(0x104B4634));xlu=ld32(GD(0x104B4638));st32(GD(0x104B4634),ld32(play+GI(0x5D70)));st32(GD(0x104B4638),ld32(play+GI(0x5D74)));active=true;}
+ CoastDrawScope(Cpu*c,uint32_t actor,uint32_t model,bool enabled){if(!enabled)return;const uint32_t play=call(c,GC(0x025200D4),{}),btk=ld32(actor+0x854);const uint32_t data=ld32(model+0xAC);if(!play||!btk||!data)return;const float phase=ldf32(btk+4);c->f[1].ps0=phase;call(c,GC(0x025E7FC4),{btk,data});const char*trace=std::getenv("PMCS_WORLD_VISUAL_TRACE");const unsigned tick=ld32(actor+Userdata);if(trace&&std::strcmp(trace,"1")==0&&(tick<4||tick%300==0))LOG("[world_foam] actor=%08X phase=%.3f sample_frame=%.3f binding=%08X backend=%08X",actor,double(phase),double(ldf32(btk+4)),ld32(data+0x44),btk+0x10);opa=ld32(GD(0x104B4634));xlu=ld32(GD(0x104B4638));st32(GD(0x104B4634),ld32(play+GI(0x5D70)));st32(GD(0x104B4638),ld32(play+GI(0x5D74)));active=true;}
  ~CoastDrawScope(){if(active){st32(GD(0x104B4634),opa);st32(GD(0x104B4638),xlu);}}
 };
 // A game piece draws like the island draws it (daBg_Draw 02079D08): each part with its background light
@@ -958,7 +958,7 @@ void draw_piece(Cpu*c,uint32_t a,const PieceDraw&piece){
         if(piece.light[k]==0){BackgroundLists::Pause pause(lists);call(c,GC(0x025626A4),{env,0u,a+0x314,a+0x110});call(c,GC(0x02562F5C),{env,models[k],a+0x110});call(c,GC(0x025E2DE0),{models[k],0});continue;}
         call(c,GC(0x025626A4),{env,uint32_t(piece.light[k]),0u,a+0x110});call(c,GC(0x02562F5C),{env,models[k],a+0x110});call(c,GC(0x025E2DE0),{models[k],0});}
 }
-void draw(Cpu*c){uint32_t a=c->r[3];const auto*d=declaration(a);if(!d||!valid_actor(a)){result(c,1);return;}if(d->visual_role||!d->spec.distant.model.empty()){const uint32_t play=call(c,GC(0x025200D4),{}),link=play?ld32(play+GI(0x5B34)):0;const int room=link?int(int8_t(ld8(link+0x326))):-1;const float x=link?ldf32(link+0x314):NAN,z=link?ldf32(link+0x31C):NAN;const int square=std::isfinite(x)&&std::isfinite(z)?1+int(std::clamp(std::lround(z/100000.f),-3L,3L)+3)*7+int(std::clamp(std::lround(x/100000.f),-3L,3L)+3):-1;const bool visible=d->visual_role==1?room==int(int8_t(ld8(a+0x326)))&&square>0&&square!=int(d->spec.room):(!d->visual_role||room==int(int8_t(ld8(a+0x326))))&&square==int(d->spec.room);if(!visible){result(c,1);return;}}const int heading_before=int16_t(ld16(a+0x32A));if(!emit(c,a,BehaviorEvent::Draw)){result(c,1);return;}uint32_t m=ld32(a+Model);if(const auto*piece=piece_draw(*d)){if(m){DistantClipScope far_clip(c,d->visual_role==1||d->spec.background_drawn());draw_piece(c,a,*piece);}result(c,1);return;}if(m){uint32_t env=call(c,GC(0x02555D0C),{});call(c,GC(0x025626A4),{env,d->visual_role==2?2u:0u,d->visual_role==2?0u:a+0x314,a+0x110});if(d->body.active)mod_actor_body::tint(a,d->spec.body);if(d->visual_role==1)distant_fog(a+0x110);call(c,GC(0x02562F5C),{env,m,a+0x110});LookScope look_scope(a,m);DistantClipScope far_clip(c,d->visual_role==1||d->spec.cull_far>1,d->visual_role==1?500000.f:d->spec.cull_far*kCullUnit);CoastDrawScope coast_scope(c,a,m,d->visual_role==2);if(d->visual_role==2&&!coast_scope.active){result(c,1);return;}if(d->visual_role){const char*trace=std::getenv("WWHD_WORLD_VISUAL_TRACE");if(trace&&std::strcmp(trace,"1")==0){const uint32_t tick=ld32(a+Userdata)+1;st32(a+Userdata,tick);if(tick==1||tick%300==0)LOG("[world_visual] draw mod=%s id=%s role=%u actor=%08X pid=%u room=%d model=%08X",d->mod.c_str(),d->spec.id.c_str(),d->visual_role,a,ld32(a+4),int(int8_t(ld8(a+0x326))),m);}}mod_actor_shadow_proof::begin_model(m);if(const uint32_t morf=ld32(a+Morf)){PoseScope scope(morf);if(scope.root){morph_from_put(a,morf);call(c,GC(0x025E54D8),{morf});pose_done(a,morf);}}else call(c,GC(0x025E2DE0),{m,0});trace_pose(a,m,ld32(a+Morf));heading_draw(a,heading_before,m);mod_actor_shadow_proof::end_model();}result(c,1);}
+void draw(Cpu*c){uint32_t a=c->r[3];const auto*d=declaration(a);if(!d||!valid_actor(a)){result(c,1);return;}if(d->visual_role||!d->spec.distant.model.empty()){const uint32_t play=call(c,GC(0x025200D4),{}),link=play?ld32(play+GI(0x5B34)):0;const int room=link?int(int8_t(ld8(link+0x326))):-1;const float x=link?ldf32(link+0x314):NAN,z=link?ldf32(link+0x31C):NAN;const int square=std::isfinite(x)&&std::isfinite(z)?1+int(std::clamp(std::lround(z/100000.f),-3L,3L)+3)*7+int(std::clamp(std::lround(x/100000.f),-3L,3L)+3):-1;const bool visible=d->visual_role==1?room==int(int8_t(ld8(a+0x326)))&&square>0&&square!=int(d->spec.room):(!d->visual_role||room==int(int8_t(ld8(a+0x326))))&&square==int(d->spec.room);if(!visible){result(c,1);return;}}const int heading_before=int16_t(ld16(a+0x32A));if(!emit(c,a,BehaviorEvent::Draw)){result(c,1);return;}uint32_t m=ld32(a+Model);if(const auto*piece=piece_draw(*d)){if(m){DistantClipScope far_clip(c,d->visual_role==1||d->spec.background_drawn());draw_piece(c,a,*piece);}result(c,1);return;}if(m){uint32_t env=call(c,GC(0x02555D0C),{});call(c,GC(0x025626A4),{env,d->visual_role==2?2u:0u,d->visual_role==2?0u:a+0x314,a+0x110});if(d->body.active)mod_actor_body::tint(a,d->spec.body);if(d->visual_role==1)distant_fog(a+0x110);call(c,GC(0x02562F5C),{env,m,a+0x110});LookScope look_scope(a,m);DistantClipScope far_clip(c,d->visual_role==1||d->spec.cull_far>1,d->visual_role==1?500000.f:d->spec.cull_far*kCullUnit);CoastDrawScope coast_scope(c,a,m,d->visual_role==2);if(d->visual_role==2&&!coast_scope.active){result(c,1);return;}if(d->visual_role){const char*trace=std::getenv("PMCS_WORLD_VISUAL_TRACE");if(trace&&std::strcmp(trace,"1")==0){const uint32_t tick=ld32(a+Userdata)+1;st32(a+Userdata,tick);if(tick==1||tick%300==0)LOG("[world_visual] draw mod=%s id=%s role=%u actor=%08X pid=%u room=%d model=%08X",d->mod.c_str(),d->spec.id.c_str(),d->visual_role,a,ld32(a+4),int(int8_t(ld8(a+0x326))),m);}}mod_actor_shadow_proof::begin_model(m);if(const uint32_t morf=ld32(a+Morf)){PoseScope scope(morf);if(scope.root){morph_from_put(a,morf);call(c,GC(0x025E54D8),{morf});pose_done(a,morf);}}else call(c,GC(0x025E2DE0),{m,0});trace_pose(a,m,ld32(a+Morf));heading_draw(a,heading_before,m);mod_actor_shadow_proof::end_model();}result(c,1);}
 void resource_table(Cpu*c){
     const uint32_t info=c->r[3],key=c->r[4],heap=c->r[5];
     const uint32_t chars=key?ld32(key):0;
@@ -1022,9 +1022,9 @@ void backing_archive_wrapper(Cpu*c){
     // an archive of its kind may take (a game piece or kit model set PieceRoomLimit, a model ModelLimit). The limit is
     // the room's budget for all its pieces together; as the need of one 3 MB kit model or 5 MB building set it refused
     // them with up to 32 MiB free (issue #281: a watched kit model's new version, and island buildings, "backing heap
-    // reserve prevents loading" until something else freed room). Test: WWHD_TEST_BACKING_FREE=<bytes> caps the free
+    // reserve prevents loading" until something else freed room). Test: PMCS_TEST_BACKING_FREE=<bytes> caps the free
     // space the check sees (a fuller heap).
-    static const uint64_t test_free=[]{const char*e=std::getenv("WWHD_TEST_BACKING_FREE");return e?std::strtoull(e,nullptr,10):0ull;}();
+    static const uint64_t test_free=[]{const char*e=std::getenv("PMCS_TEST_BACKING_FREE");return e?std::strtoull(e,nullptr,10):0ull;}();
     const uint64_t seen=test_free?std::min<uint64_t>(before,test_free):before;
     const uint64_t own_bytes=budget::archive_need(actor_model_cache::archive_for("/vol/content/Common/Object/"+own->archive+".szs"));
     const uint64_t need=budget::BackingReserve+(own_bytes?own_bytes:piece_sets.contains(own->archive)?budget::PieceRoomLimit:own->rig.high?budget::DetailedModelLimit:budget::ModelLimit);

@@ -28,11 +28,11 @@ bool on_sea() {
 
 double g_game_ns = 0, g_zone_ns = 0;
 uint64_t g_calls = 0;
-// test aid: WWHD_CALM_TRACE=n logs every n-th call (once per logic step on the sea): where the player is, the
+// test aid: PMCS_CALM_TRACE=n logs every n-th call (once per logic step on the sea): where the player is, the
 // game's target and the one used, the sea's flat factor and wave scale, the water height of the sea grid at the
 // player, Link's procedure and height and the boat's height
 void trace(Cpu* c, uint32_t sea, uint32_t pos, float game, float used) {
-    static const int every = std::getenv("WWHD_CALM_TRACE") ? std::max(1, std::atoi(std::getenv("WWHD_CALM_TRACE"))) : 0;
+    static const int every = std::getenv("PMCS_CALM_TRACE") ? std::max(1, std::atoi(std::getenv("PMCS_CALM_TRACE"))) : 0;
     static unsigned n = 0;
     if (!every || n++ % unsigned(every)) return;
     static const uint32_t play = GD(0x1046F0B0);
@@ -52,7 +52,7 @@ void trace(Cpu* c, uint32_t sea, uint32_t pos, float game, float used) {
 }  // namespace
 
 extern "C" void hook_0246B848(Cpu* c) {
-    static const bool timing = std::getenv("WWHD_CALM_TRACE") != nullptr;
+    static const bool timing = std::getenv("PMCS_CALM_TRACE") != nullptr;
     const uint32_t sea = c->r[3], pos = c->r[4];
     const auto t0 = timing ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
     f_0246B848_orig(c);
@@ -67,7 +67,7 @@ extern "C" void hook_0246B848(Cpu* c) {
             if (used != game) c->f[1].ps0 = double(used);
         }
     }
-    if (timing) {  // the game's function and what the zones add, in ns per call (WWHD_CALM_TRACE)
+    if (timing) {  // the game's function and what the zones add, in ns per call (PMCS_CALM_TRACE)
         const auto t2 = std::chrono::steady_clock::now();
         g_game_ns += double(std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count());
         g_zone_ns += double(std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count());

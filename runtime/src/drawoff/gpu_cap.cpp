@@ -16,19 +16,19 @@ std::atomic<int64_t> g_frame_ns{0};  // GPU busy time per frame (ns; 0: not meas
 std::atomic<uint64_t> g_capped{0}, g_steps{0};
 
 int fill_percent() {
-    static const int v = [] { const char* e = getenv("WWHD_DRAWOFF_GPU_FILL"); return e ? std::clamp(atoi(e), 50, 200) : 100; }();
+    static const int v = [] { const char* e = getenv("PMCS_DRAWOFF_GPU_FILL"); return e ? std::clamp(atoi(e), 50, 200) : 100; }();
     return v;
 }
 }  // namespace
 
 bool on() {
     static const bool v = [] {
-        const char* e = cheapib::render_replay::env("WWHD_DRAWOFF_GPU_CAP");  // (the setting's set when not set)
+        const char* e = cheapib::render_replay::env("PMCS_DRAWOFF_GPU_CAP");  // (the setting's set when not set)
         const bool want = e && atoi(e) != 0;
-        if (want && !c2()) LOG("[drawoff] GPU cap (WWHD_DRAWOFF_GPU_CAP=1): off, needs c2 (WWHD_DRAWOFF=2)");
+        if (want && !c2()) LOG("[drawoff] GPU cap (PMCS_DRAWOFF_GPU_CAP=1): off, needs c2 (PMCS_DRAWOFF=2)");
         const bool r = want && c2();
         if (r)
-            LOG("[drawoff] GPU cap on (WWHD_DRAWOFF_GPU_CAP=1): a step plans at most the in-betweens the GPU draws with its logic "
+            LOG("[drawoff] GPU cap on (PMCS_DRAWOFF_GPU_CAP=1): a step plans at most the in-betweens the GPU draws with its logic "
                 "frame in the step ((n + 1) x GPU frame <= %d %% of the step; command buffers timed)", fill_percent());
         return r;
     }();

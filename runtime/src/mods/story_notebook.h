@@ -23,7 +23,7 @@ namespace input { struct PadState; }
 
 namespace story_notebook {
 
-// Results of the guest services (wwhd_guest.h: WWHD_QUEST_*): 0 not started, 1..254 the step
+// Results of the guest services (wwhd_guest.h: PMCS_QUEST_*): 0 not started, 1..254 the step
 // reached, 255 done, or an error.
 inline constexpr int32_t kResultNew = 0, kResultDone = 255, kResultInvalid = -1, kResultNoRoom = -2;
 

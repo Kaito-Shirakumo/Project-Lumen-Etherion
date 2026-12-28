@@ -337,6 +337,54 @@ HLE(coreinit, OSIsAddressRangeDCValid) { ret(c, 1); }
 
 #include "../savestate.h"
 #include "state_metadata_validation.h"
+namespace { std::unordered_map<uint32_t, ExpHeap> block_heaps; }
+static void write_exp(ss::Writer& w, uint32_t k, ExpHeap* h) {
+    w.u32(k);
+    w.u32(h->start);
+    w.u32(h->end);
+    w.u32((uint32_t)h->free.size());
+    for (auto& [a, n] : h->free) { w.u32(a); w.u32(n); }
+    std::vector<std::pair<uint32_t, std::pair<uint32_t, uint32_t>>> b(h->blocks.begin(), h->blocks.end());
+    std::sort(b.begin(), b.end());
+    w.u32((uint32_t)b.size());
+    for (auto& [u, v] : b) { w.u32(u); w.u32(v.first); w.u32(v.second); }
+}
+
+static void read_exp(ss::Reader& r, ExpHeap* h) {
+    h->start = r.u32();
+    h->end = r.u32();
+    uint32_t nf = r.u32();
+    for (uint32_t j = 0; j < nf && r.ok; j++) {
+        uint32_t a = r.u32();
+        h->free[a] = r.u32();
+    }
+    uint32_t nb = r.u32();
+    for (uint32_t j = 0; j < nb && r.ok; j++) {
+        uint32_t u = r.u32(), s = r.u32(), z = r.u32();
+        h->blocks[u] = {s, z};
+    }
+
+}
+
+// Separate section, same validation and wire layout as the expansion heaps.
+void block_ss_save(ss::Writer& w) {
+    std::lock_guard lock(g_mem_mutex);
+    w.u32(0); w.u32(0); w.u32(0);
+    w.u32(uint32_t(block_heaps.size()));
+    for (auto& [key, heap] : block_heaps) write_exp(w, key, &heap);
+    w.u32(0);
+}
+
+void block_ss_load(ss::Reader r) {
+    std::lock_guard lock(g_mem_mutex);
+    block_heaps.clear();
+    r.u32(); r.u32(); r.u32();
+    for (uint32_t n = r.u32(); n && r.ok; --n) {
+        const auto key = r.u32();
+        read_exp(r, &block_heaps[key]);
+    }
+}
+
 void mem_ss_save(ss::Writer& w) {
     std::lock_guard<std::mutex> lk(g_mem_mutex);
     w.u32(g_default_heap);
@@ -348,15 +396,7 @@ void mem_ss_save(ss::Writer& w) {
     w.u32((uint32_t)keys.size());
     for (uint32_t k : keys) {
         ExpHeap* h = g_exp[k];
-        w.u32(k);
-        w.u32(h->start);
-        w.u32(h->end);
-        w.u32((uint32_t)h->free.size());
-        for (auto& [a, n] : h->free) { w.u32(a); w.u32(n); }
-        std::vector<std::pair<uint32_t, std::pair<uint32_t, uint32_t>>> b(h->blocks.begin(), h->blocks.end());
-        std::sort(b.begin(), b.end());
-        w.u32((uint32_t)b.size());
-        for (auto& [u, v] : b) { w.u32(u); w.u32(v.first); w.u32(v.second); }
+        write_exp(w, k, g_exp[k]);
     }
     keys.clear();
     for (auto& [k, h] : g_frm) keys.push_back(k);
@@ -393,18 +433,7 @@ void mem_ss_load(ss::Reader& r) {
     for (uint32_t i = 0; i < n && r.ok; i++) {
         uint32_t k = r.u32();
         auto* h = new ExpHeap();
-        h->start = r.u32();
-        h->end = r.u32();
-        uint32_t nf = r.u32();
-        for (uint32_t j = 0; j < nf && r.ok; j++) {
-            uint32_t a = r.u32();
-            h->free[a] = r.u32();
-        }
-        uint32_t nb = r.u32();
-        for (uint32_t j = 0; j < nb && r.ok; j++) {
-            uint32_t u = r.u32(), s = r.u32(), z = r.u32();
-            h->blocks[u] = {s, z};
-        }
+        read_exp(r, h);
         g_exp[k] = h;
     }
     for (auto& [k, h] : g_frm) delete h;
@@ -417,7 +446,7 @@ void mem_ss_load(ss::Reader& r) {
 }
 
 // Block heaps keep their descriptor separate from the managed memory.
-namespace { std::unordered_map<uint32_t, ExpHeap> block_heaps; }
+
 HLE(coreinit, MEMInitBlockHeap) {
     std::lock_guard lock(g_mem_mutex);
     uint32_t handle = arg(c,0), start = arg(c,1), end = arg(c,2);

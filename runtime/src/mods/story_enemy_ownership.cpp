@@ -136,12 +136,12 @@ bool bomb_object(uint32_t object){if(!memory(object,0x48))return false;const uin
 // reflected with the shield defeats the Octorok); every other pair with an owned enemy stays refused.
 bool octorok_rock(uint32_t object){if(!memory(object,0x48))return false;const uint32_t stts=ld32(object+0x44);if(!memory(stts,0x14))return false;const uint32_t a=ld32(stts+0xC);return memory(a,0x1194)&&ld16(a+0xE)==0xE3&&ld32(a+0xB0)==6&&ld8(a+0x3DC)==6&&(object==a+0x94C||object==a+0xA78)&&stts==a+0x6B0&&ld32(a+0xB4)==GD(0x10033E10)&&ld32(stts+0x10)==ld32(a+4);}
 bool ignition_source(uint32_t object){if(!memory(object,0x48))return false;if(link_object(object))return true;if(projectile_enabled&&projectile_verifier)try{return projectile_verifier(object);}catch(...){}return false;}
-// test aid: WWHD_ENEMY_TRACE=1 logs what a rat's bomb blast meets (the first 64): the actor's
+// test aid: PMCS_ENEMY_TRACE=1 logs what a rat's bomb blast meets (the first 64): the actor's
 // profile and whether the game handles the hit (Link, the mod's enemies) or it is refused
-void trace_blast(uint32_t other,bool hits){static const bool on=[]{const char*v=std::getenv("WWHD_ENEMY_TRACE");return v&&*v=='1';}();static unsigned n=0;if(!on||n>=64)return;++n;
+void trace_blast(uint32_t other,bool hits){static const bool on=[]{const char*v=std::getenv("PMCS_ENEMY_TRACE");return v&&*v=='1';}();static unsigned n=0;if(!on||n>=64)return;++n;
  const uint32_t stts=memory(other,0x48)?ld32(other+0x44):0,a=memory(stts,0x14)?ld32(stts+0xC):0;LOG("[native_enemy] bomb blast meets actor %08X profile %04X: %s",a,memory(a,0x10)?unsigned(ld16(a+0xE)):0xFFFFu,hits?"hit":"refused");}
-// test aid: WWHD_PAIR_TRACE=1 logs refused pairs whose target is an owned enemy (attacker actor profile and parameters)
-bool pair_trace(){static const bool on=[]{const char*v=std::getenv("WWHD_PAIR_TRACE");return v&&*v=='1';}();return on;}
+// test aid: PMCS_PAIR_TRACE=1 logs refused pairs whose target is an owned enemy (attacker actor profile and parameters)
+bool pair_trace(){static const bool on=[]{const char*v=std::getenv("PMCS_PAIR_TRACE");return v&&*v=='1';}();return on;}
 void trace_refused(uint32_t at,uint32_t tg){if(!pair_trace()||!lookup_collider(tg)||!memory(at,0x48))return;const uint32_t s=ld32(at+0x44);const uint32_t a=memory(s,0x14)?ld32(s+0xC):0;static unsigned n=0;if(n++<400){bool projectile=false;if(projectile_verifier)try{projectile=projectile_verifier(at);}catch(...){}LOG("[enemy_pair] refused at=%08X actor=%08X profile=%04X params=%08X type=%08X power=%u link_projectile=%d target=%08X",at,a,memory(a,0x10)?unsigned(ld16(a+0xE)):0u,memory(a,0xB4)?ld32(a+0xB0):0u,ld32(at+0x10),unsigned(ld8(at+0x14)),int(projectile),tg);}}
 void trace_projectile(uint32_t at,uint32_t tg){if(!pair_trace()||!projectile_verifier||!lookup_collider(tg))return;bool own=false;try{own=projectile_verifier(at);}catch(...){}static unsigned n=0;if(own&&n++<400){const uint32_t a=ld32(ld32(at+0x44)+0xC);LOG("[enemy_pair] link projectile hits at=%08X profile=%04X params=%08X target=%08X",at,unsigned(ld16(a+0xE)),ld32(a+0xB0),tg);}}
 void hook(Cpu*c){if(pair_policy(c->r[4],c->r[5])==PairPolicy::Reject){trace_refused(c->r[4],c->r[5]);c->r[3]=1;}else{trace_projectile(c->r[4],c->r[5]);original(c,NoAtTg);}}

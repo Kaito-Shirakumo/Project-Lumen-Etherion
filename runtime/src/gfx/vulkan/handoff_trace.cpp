@@ -19,18 +19,18 @@ struct State {
     uint64_t frame = 0;
     std::atomic<bool> recording{true};
     std::atomic<unsigned> writers{0};
-    // WWHD_VK_HANDOFF_TRACE_FROM=frame: record from that producer frame on (the fixed buffer then
+    // PMCS_VK_HANDOFF_TRACE_FROM=frame: record from that producer frame on (the fixed buffer then
     // covers the steady state, not the load)
     uint64_t from = 0;
     bool flushed = false;
     explicit State(const char* p) : path(p) {
-        if (const char* f = std::getenv("WWHD_VK_HANDOFF_TRACE_FROM")) from = std::strtoull(f, nullptr, 10);
+        if (const char* f = std::getenv("PMCS_VK_HANDOFF_TRACE_FROM")) from = std::strtoull(f, nullptr, 10);
         if (from) recording = false;
     }
 };
 State* state() {
     static const auto value = []() -> std::unique_ptr<State> {
-        const char* p = std::getenv("WWHD_VK_HANDOFF_TRACE");
+        const char* p = std::getenv("PMCS_VK_HANDOFF_TRACE");
         return p && *p ? std::make_unique<State>(p) : nullptr;
     }();
     return value.get();

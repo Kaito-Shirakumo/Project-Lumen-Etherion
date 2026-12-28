@@ -11,9 +11,9 @@
 // copy of this session is put back from the FTEX's own data offset. Nothing shown and nothing changed: service()
 // returns at once and neither the masks nor the game's memory are touched.
 //
-// Test aids (not settings): WWHD_LINK_APPEARANCE=<look text> (link_appearance::from_text) is the look of every
-// save file at the start, as if saved; WWHD_LINK_APPEARANCE_PAGE=<n> asks for the colour page at TV frame n
-// (tried until Link can stand still for it); WWHD_LINK_APPEARANCE_KEYS=<frame>:<buttons hex>[,...] presses buttons on
+// Test aids (not settings): PMCS_LINK_APPEARANCE=<look text> (link_appearance::from_text) is the look of every
+// save file at the start, as if saved; PMCS_LINK_APPEARANCE_PAGE=<n> asks for the colour page at TV frame n
+// (tried until Link can stand still for it); PMCS_LINK_APPEARANCE_KEYS=<frame>:<buttons hex>[,...] presses buttons on
 // the page (each for 4 reads), for scripted runs.
 #include <algorithm>
 #include <array>
@@ -57,7 +57,7 @@ using game_settings_page::Input;
 using game_settings_page::Sound;
 
 bool trace() {
-    static const bool on = getenv("WWHD_LINK_APPEARANCE_TRACE") != nullptr;
+    static const bool on = getenv("PMCS_LINK_APPEARANCE_TRACE") != nullptr;
     return on;
 }
 
@@ -508,18 +508,18 @@ void test_overlay(const std::string& path) {
     LOG("[appearance] test: page overlay %s", path.c_str());
 }
 
-// test aid: scripted presses on the page, and screenshots at page reads (WWHD_LINK_APPEARANCE_SHOTS=<read>,...)
+// test aid: scripted presses on the page, and screenshots at page reads (PMCS_LINK_APPEARANCE_SHOTS=<read>,...)
 // with the page's overlay (page_<read>.png in the screenshot folder)
 int g_test_reads = 0;
 void test_shot() {
-    static const std::vector<int> at = number_list(getenv("WWHD_LINK_APPEARANCE_SHOTS"));
+    static const std::vector<int> at = number_list(getenv("PMCS_LINK_APPEARANCE_SHOTS"));
     if (std::find(at.begin(), at.end(), g_test_reads) == at.end()) return;
     screenshot::request();
     test_overlay(screenshot::dir() + "/page_" + std::to_string(g_test_reads) + ".png");
     LOG("[appearance] test: screenshot at page read %d", g_test_reads);
 }
 uint32_t test_buttons() {
-    static const char* env = getenv("WWHD_LINK_APPEARANCE_KEYS");
+    static const char* env = getenv("PMCS_LINK_APPEARANCE_KEYS");
     static std::vector<std::pair<int, uint32_t>> keys = [] {
         std::vector<std::pair<int, uint32_t>> v;
         if (!env) return v;
@@ -577,7 +577,7 @@ std::vector<GameTexture> game_textures() {
 
 void logic_service(Cpu* c, bool logic_pass) {
     // test aid: the page asked for at that TV frame (and tried until Link can stand still for it)
-    if (static const uint64_t at = getenv("WWHD_LINK_APPEARANCE_PAGE") ? strtoull(getenv("WWHD_LINK_APPEARANCE_PAGE"), nullptr, 10) : 0; at && logic_pass) {
+    if (static const uint64_t at = getenv("PMCS_LINK_APPEARANCE_PAGE") ? strtoull(getenv("PMCS_LINK_APPEARANCE_PAGE"), nullptr, 10) : 0; at && logic_pass) {
         static bool asked = false;
         if (!asked && render::frame_count() >= at) {
             asked = true;

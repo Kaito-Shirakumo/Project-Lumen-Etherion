@@ -10,6 +10,7 @@
 #include <zlib.h>
 #ifdef __ANDROID__
 #include <android/log.h>
+extern "C" { uint8_t* pmcs_android_base = nullptr; }
 #endif
 
 #include <algorithm>
@@ -42,7 +43,7 @@ std::string game_dir = "game";
 std::string save_dir = "save";
 }  // namespace config
 
-static std::mutex g_log_mutex;  // WWHD_LOG_SYNC=1: lines written on the calling thread, under this lock
+static std::mutex g_log_mutex;  // PMCS_LOG_SYNC=1: lines written on the calling thread, under this lock
 
 // the last log lines, kept for crash logs (crash handlers read them without the lock)
 static constexpr int kLogRing = 200, kLogLine = 240;
@@ -63,7 +64,7 @@ static void ring_put(const char* s, size_t n) {
     g_log_next++;
 }
 // one batch of lines (log_queue.h records) to the file sink and stderr, in order; the writer thread, or the caller with
-// WWHD_LOG_SYNC=1. stderr gets the batch in one write (unbuffered on Windows: one console write instead of two a line).
+// PMCS_LOG_SYNC=1. stderr gets the batch in one write (unbuffered on Windows: one console write instead of two a line).
 static void log_write_records(const std::string& rec) {
 #ifdef __ANDROID__
     std::lock_guard<std::mutex> lk(log_sink_mutex());
@@ -87,7 +88,7 @@ static void log_write_records(const std::string& rec) {
 }
 static bool log_sync() {
     static const bool on = [] {
-        const char* e = getenv("WWHD_LOG_SYNC");
+        const char* e = getenv("PMCS_LOG_SYNC");
         return e && *e && strcmp(e, "0") != 0;
     }();
     return on;
@@ -180,10 +181,17 @@ void fatal(const char* fmt, ...) {
 }
 
 // ---------------------------------------------------------------- memory
+#ifdef __SWITCH__
+uint8_t* pmcs_nx_base = nullptr;
+#endif
 namespace mem {
 static std::atomic<uint32_t> g_runtime_top{kRuntimeStart};
 
 void init() {
+#ifdef __SWITCH__
+    pmcs_nx_base = static_cast<uint8_t*>(std::calloc(1, PMCS_NX_BYTES));
+    if (!pmcs_nx_base) fatal("Cannot allocate guest RAM. Launch with title override.");
+#else
 #ifdef __APPLE__
     mach_vm_address_t addr = (mach_vm_address_t)PPC_MEM_BASE;
     kern_return_t kr = mach_vm_allocate(mach_task_self(), &addr, 0x100000000ull, VM_FLAGS_FIXED);
@@ -199,7 +207,13 @@ void init() {
     // systems whose headers lack MAP_FIXED_NOREPLACE.
 #ifdef __ANDROID__
     // phones have little RAM and strict commit accounting: pages are committed on first touch
-    void* p = mmap(PPC_MEM_BASE,0x100000000ull,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE,-1,0);
+    auto reserve = [](void* hint) {
+        return mmap(hint,0x100000000ull,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE,-1,0);
+    };
+    void* p = reserve(reinterpret_cast<void*>(0x1000000000ull));
+    if (p == MAP_FAILED) p = reserve(nullptr);
+    if (p == MAP_FAILED) fatal("cannot reserve 4 GiB guest address space");
+    pmcs_android_base = static_cast<uint8_t*>(p);
 #else
     void* p = mmap(PPC_MEM_BASE,0x100000000ull,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
 #endif
@@ -208,6 +222,7 @@ void init() {
 #endif
     // texture change detection (write_watch.h): after the crash handler, which it chains to
     if (!wwatch::init(PPC_MEM_BASE, 0x100000000ull)) LOG("[mem] write tracking unavailable: textures use sampled change checks");
+#endif
 }
 
 static std::mutex g_alloc_log_m;
@@ -241,6 +256,13 @@ uint32_t runtime_top() { return g_runtime_top.load(); }
 void raise_runtime_top(uint32_t top) {
     uint32_t cur = g_runtime_top.load();
     while (cur < top && !g_runtime_top.compare_exchange_weak(cur, top)) {}
+}
+void restore_runtime_allocs(uint32_t top, std::vector<AllocRec>& log) {
+    // All guest threads are frozen. No allocation between swapping the
+    // validated records and restoring their cursor.
+    std::lock_guard<std::mutex> lk(g_alloc_log_m);
+    g_alloc_log.swap(log);
+    g_runtime_top.store(top);
 }
 std::vector<AllocRec> runtime_alloc_log() {
     std::vector<AllocRec> v;
@@ -328,7 +350,9 @@ bool load_rpx(const std::string& path, LoadedModule& out) {
             }
         }
     }
+#ifndef __SWITCH__
     crash_memory::install(std::move(diagnostic_sections), PPC_MEM_BASE);
+#endif
     return true;
 }
 
@@ -445,7 +469,7 @@ extern "C" void ppc_dispatch(Cpu* c) {
     MUSTTAIL return f(c);
 }
 
-// checking builds of the recompiler (tools/recomp/recomp.py): WWHD_RECOMP_CR_CHECK=1 poisons the CR
+// checking builds of the recompiler (tools/recomp/recomp.py): PMCS_RECOMP_CR_CHECK=1 poisons the CR
 // bits the liveness pass drops, and reading one stops here
 extern "C" void ppc_cr_poisoned(Cpu* c, int bit, uint32_t addr) {
     fatal("CR liveness: bit %d read at %08X without a live store (lr=%08X)", bit, addr, c->lr);

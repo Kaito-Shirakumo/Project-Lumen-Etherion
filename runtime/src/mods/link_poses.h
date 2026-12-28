@@ -309,7 +309,7 @@ bool render(const Model& m, const Bytes& anim_bfres, const PoseSpec& pose, Bytes
 bool read_pack(const Bytes& pack, Bytes& link_bfres, Bytes& anim_bfres, std::string& why);
 
 // ---- the port ----
-// the touch buttons show the poses (setting touchLinkPoses, WWHD_LINK_POSES; on by default)
+// the touch buttons show the poses (setting touchLinkPoses, PMCS_LINK_POSES; on by default)
 bool enabled();
 void set_enabled(bool on);
 // the game opened a file (fs.cpp): remember the host path of its 3D pack

@@ -66,7 +66,7 @@ struct State {
     history.reserve(Limit);
     swap_frames.reserve(Limit);
     scheduler_due.reserve(Limit);
-    if (const char *value = std::getenv("WWHD_PRESENT_OBSERVER_PERIOD_NS")) {
+    if (const char *value = std::getenv("PMCS_PRESENT_OBSERVER_PERIOD_NS")) {
       const auto end = value + std::char_traits<char>::length(value);
       const auto parsed = std::from_chars(value, end, period);
       if (parsed.ec != std::errc{} || parsed.ptr != end || !period ||
@@ -106,7 +106,7 @@ thread_local DrawableIdentity drawable_identity;
 } // namespace
 bool enabled() {
   static const bool value = [] {
-    const char *p = std::getenv("WWHD_PRESENT_OBSERVER");
+    const char *p = std::getenv("PMCS_PRESENT_OBSERVER");
     return p && *p;
   }();
   return value;
@@ -424,7 +424,7 @@ void flush() {
     errors.emplace_back("genuine post-origin anchor missing");
   if (dropped)
     errors.emplace_back("records dropped");
-  const char *path = std::getenv("WWHD_PRESENT_OBSERVER");
+  const char *path = std::getenv("PMCS_PRESENT_OBSERVER");
   FILE *file = std::fopen(path, "wb");
   if (!file) {
     std::fprintf(stderr, "[present observer] write failed\n");

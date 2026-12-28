@@ -35,7 +35,7 @@ struct Line {
 };
 }
 bool enabled(){
- static const bool value=[] {const char* p=std::getenv("WWHD_CRASH_GUEST_MEMORY");return p && !std::strcmp(p,"1");}();
+ static const bool value=[] {const char* p=std::getenv("PMCS_CRASH_GUEST_MEMORY");return p && !std::strcmp(p,"1");}();
  return value;
 }
 void install(std::vector<Section> sections,const uint8_t* live_guest_base){

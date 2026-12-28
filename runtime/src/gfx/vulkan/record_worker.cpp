@@ -24,7 +24,7 @@ using trace::Lane;
 namespace {
 bool no_record_boost() {
     static const bool value = [] {
-        const char* e = std::getenv("WWHD_R5_NO_RECORD_BOOST");
+        const char* e = std::getenv("PMCS_R5_NO_RECORD_BOOST");
         return e && !std::strcmp(e, "1");
     }();
     return value;
@@ -122,7 +122,7 @@ void RecordWorker::run() {
     // The worker records and submits every frame: the render thread's present waits for it, so it is
     // scheduled like the render thread (gx2_core.cpp): raised priority, the fast cores and, on Android,
     // the performance hint session. Left out, a Xiaomi 14 (Snapdragon 8 Gen 3) ran it on any core
-    // at the default priority. WWHD_R5_NO_RECORD_BOOST=1 leaves it as before (measurements).
+    // at the default priority. PMCS_R5_NO_RECORD_BOOST=1 leaves it as before (measurements).
     const bool boost = !forcedSlow && !no_record_boost();
     if (boost) {
         host::boost_thread_priority();
@@ -201,7 +201,7 @@ bool record_worker_requested() {
     // backend.cpp; record_worker_choice.h)
     // (-1: not set; read once)
     static const int environment = [] {
-        const char* e = std::getenv("WWHD_VK_RECORD_WORKER");
+        const char* e = std::getenv("PMCS_VK_RECORD_WORKER");
         return e ? int(record_worker_choice(e, nullptr, false)) : -1;
     }();
     return environment >= 0 ? environment == 1 : savedChoice;
@@ -233,7 +233,7 @@ void start_record_worker() {
     if (!record_worker_requested() || worker) return;
     // Resolve isolation controls before starting the worker, never while Off.
     (void)no_record_boost();
-    const char* scalarOption = std::getenv("WWHD_R5_DIRECT_SCALARS");
+    const char* scalarOption = std::getenv("PMCS_R5_DIRECT_SCALARS");
     const bool directScalars = scalarOption && !std::strcmp(scalarOption, "1");
     pending.set_direct_scalars(directScalars);
     if (directScalars) std::fprintf(stderr, "[R5 scalar encoding] requested=1 effective=1 opcodes=1,2,3,4\n");

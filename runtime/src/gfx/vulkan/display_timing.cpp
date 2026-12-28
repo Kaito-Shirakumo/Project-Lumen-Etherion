@@ -45,10 +45,10 @@ void log_source() {  // (a state change)
             (unsigned long long)source.implausible);
 }
 }
-int mode() {  // WWHD_VK_DISPLAY_PACING: bit 1 pacing, 2 one more swapchain image, 4 adaptive latency target,
+int mode() {  // PMCS_VK_DISPLAY_PACING: bit 1 pacing, 2 one more swapchain image, 4 adaptive latency target,
               // 8 bounded latency (the GRID, CAP and DECAY defaults below)
     static const int value = [] {
-        const char* e = std::getenv("WWHD_VK_DISPLAY_PACING");
+        const char* e = std::getenv("PMCS_VK_DISPLAY_PACING");
         const int bits = e && *e ? std::atoi(e) : smooth_defaults::display_pacing();  // (smooth_defaults.h)
         return (bits & 1) ? bits & 15 : 0;
     }();
@@ -64,10 +64,10 @@ static void bounded_latency() {
         const char* e = std::getenv(name);
         return e && *e ? std::max(0.0, std::atof(e)) : fallback;
     };
-    policy.track = num("WWHD_VK_DISPLAY_PACING_GRID", bundle ? 1 : 0) != 0;
-    policy.cap = int64_t(num("WWHD_VK_DISPLAY_PACING_CAP", bundle ? 4.2 : 0) * 1e6);
-    policy.decay = int(num("WWHD_VK_DISPLAY_PACING_DECAY", bundle ? 300 : 0));
-    policy.keep = int64_t(num("WWHD_VK_DISPLAY_PACING_KEEP", 0) * 1e6);
+    policy.track = num("PMCS_VK_DISPLAY_PACING_GRID", bundle ? 1 : 0) != 0;
+    policy.cap = int64_t(num("PMCS_VK_DISPLAY_PACING_CAP", bundle ? 4.2 : 0) * 1e6);
+    policy.decay = int(num("PMCS_VK_DISPLAY_PACING_DECAY", bundle ? 300 : 0));
+    policy.keep = int64_t(num("PMCS_VK_DISPLAY_PACING_KEEP", 0) * 1e6);
     if (policy.track || policy.cap || policy.decay || policy.keep)
         LOG("[vulkan display pacing] bounded latency%s: refresh grid tracking %s, target cap %.1f ms above the measured "
             "latency, decay after %d frames without a miss, keep a slot %.1f ms (0: off)", bundle ? " (bit 8)" : "",
@@ -81,11 +81,11 @@ bool pacing() {
         const bool value = false;
 #endif
         policy.adapt = mode() & 4;
-        if (const char* q = std::getenv("WWHD_VK_DISPLAY_PACING_Q"); q && *q) policy.quantile = std::clamp(std::atof(q), 0.0, 1.0);
+        if (const char* q = std::getenv("PMCS_VK_DISPLAY_PACING_Q"); q && *q) policy.quantile = std::clamp(std::atof(q), 0.0, 1.0);
         if (value) bounded_latency();
         if (value) LOG("[vulkan display pacing] on (%s): TV frames ask for an on-screen time on the "
                        "refresh grid one frame interval apart (latency quantile %.2f; one more swapchain image %s, adaptive latency %s)",
-                       std::getenv("WWHD_VK_DISPLAY_PACING") ? "WWHD_VK_DISPLAY_PACING" : "Smooth frame pacing", policy.quantile, (mode() & 2) ? "on" : "off", (mode() & 4) ? "on" : "off");
+                       std::getenv("PMCS_VK_DISPLAY_PACING") ? "PMCS_VK_DISPLAY_PACING" : "Smooth frame pacing", policy.quantile, (mode() & 2) ? "on" : "off", (mode() & 4) ? "on" : "off");
         return value;
     }();
     return on;

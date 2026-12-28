@@ -1,4 +1,4 @@
-// Draw-run census (diagnostics only, WWHD_DRAW_RUN_CENSUS=1; batching design, nothing is drawn differently):
+// Draw-run census (diagnostics only, PMCS_DRAW_RUN_CENSUS=1; batching design, nothing is drawn differently):
 // for every draw on the executing thread, what changed since the previous draw, and which join rule could have
 // merged it with that draw. Logged every 300 frames as "[run census]" lines. Included by gx2_core.cpp only.
 #pragma once
@@ -39,7 +39,7 @@ inline bool on() {
     State& s = st();
     if (!s.init) {
         s.init = true;
-        const char* e = std::getenv("WWHD_DRAW_RUN_CENSUS");
+        const char* e = std::getenv("PMCS_DRAW_RUN_CENSUS");
         s.on = e && *e == '1';
     }
     return s.on;

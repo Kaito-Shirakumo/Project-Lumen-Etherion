@@ -4,14 +4,14 @@
 // VR-WakerHD (thanks @mkooner)". Rewritten here as one file with a single hook at the top of execute_one.
 //
 // Two kinds of runs, each with its own switch:
-// - Same-state runs (WWHD_VK_BATCH_RUNS; =0 turns them off): consecutive draws with the same arguments (one instance) between which
+// - Same-state runs (PMCS_VK_BATCH_RUNS; =0 turns them off): consecutive draws with the same arguments (one instance) between which
 //   nothing changes but vertex-shader uniform block addresses (word 0 of SQ_VTX_UNIFORM_BLOCK_*), e.g. the grass (one
 //   tuft a draw, its own matrix block). From its second draw on such a run is held; any other command, or a register
 //   write that changes anything else, first draws it: offered to the renderer as one draw of `count` instances with
 //   draw_batch::current() set (gfx/draw_batch.h; the Vulkan renderer draws it with the vertex shader's batched variant,
 //   gfx/vulkan/batch_draw.h) and, if the renderer leaves draw_batch::consumed() false (nothing drawn), drawn piece by
 //   piece, each with its own block addresses, exactly as without runs.
-// - Index runs (WWHD_VK_INDEX_RUNS; =0 turns them off): consecutive indexed triangle lists or strips with the same primitive, index
+// - Index runs (PMCS_VK_INDEX_RUNS; =0 turns them off): consecutive indexed triangle lists or strips with the same primitive, index
 //   type and base vertex, one instance, no register value changed and no other command between them, become one draw:
 //   a list whose pieces are one contiguous range as that range; otherwise the pieces' indices copied into a ring of
 //   host-only guest memory (strips joined by zero-area triangles that keep every piece's triangles at their own
@@ -26,16 +26,16 @@ namespace draw_runs {
 
 inline bool batch_on() {
     static const bool on = [] {
-        const bool v = render::vulkan() && draw_batch::switch_on("WWHD_VK_BATCH_RUNS");
-        LOG("[gx2] same-state draw runs %s", v ? "on (WWHD_VK_BATCH_RUNS=0 turns them off)" : "off");
+        const bool v = render::vulkan() && draw_batch::switch_on("PMCS_VK_BATCH_RUNS");
+        LOG("[gx2] same-state draw runs %s", v ? "on (PMCS_VK_BATCH_RUNS=0 turns them off)" : "off");
         return v;
     }();
     return on;
 }
 inline bool index_on() {
     static const bool on = [] {
-        const bool v = render::vulkan() && draw_batch::switch_on("WWHD_VK_INDEX_RUNS");
-        LOG("[gx2] index draw runs %s", v ? "on (WWHD_VK_INDEX_RUNS=0 turns them off)" : "off");
+        const bool v = render::vulkan() && draw_batch::switch_on("PMCS_VK_INDEX_RUNS");
+        LOG("[gx2] index draw runs %s", v ? "on (PMCS_VK_INDEX_RUNS=0 turns them off)" : "off");
         return v;
     }();
     return on;
@@ -372,7 +372,7 @@ inline void flush_all() {
 }
 
 inline void log_stats() {
-    static const bool stats = getenv("WWHD_VK_STATS") != nullptr;  // (counters logged with WWHD_VK_STATS only)
+    static const bool stats = getenv("PMCS_VK_STATS") != nullptr;  // (counters logged with PMCS_VK_STATS only)
     Stats& s = g_stats;
     if (!stats || ++s.frames < 600) return;
     const double f = double(s.frames);

@@ -43,7 +43,7 @@ enum : uint32_t {
     Dice = 0x3C,      // env +0xFC0, +0xFC4, +0x1068, +0x1093..+0x1095
 };
 Context g_ctx;
-std::vector<uint8_t> g_save_copy;  // WWHD_DEMO_SAVE_DIFF: the save data at the demo's start (a test aid)
+std::vector<uint8_t> g_save_copy;  // PMCS_DEMO_SAVE_DIFF: the save data at the demo's start (a test aid)
 constexpr uint32_t kSaveDiffBytes = 0x2000;
 void (*g_original)(Cpu*, uint32_t) = nullptr;
 bool g_installed = false, g_weather = false, g_time = false;
@@ -152,7 +152,7 @@ void begin(Cpu* c, const Context& x, const demo_scene::Demo& d) {
     st32(x.record + Dice + 12, uint32_t(ld8(e + 0x1093)) << 16 | uint32_t(ld8(e + 0x1094)) << 8 | ld8(e + 0x1095));
     st32(x.record + Keep, (d.keep_time ? 1u : 0u) | (d.keep_weather ? 2u : 0u));
     st32(x.record + Marker, kMarker);
-    if (std::getenv("WWHD_DEMO_SAVE_DIFF")) g_save_copy.assign(mem::ptr(save), mem::ptr(save) + kSaveDiffBytes);
+    if (std::getenv("PMCS_DEMO_SAVE_DIFF")) g_save_copy.assign(mem::ptr(save), mem::ptr(save) + kSaveDiffBytes);
     LOG("[demo] light: time %.2f h, rain %u, pattern %u saved (%zu changes)", fl(save + 0x44) / 15.f, ld32(e + 0xA40), ld8(e + 0x1092), demo_scene::light_points(d).size());
 }
 

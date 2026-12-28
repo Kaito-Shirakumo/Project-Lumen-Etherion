@@ -11,7 +11,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#else
+#elif !defined(__SWITCH__)
 #include <signal.h>
 #include <sys/mman.h>
 #endif
@@ -38,9 +38,9 @@ std::atomic<bool> g_hints{false};
 std::atomic<uint64_t> g_hint_calls{0}, g_hint_bytes{0};
 // the two counters above only once a report has asked for them (take_hint_stats): two atomic adds less per hint
 // (DCFlushRange and friends, about a thousand a frame) when no report reads them.
-// WWHD_WWATCH_HINT_STATS=1: count from the start, as before.
+// PMCS_WWATCH_HINT_STATS=1: count from the start, as before.
 std::atomic<bool> g_hint_stats{[] {
-    const char* e = std::getenv("WWHD_WWATCH_HINT_STATS");
+    const char* e = std::getenv("PMCS_WWATCH_HINT_STATS");
     return e && *e == '1';
 }()};
 std::atomic<uint64_t> g_protect_failures{0};  // pages arm() could not protect
@@ -54,6 +54,8 @@ bool set_rw(uint64_t first, uint64_t count, bool writable) {
 #ifdef _WIN32
     DWORD old;
     return VirtualProtect(p, n, writable ? PAGE_READWRITE : PAGE_READONLY, &old) != 0;
+#elif defined(__SWITCH__)
+    return false;
 #else
     return mprotect(p, n, writable ? PROT_READ | PROT_WRITE : PROT_READ) == 0;
 #endif
@@ -91,6 +93,8 @@ LONG CALLBACK veh(EXCEPTION_POINTERS* e) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 bool install_handler() { return AddVectoredExceptionHandler(1, veh) != nullptr; }
+#elif defined(__SWITCH__)
+bool install_handler() { return false; }
 #else
 struct sigaction g_old_segv, g_old_bus;
 void handler(int sig, siginfo_t* si, void* uc) {

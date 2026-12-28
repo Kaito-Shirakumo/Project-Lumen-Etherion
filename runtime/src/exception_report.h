@@ -55,7 +55,7 @@ struct NoPassThrough {};
 }
 // Native boundaries catch unexpected library exceptions before they reach generated C frames.
 // Guest thread exit is intentional control flow and must keep propagating to thread_main.
-// WWHD_BOUNDARY_INLINE_REPORT=1 (compile time, A/B builds only) keeps the report inline as before.
+// PMCS_BOUNDARY_INLINE_REPORT=1 (compile time, A/B builds only) keeps the report inline as before.
 template<class PassThrough = NoPassThrough, class F>
 void boundary(const char* context, F&& fn) {
 #if !defined(WWHD_BOUNDARY_INLINE_REPORT) || !WWHD_BOUNDARY_INLINE_REPORT

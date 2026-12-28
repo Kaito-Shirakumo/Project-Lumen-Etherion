@@ -77,7 +77,7 @@ bool g_open_anim = false;          // the page's opening animation to play in th
 std::map<uint16_t, story_notebook::art::Bitmap> g_icons;  // the items' icons at kIconSize (decoded once)
 
 bool trace() {
-    static const bool on = [] { const char* e = getenv("WWHD_BAG_TRACE"); return e && *e == '1'; }();
+    static const bool on = [] { const char* e = getenv("PMCS_BAG_TRACE"); return e && *e == '1'; }();
     return on;
 }
 
@@ -428,7 +428,7 @@ bool frame(Cpu* c, uint32_t) {
 bool configure(const std::filesystem::path& cache_dir) {
     if (g_configured) return true;
     if (!story_items::imported()) return false;
-    if (const char* e = getenv("WWHD_BAG_PAGES"); e && *e) {
+    if (const char* e = getenv("PMCS_BAG_PAGES"); e && *e) {
         const int n = std::atoi(e);
         if (n >= 1) story_items::set_page_limit(unsigned(n));
     }

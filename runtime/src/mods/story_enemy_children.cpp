@@ -86,7 +86,7 @@ void wait(Cpu*c){const uint32_t a=c->r[3];own::LineageInfo info{};const bool min
 void before_delete(uint32_t a,uint32_t pid,uint16_t profile) noexcept {
  if((child_bytes(profile)||profile==Bomb||profile==story_enemies_more::kWizzrobeFire||profile==story_enemies_more::kGy||profile==story_enemies_more::kOctoEye)&&own::lineage_claimed(pid,own::Lineage::EnemyChild)){
   own::LineageInfo info{};const bool exact=own::lineage_info(pid,info)&&(!info.address||info.address==a);
-  if(exact){own::retire_lineage(pid);static const bool trace=[]{const char*v=std::getenv("WWHD_ENEMY_TRACE");return v&&*v=='1';}();if(trace)LOG("[native_enemy] child retired pid=%08X profile=%04X params=%u source=%u",pid,unsigned(profile),info.parameters,info.source);if(info.source_valid&&retired)try{retired(info);}catch(...){}}
+  if(exact){own::retire_lineage(pid);static const bool trace=[]{const char*v=std::getenv("PMCS_ENEMY_TRACE");return v&&*v=='1';}();if(trace)LOG("[native_enemy] child retired pid=%08X profile=%04X params=%u source=%u",pid,unsigned(profile),info.parameters,info.source);if(info.source_valid&&retired)try{retired(info);}catch(...){}}
  }
  if(profile==0x7FF9||profile==0x7FF8||profile==0x7FF1||profile==0x7FF2||profile==own::descriptor(Kind::Stalfos).profile||profile==own::descriptor(Kind::Wizzrobe).profile||profile==own::descriptor(Kind::BigOcto).profile){for(unsigned i=0;i<depth;++i)if(scopes[i].actor==a&&scopes[i].pid==pid)scopes[i]={};if(search.actor==a&&search.pid==pid)search={};}
 }

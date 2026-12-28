@@ -433,7 +433,7 @@ void cancel_drag() {
     S.drag_actor.clear();
 }
 
-// test aid: WWHD_TEST_EDITOR_DRAG=<from>-<to>:<dx>:<dy> drags the selected actor's handle (from its centre)
+// test aid: PMCS_TEST_EDITOR_DRAG=<from>-<to>:<dx>:<dy> drags the selected actor's handle (from its centre)
 // by dx, dy picture units between those TV frames, the mouse button held until <to> (screenshots of a live drag)
 struct TestDrag {
     uint64_t from = 0, to = 0;
@@ -443,7 +443,7 @@ struct TestDrag {
 } g_test_drag = [] {
     TestDrag t;
     unsigned long long a, b;
-    if (const char* e = std::getenv("WWHD_TEST_EDITOR_DRAG"); e && std::sscanf(e, "%llu-%llu:%f:%f", &a, &b, &t.dx, &t.dy) == 4 && b > a + 1)
+    if (const char* e = std::getenv("PMCS_TEST_EDITOR_DRAG"); e && std::sscanf(e, "%llu-%llu:%f:%f", &a, &b, &t.dx, &t.dy) == 4 && b > a + 1)
         t.from = a, t.to = b, t.on = true;
     return t;
 }();
@@ -1853,10 +1853,10 @@ void status_bar(float w, float h) {
 
 void panels(float w, float h) {
     const editor_ui::Snapshot& snap = editor_ui::snapshot();
-    // test aid: WWHD_TEST_EDITOR_STORY=<kind>:<id> shows that letter, chart or item in the Story tab (screenshots)
+    // test aid: PMCS_TEST_EDITOR_STORY=<kind>:<id> shows that letter, chart or item in the Story tab (screenshots)
     static const bool story_test = [] {
-        if (const char* e = std::getenv("WWHD_TEST_EDITOR_STORY"); e && std::strchr(e, ':'))
-            editor_ui::show_story(std::string(e, std::strchr(e, ':')), std::strchr(e, ':') + 1);
+        if (const char* e = std::getenv("PMCS_TEST_EDITOR_STORY"); e && std::strchr(e, ':'))
+            editor_ui::show_story(std::string(e, size_t(std::strchr(e, ':') - e)), std::strchr(e, ':') + 1);
         return true;
     }();
     (void)story_test;
@@ -2183,8 +2183,8 @@ void register_layers() {
     layer.cancel = [] { return g_escape.take(); };
     overlay::ext::set_input_layer(std::move(layer));
     overlay::ext::add_shortcut(view_button);
-    // test aid: WWHD_TEST_EDITOR_WINDOWS=problems,test,log opens more windows (screenshots; resetlayout: Reset layout)
-    if (const char* e = std::getenv("WWHD_TEST_EDITOR_WINDOWS")) {
+    // test aid: PMCS_TEST_EDITOR_WINDOWS=problems,test,log opens more windows (screenshots; resetlayout: Reset layout)
+    if (const char* e = std::getenv("PMCS_TEST_EDITOR_WINDOWS")) {
         const std::string w = e;
         S.problems = w.find("problems") != std::string::npos;
         S.test = w.find("test") != std::string::npos;
@@ -2199,15 +2199,15 @@ void register_layers() {
         S.models_tab = w.find("models") != std::string::npos;  // the Outliner's Models tab
         if (w.find("noinspector") != std::string::npos) S.inspector = false;
     }
-    if (const char* e = std::getenv("WWHD_TEST_EDITOR_PLACING")) S.placing = e;
-    if (const char* e = std::getenv("WWHD_TEST_EDITOR_ACTOR")) editor_ui::selected() = e;
-    if (const char* e = std::getenv("WWHD_TEST_EDITOR_STAGE_ITEM")) {  // stage:field, a stage item's move handle
+    if (const char* e = std::getenv("PMCS_TEST_EDITOR_PLACING")) S.placing = e;
+    if (const char* e = std::getenv("PMCS_TEST_EDITOR_ACTOR")) editor_ui::selected() = e;
+    if (const char* e = std::getenv("PMCS_TEST_EDITOR_STAGE_ITEM")) {  // stage:field, a stage item's move handle
         const std::string item = e;
         S.stage_item_stage = item.substr(0, item.find(':'));
         S.stage_item_field = item.find(':') == std::string::npos ? std::string() : item.substr(item.find(':') + 1);
     }
-    if (const char* e = std::getenv("WWHD_TEST_EDITOR_FIELD")) editor_ui::focus_field() = e;
-    if (const char* e = std::getenv("WWHD_TEST_EDITOR_STORY")) {  // kind:id, the Story tab with that entry
+    if (const char* e = std::getenv("PMCS_TEST_EDITOR_FIELD")) editor_ui::focus_field() = e;
+    if (const char* e = std::getenv("PMCS_TEST_EDITOR_STORY")) {  // kind:id, the Story tab with that entry
         const std::string story = e;
         editor_ui::show_story(story.substr(0, story.find(':')), story.find(':') == std::string::npos ? std::string() : story.substr(story.find(':') + 1));
     }

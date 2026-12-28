@@ -1,4 +1,4 @@
-// cheapib stage 2, the sun, moon and lens flare (WWHD_CHEAPIB_S2 bit 512); decomp build, fast mode. See cheapib_s2.h.
+// cheapib stage 2, the sun, moon and lens flare (PMCS_CHEAPIB_S2 bit 512); decomp build, fast mode. See cheapib_s2.h.
 //
 // A full in-between paints the sun packet (dKyr_drawSun 0256F1C4: 2 moon quads, 2 sun quads; the second sun quad is the
 // glow, sized by the sun's visibility) and the lens flare packet (dKyr_drawLenzflare 02570210: 9 quads and 16 ray
@@ -92,9 +92,9 @@ void add(std::vector<uint32_t>& ranges, std::vector<uint8_t>& bytes, uint32_t to
 
 // the decomp's port point: a sky packet's render is about to run (any pass)
 int sky_render(int kind, uint32_t self, uint32_t a, uint32_t b) {
-    // debug: WWHD_CHEAPIB_SUN_DBG=n logs the sun's glow quad (sun 1) as the next render binds it (any pass, also with
+    // debug: PMCS_CHEAPIB_SUN_DBG=n logs the sun's glow quad (sun 1) as the next render binds it (any pass, also with
     // stage 2 off) and as a replayed in-between computes it, n lines each
-    static int dbg = getenv("WWHD_CHEAPIB_SUN_DBG") ? atoi(getenv("WWHD_CHEAPIB_SUN_DBG")) : 0;
+    static int dbg = getenv("PMCS_CHEAPIB_SUN_DBG") ? atoi(getenv("PMCS_CHEAPIB_SUN_DBG")) : 0;
     if (dbg > 0 && kind == 1) {
         dbg--;
         LOG("[cheapib] sun dbg lenz %s step %llu: falloff %.4f", g.capture ? "replay" : "render",

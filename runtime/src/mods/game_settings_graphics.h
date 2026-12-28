@@ -40,7 +40,7 @@ inline Rate rate_of(int choice) {
     if (choice == kGenerated) return {0, 0, true};
     return {1, kRates[choice], false};
 }
-// True logic (decomp build only, WWHD_DECOMP: t60/t60.h): the game logic itself runs N steps per 30 Hz frame (N 2: 60,
+// True logic (decomp build only, PMCS_DECOMP: t60/t60.h): the game logic itself runs N steps per 30 Hz frame (N 2: 60,
 // N 3: 90, N 4: 120 steps a second), drawn at 30 N fps. The choices come after the generated one (kTrue60, kTrue120,
 // then kTrue90, added later: the numbers stay), so the choices above keep their numbers; the normal build never lists
 // them. Lists show them by rate (60, 90, 120). Saved as the steps (t60Steps), not as an index.

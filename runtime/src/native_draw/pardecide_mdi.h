@@ -1,4 +1,4 @@
-// pardecide single-thread win (decomp build fast mode): WWHD_NATIVE_MDI_DIRECT=1 (default off). A stream multi-draw
+// pardecide single-thread win (decomp build fast mode): PMCS_NATIVE_MDI_DIRECT=1 (default off). A stream multi-draw
 // batch (draw.cpp mdi_append / packet_mdi_flush) copies each instance's vertex stream from guest memory straight into
 // the flush's upload slice, instead of into the batch's CPU vector (zero-filled by resize) and from there into the
 // slice. Included by draw.cpp before packet_draw.
@@ -14,7 +14,7 @@
 namespace pdmdi {
 inline bool on() {
   static const bool v = [] {
-    const char* e = std::getenv("WWHD_NATIVE_MDI_DIRECT");
+    const char* e = std::getenv("PMCS_NATIVE_MDI_DIRECT");
     return e && *e == '1';
   }();
   return v;

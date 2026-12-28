@@ -1,6 +1,11 @@
 // Paper Mario Color Splash Recompiled: entry point.
+#ifdef __SWITCH__
+#include "../../switch/platform.hpp"
+#endif
 #ifndef _WIN32
+#ifndef __SWITCH__
 #include <dlfcn.h>
+#endif
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/stat.h>
@@ -97,7 +102,9 @@ void trace_dump(FILE* f, unsigned last);
 void mem_init_data_imports(uint32_t alloc_slot, uint32_t alloc_ex_slot, uint32_t free_slot);
 
 static int g_log_fd = -1;
-#ifndef _WIN32
+#if defined(__SWITCH__)
+static void install_crash_handler() {} // retain libnx exception handler
+#elif !defined(_WIN32)
 // Memory crashes (SIGSEGV/SIGBUS/...): the report goes to the terminal and to
 // captures/crash-<time>.log (registers, guest return chain, host backtrace, crash recovery's
 // automatic state, the last log lines). Only write() and preformatted text after the crash.
@@ -116,6 +123,13 @@ extern "C" void wwhd_compile_journal_on_crash() __attribute__((weak));  // gfx/v
 #endif
 
 static void crash_handler(int sig, siginfo_t* si, void* uctx) {
+#if defined(PMCS_CNFP01) && defined(__linux__)
+    // Write first, even if a driver fault prevents the detailed report.
+    if (g_log_fd >= 0) {
+        if (sig == SIGSEGV) (void)write(g_log_fd, "\nCRASH SIGSEGV\n", 15);
+        if (sig == SIGABRT) (void)write(g_log_fd, "\nCRASH SIGABRT\n", 15);
+    }
+#endif
     // a crash while compiling a shader or pipeline: noted so the next start leaves it out (compile_journal.h)
 #ifdef WWHD_HAS_VULKAN
     if (wwhd_compile_journal_on_crash) wwhd_compile_journal_on_crash();
@@ -132,7 +146,11 @@ static void crash_handler(int sig, siginfo_t* si, void* uctx) {
         strftime(path, sizeof path, "captures/crash-%Y%m%d-%H%M%S.log", &tmv);
         g_crash_fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     }
+#if defined(PMCS_CNFP01) && defined(__linux__)
+    const int fd = g_log_fd >= 0 ? g_log_fd : g_crash_fd;
+#else
     const int fd = g_crash_fd;
+#endif
     char buf[256];
     int n;
     if (a >= base && a < base + 0x100000000ull)
@@ -307,7 +325,7 @@ static int ask_player(const std::string& title, const std::string& text, const s
 #if defined(__APPLE__) && defined(WWHD_HAS_METAL) && !defined(WWHD_SDL_HOST)
     return gfx::ask_player_alert(title, text, buttons);
 #elif defined(WWHD_SDL_HOST) && !defined(__ANDROID__)
-    const char* hidden = getenv("WWHD_HIDDEN_WINDOWS");
+    const char* hidden = getenv("PMCS_HIDDEN_WINDOWS");
     if (hidden && *hidden && strcmp(hidden, "0") != 0) return -1;
     std::vector<SDL_MessageBoxButtonData> data;
     for (size_t i = 0; i < buttons.size(); i++)
@@ -334,9 +352,13 @@ static void apply_portable_mode() {
         setenv(k, v.c_str(), 0);
 #endif
     };
-    set("WWHD_STATE_DIR", u + "/states");
+#ifdef PMCS_CNFP01
+    set("PMCS_STATE_DIR", (start_folder::utf8_path(host::exe_dir()).parent_path() / "states").string());
+#else
+    set("PMCS_STATE_DIR", u + "/states");
+#endif
 #ifdef __APPLE__
-    set("WWHD_DISPLAY_SETTINGS", u + "/display.plist");
+    set("PMCS_DISPLAY_SETTINGS", u + "/display.plist");
 #endif
 }
 
@@ -356,7 +378,7 @@ static void default_vulkan_cpu_paths() {
 
 // captures/wwhd.log: the whole log of this run (the previous run's is kept as wwhd-previous.log), so
 // players can attach it to an issue; on Windows the console output of the game is otherwise lost.
-// User paths are redacted as in crash logs. WWHD_LOG_FILE=<path> writes elsewhere, =0 turns it off
+// User paths are redacted as in crash logs. PMCS_LOG_FILE=<path> writes elsewhere, =0 turns it off
 // (Android: on by default). The file stops at 64 MiB.
 
 static size_t g_log_bytes = 0;
@@ -375,6 +397,10 @@ static void log_file_line(int fd, const char* s, size_t n) {
 static void log_file_sink(const char* s, size_t n) {
     if (g_log_fd < 0 || g_log_bytes > kLogFileMax) return;
     log_file_line(g_log_fd, s, n);
+#ifdef __ANDROID__
+    // File sink uses unbuffered write(). Flush the redirected SDL stream too.
+    std::fflush(stderr);
+#endif
     g_log_bytes += n + 1;
     if (g_log_bytes > kLogFileMax) {
         static const char note[] = "[log] the log file reached 64 MiB; later lines go to the console only\n";
@@ -396,7 +422,7 @@ static void index_game_functions() {
 }
 
 // Android defaults on; elsewhere the player turns on Graphics > "Write a log file" (logFile=1),
-// or WWHD_LOG_FILE is set: 1 = the default file, a path = that file, 0 = off.
+// or PMCS_LOG_FILE is set: 1 = the default file, a path = that file, 0 = off.
 static void start_log_file(bool error = false) {
 #if defined(_WIN32) && defined(PMCS_CNFP01)
     if (const wchar_t* session = _wgetenv(L"PMCS_SESSION_LOG"); session && *session) {
@@ -410,12 +436,12 @@ static void start_log_file(bool error = false) {
         }
     }
 #endif
-    const char* e = getenv("WWHD_LOG_FILE");
+    const char* e = getenv("PMCS_LOG_FILE");
     if (error) e = "1"; // preserve diagnostics even when continuous logging is disabled
     if (e && !strcmp(e, "0")) return;
     const bool chosen = e && *e && strcmp(e, "1");  // a path
     std::string saved;
-    const char* overlay_trace = getenv("WWHD_OVERLAY_TRACE");
+    const char* overlay_trace = getenv("PMCS_OVERLAY_TRACE");
     const bool tracing_overlay = overlay_trace && !strcmp(overlay_trace,"1");
     const bool hasSaved = hostui::get("logFile", saved);
 #ifdef __ANDROID__
@@ -444,7 +470,7 @@ static void start_log_file(bool error = false) {
 
 // Started outside its data folder (bin/wwhd.exe from another folder, issue #266): the game works in the
 // data folder found from its own location, exactly as when setup's launcher starts it there
-// (platform/start_folder.h). Relative paths in the arguments and in WWHD_ settings keep meaning the
+// (platform/start_folder.h). Relative paths in the arguments and in PMCS_ settings keep meaning the
 // folder it was started in. The line for the log (after the version line): empty when nothing changed.
 #ifndef _WIN32
 extern char** environ;
@@ -455,7 +481,7 @@ static void enter_data_folder(int argc, char** argv) {
     std::string chosen;
     for (int i = 1; i + 1 < argc; i++)
         if (!strcmp(argv[i], "--data-dir")) chosen = argv[i + 1];
-    const char* install = getenv("WWHD_INSTALL_DIR");
+    const char* install = getenv("PMCS_INSTALL_DIR");
     std::error_code ec;
     const fs::path here = fs::current_path(ec);
     if (ec) return;
@@ -499,12 +525,52 @@ static void enter_data_folder(int argc, char** argv) {
 
 extern "C" void synthetic_game_frame(Cpu*, PpcFunc);
 
+#if defined(PMCS_CNFP01) && defined(_WIN32)
+#include "pmcs_nvidia.h"
+#endif
+#include "pmcs_restart.h"
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+static std::filesystem::path launch_directory;
+static char** launch_args;
+bool pmcs::restart_desktop() {
+#ifdef _WIN32
+    std::wstring exe(32768, L'\0');
+    DWORD n = GetModuleFileNameW(nullptr, exe.data(), DWORD(exe.size()));
+    if (!n || n >= exe.size()) return false;
+    std::wstring cmd = GetCommandLineW();
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0,
+                        nullptr, launch_directory.c_str(), &si, &process)) return false;
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return true;
+#else
+    // Keep the AppImage mount and the launcher's child PID alive.
+    if (chdir(launch_directory.c_str()) == 0) execv("/proc/self/exe", launch_args);
+    return false;
+#endif
+}
+#endif
 int main(int argc, char** argv) {
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    std::error_code cwd_error;
+    launch_directory = std::filesystem::current_path(cwd_error);
+    launch_args = argv;
+#endif
+#if defined(PMCS_CNFP01) && defined(_WIN32)
+    pmcs::configure_nvidia(pmcs::has_nvidia_adapter());
+#endif
 #ifdef PMCS_CNFP01
     // Also disable scripted capture requests in prebuilt SDK components.
-    for (const char* name : {"WWHD_DUMP_FRAMES", "WWHD_DUMP_PASS", "WWHD_DUMP_LOAD_FRAMES",
-                             "WWHD_DUMP_PRESENT", "WWHD_TEST_SCREENSHOT", "WWHD_CHEAPIB_DUMP"})
+    for (const char* name : {"PMCS_DUMP_FRAMES", "PMCS_DUMP_PASS", "PMCS_DUMP_LOAD_FRAMES",
+                             "PMCS_DUMP_PRESENT", "PMCS_TEST_SCREENSHOT", "PMCS_CHEAPIB_DUMP"})
+#ifdef _WIN32
         _putenv_s(name, "");
+#else
+        unsetenv(name);
+#endif
 #endif
     // setup's start check of a newly built game, before it replaces the one before (tools/installer/setup.py
     // build_identity): proves the binary starts here (its libraries load) and says what it is, then exits.
@@ -516,6 +582,23 @@ int main(int argc, char** argv) {
             std::fflush(stdout);
             return 0;
         }
+#ifdef __SWITCH__
+    config::game_dir = pmcs::sd::setup(false);
+    if (config::game_dir.empty()) return 0;
+    pmcs::sd::init_input();
+    if (chdir("sdmc:/switch/pmcs-recompiled") != 0) return 1;
+    // After chdir the SD device is current. Absolute POSIX paths also work
+    // with std::filesystem, which treats the sdmc: prefix as a relative name.
+    if (config::game_dir.starts_with("sdmc:/")) config::game_dir.erase(0,5);
+    config::save_dir = "/switch/pmcs-recompiled/save";
+    setenv("PMCS_USER_DIR","/switch/pmcs-recompiled/config",1);
+    setenv("PMCS_LOG_FILE","pmcs.log",0);
+    setenv("PMCS_VK_PREFETCH_THREADS","1",1);
+    setenv("PMCS_VK_BUFFER_CACHE_MB","64",1);
+    setenv("PMCS_VK_TEXTURE_BUDGET","1",1);
+    setenv("PMCS_VK_TEXTURE_BUDGET_MB","128",1);
+    setenv("PMCS_VK_TEXTURE_STAGING_MB","8",1);
+#else
     enter_data_folder(argc, argv);  // before anything reads a relative path
     if (!strcmp(g_guest_build_name, "CNFP01")) {
         auto root = start_folder::utf8_path(host::exe_dir());
@@ -535,15 +618,16 @@ int main(int argc, char** argv) {
         auto bin = start_folder::utf8_path(host::exe_dir());
         config::save_dir = bin.filename() == "bin" ? (bin.parent_path() / "save").string() : "save";
     }
+#endif
     std::string shader_prebuild_root;
     // Android's isolated preparation activity and normal SDL startup share the
     // same private user directory and verified native library identity.
     for (int i = 1; i + 1 < argc; ++i) {
         if (!strcmp(argv[i], "--user-dir")) {
 #ifdef _WIN32
-            _putenv_s("WWHD_USER_DIR", argv[++i]);
+            _putenv_s("PMCS_USER_DIR", argv[++i]);
 #else
-            setenv("WWHD_USER_DIR", argv[++i], 1);
+            setenv("PMCS_USER_DIR", argv[++i], 1);
 #endif
         } else if (!strcmp(argv[i], "--shader-prebuild-root")) shader_prebuild_root = argv[++i];
         else if (!strcmp(argv[i], "--shader-prebuild-result")) shaderprebuild::resultPath = argv[++i];
@@ -554,6 +638,23 @@ int main(int argc, char** argv) {
     mods::code::startup(argc, argv, true, g_mod_hook_count != 0);
 #else
     mods::code::startup(argc, argv);
+#endif
+#if defined(PMCS_CNFP01) && defined(__linux__)
+    {
+#ifdef __ANDROID__
+        const char* dir = getenv("PMCS_USER_DIR");
+        std::string root = dir ? dir : SDL_GetAndroidInternalStoragePath();
+#else
+        std::string root = start_folder::utf8_path(host::exe_dir()).parent_path().string();
+        if (const char* install = getenv("PMCS_INSTALL_DIR"); install && *install) root = install;
+#endif
+        std::error_code ec;
+        for (auto sub : {"/save", "/states"}) std::filesystem::create_directories(root + sub, ec);
+        setenv("PMCS_USER_DIR", root.c_str(), 1);
+        setenv("PMCS_STATE_DIR", (root + "/states").c_str(), 1);
+        setenv("PMCS_LOG_FILE", (root + "/latest.log").c_str(), 1);
+        setenv("PMCS_LOG_SYNC", "1", 1);
+    }
 #endif
     apply_portable_mode();
     default_vulkan_cpu_paths();
@@ -567,24 +668,28 @@ int main(int argc, char** argv) {
     // Everything lives in the app's external files folder (Android/data/<package>/files), which a
     // computer can reach over USB: game/ (the extracted game: code, content, meta), save/, and the
     // settings and shader caches in config/. Relative paths (captures/) resolve there too.
+#ifdef PMCS_CNFP01
+    if (const char* dir = getenv("PMCS_USER_DIR")) {
+#else
     if (const char* dir = SDL_GetAndroidExternalStoragePath()) {
+#endif
         if (chdir(dir) != 0) fprintf(stderr, "cannot enter %s\n", dir);
         setenv("XDG_CONFIG_HOME", (std::string(dir) + "/config").c_str(), 1);
         // draw batching (the default everywhere since; kept explicit) and the CPU paths
         // (default_vulkan_cpu_paths) are on; env.txt can turn any off
-        setenv("WWHD_VK_DRAW_BATCH", "2048", 0);
+        setenv("PMCS_VK_DRAW_BATCH", "2048", 0);
         // 60 fps (frame interpolation) is on unless chosen otherwise (settings.ini, read when the
         // renderer starts); platform/perf_hint.cpp pauses it where the phone cannot keep up
-        if (!getenv("WWHD_INTERP") && !getenv("WWHD_TRUE60")) interp::set_mode(1);
+        if (!getenv("PMCS_INTERP") && !getenv("PMCS_TRUE60")) interp::set_mode(1);
         // setup's models step (ModelPrepareActivity, tools/android/android_models.py): the game's output (its
-        // WWHD-PROGRESS lines) goes to WWHD_STDOUT_FILE, which setup reads as the desktop setup reads a game's
+        // WWHD-PROGRESS lines) goes to PMCS_STDOUT_FILE, which setup reads as the desktop setup reads a game's
         // output; env.txt then adds options but never replaces one the step set
-        const char* sweep = getenv("WWHD_DSWEEP");
-        if (const char* out = getenv("WWHD_STDOUT_FILE"); out && *out) {
+        const char* sweep = getenv("PMCS_DSWEEP");
+        if (const char* out = getenv("PMCS_STDOUT_FILE"); out && *out) {
             if (freopen(out, "a", stdout)) setvbuf(stdout, nullptr, _IOLBF, 0);
             else fprintf(stderr, "cannot write %s\n", out);
         }
-        // env.txt there: one NAME=value per line (the WWHD_ options of the README); # comments
+        // env.txt there: one NAME=value per line (the PMCS_ options of the README); # comments
         if (FILE* f = fopen("env.txt", "r")) {
             char line[512];
             while (fgets(line, sizeof line, f)) {
@@ -603,7 +708,7 @@ int main(int argc, char** argv) {
         }
         // the models step's own working folder: an attempt's log and crash reports stay out of the player's
         // captures/ (a model that stops the game is expected there, not a crash to report)
-        if (const char* cwd = getenv("WWHD_CWD"); cwd && *cwd && chdir(cwd) != 0)
+        if (const char* cwd = getenv("PMCS_CWD"); cwd && *cwd && chdir(cwd) != 0)
             fprintf(stderr, "cannot enter %s\n", cwd);
     }
 #endif
@@ -625,26 +730,26 @@ int main(int argc, char** argv) {
 #ifdef WWHD_HAS_VULKAN
         else if (!strcmp(argv[i], "--renderer-smoke")) renderer_smoke = true;
 #ifdef __ANDROID__
-        else if (!strcmp(argv[i], "--shared-general-smoke")) setenv("WWHD_VK_SHARED_GENERAL", "1", 1);
-        else if (!strcmp(argv[i], "--isolated-secondary-smoke")) setenv("WWHD_VK_ISOLATED_SECONDARY", "1", 1);
+        else if (!strcmp(argv[i], "--shared-general-smoke")) setenv("PMCS_VK_SHARED_GENERAL", "1", 1);
+        else if (!strcmp(argv[i], "--isolated-secondary-smoke")) setenv("PMCS_VK_ISOLATED_SECONDARY", "1", 1);
         else if (!strcmp(argv[i], "--display-smoke")) {
             renderer_smoke = true; display_smoke = true;
-            setenv("WWHD_VK_GPU_TIMESTAMPS", "1", 0); // optional, game-free measurements
-            setenv("WWHD_VK_STATS", "1", 0); // attribute acquire/present/submission delays
+            setenv("PMCS_VK_GPU_TIMESTAMPS", "1", 0); // optional, game-free measurements
+            setenv("PMCS_VK_STATS", "1", 0); // attribute acquire/present/submission delays
         }
 #endif
 #endif
     }
-    // test aids (phone runs: no console, no arguments over adb): WWHD_TEST_STDERR=<path> writes stderr to that file
-    // (the Vulkan warm's and the model sweep's lines); WWHD_TEST_WARM_SHADERS=1 is --warm-shaders
-    if (const char* e = getenv("WWHD_TEST_STDERR"); e && *e && freopen(e, "a", stderr)) setvbuf(stderr, nullptr, _IOLBF, 0);
-    if (const char* e = getenv("WWHD_TEST_WARM_SHADERS"); e && !strcmp(e, "1")) warm_shaders = true;
-    // (the Vulkan backend's pipeline cache: WWHD_VK_WARM_PRUNE rebuilds it only in this mode)
+    // test aids (phone runs: no console, no arguments over adb): PMCS_TEST_STDERR=<path> writes stderr to that file
+    // (the Vulkan warm's and the model sweep's lines); PMCS_TEST_WARM_SHADERS=1 is --warm-shaders
+    if (const char* e = getenv("PMCS_TEST_STDERR"); e && *e && freopen(e, "a", stderr)) setvbuf(stderr, nullptr, _IOLBF, 0);
+    if (const char* e = getenv("PMCS_TEST_WARM_SHADERS"); e && !strcmp(e, "1")) warm_shaders = true;
+    // (the Vulkan backend's pipeline cache: PMCS_VK_WARM_PRUNE rebuilds it only in this mode)
     if (warm_shaders) {
 #ifdef _WIN32
-        _putenv_s("WWHD_WARMING_SHADERS", "1");
+        _putenv_s("PMCS_WARMING_SHADERS", "1");
 #else
-        setenv("WWHD_WARMING_SHADERS", "1", 1);
+        setenv("PMCS_WARMING_SHADERS", "1", 1);
 #endif
     }
     crash_context::initialize();
@@ -652,13 +757,16 @@ int main(int argc, char** argv) {
     index_game_functions();
     install_crash_handler();
     start_log_file();
+#ifdef __SWITCH__
+    LOG("[switch] Horizon process memory at boot: %llu MiB", (unsigned long long)(pmcs::sd::used_bytes()>>20));
+#endif
     {
-        // Settings > Graphics > Detailed performance profiling (render_prof.h; WWHD_PROFILE wins)
+        // Settings > Graphics > Detailed performance profiling (render_prof.h; PMCS_PROFILE wins)
         std::string saved;
         rprof::start(hostui::get(rprof::kSettingKey, saved) && saved == "1");
         gfx::gamepad_backdrop::load_options();
         gfx::auto_pip_options::load_options();  // Display > GamePad screen > Song list while conducting (#694)
-#ifdef PMCS_CNFP01
+#if defined(PMCS_CNFP01) && !defined(__SWITCH__)
         constexpr auto defaultCompile = "all";
 #else
         constexpr auto defaultCompile = "0";
@@ -670,10 +778,10 @@ int main(int argc, char** argv) {
         std::call_once(error_log, [] { if (g_log_fd < 0) start_log_file(true); });
         LOG("[runtime error] %s", message);
     }, std::memory_order_release);
-    if (const char* mode = getenv("WWHD_TEST_RUNTIME_ERROR")) {
+    if (const char* mode = getenv("PMCS_TEST_RUNTIME_ERROR")) {
         if (!strcmp(mode, "fatal")) fatal("synthetic fatal message");
         synthetic_game_frame(nullptr, +[](Cpu*) {
-            const char* mode = getenv("WWHD_TEST_RUNTIME_ERROR");
+            const char* mode = getenv("PMCS_TEST_RUNTIME_ERROR");
             if (!strcmp(mode, "explicit")) exception_report::raise("synthetic explicit message");
             if (!strcmp(mode, "library")) throw std::out_of_range("synthetic library message");
             throw 42;
@@ -691,18 +799,20 @@ int main(int argc, char** argv) {
         ss::notice(hint);
     }
 #endif
-    // test aid: WWHD_TEST_HOST_CRASH=1 crashes inside a system library (strlen of a bad pointer), so
+    // test aid: PMCS_TEST_HOST_CRASH=1 crashes inside a system library (strlen of a bad pointer), so
     // the crash log's module names can be checked (CTest crash_log_module, runtime/tools/crash_log_test.cmake)
-    if (getenv("WWHD_TEST_HOST_CRASH")) {
-        LOG("[boot] WWHD_TEST_HOST_CRASH: crashing on purpose in the C library");
+    if (getenv("PMCS_TEST_HOST_CRASH")) {
+        LOG("[boot] PMCS_TEST_HOST_CRASH: crashing on purpose in the C library");
         size_t (*volatile len)(const char*) = strlen;
 #ifndef _WIN32
         // the C library's own strlen: zig links its own copy into the executable (Linux releases)
+#ifndef __SWITCH__
         if (void* f = dlsym(RTLD_DEFAULT, "strlen")) len = (size_t (*)(const char*))f;
+#endif
 #endif
         LOG("%zu", len((const char*)(uintptr_t)16));
     }
-    // Metal, Vulkan or a registered platform backend: --renderer=, WWHD_RENDERER_RUNTIME, Graphics > Renderer
+    // Metal, Vulkan or a registered platform backend: --renderer=, PMCS_RENDERER_RUNTIME, Graphics > Renderer
     // (gfx/renderer.h, gfx/renderer_ext.h)
     render::choose(argc, argv);
 #ifdef WWHD_HAS_VULKAN
@@ -741,7 +851,7 @@ int main(int argc, char** argv) {
         std::error_code ec;
         std::vector<std::filesystem::path> installs{std::filesystem::path(host::exe_dir()).parent_path(),
                                                     std::filesystem::current_path(ec)};
-        if (const char* install = std::getenv("WWHD_INSTALL_DIR")) installs.emplace_back(install);
+        if (const char* install = std::getenv("PMCS_INSTALL_DIR")) installs.emplace_back(install);
         save_override = !save_folder::install_default(config::save_dir, installs);
     }
 #endif
@@ -775,7 +885,7 @@ int main(int argc, char** argv) {
         save_paths.protected_roots=save_policy.protected_roots;
         ss::set_save_profile(save_profile,save_paths);
 #ifdef __ANDROID__
-        if(!warm_shaders&&!getenv("WWHD_DSWEEP")&&host::android::save_profile_preparation_available())
+        if(!warm_shaders&&!getenv("PMCS_DSWEEP")&&host::android::save_profile_preparation_available())
             host::android::prepare_game_save(std::filesystem::absolute(config::save_dir).string());
 #endif
     } catch(const std::exception& e) {

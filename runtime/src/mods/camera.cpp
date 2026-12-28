@@ -200,10 +200,10 @@ bool link_in_ship() {
     return l && (ld32(l + playctx::kLinkModeFlg) & playctx::kModeInShip);
 }
 
-// test aid: WWHD_TEST_MOUSE=2-3:5:0,... moves the mouse by (dx, dy) points per logic step from 2 s
-// to 3 s of game time, to the mouse gyro source and the mouse camera as a real mouse (full logic steps / 30, from boot; with WWHD_TEST_MOUSE_ORIGIN=1 from the scenario's origin, as
-// WWHD_TEST_STICK: two runs whose boots differ by a few steps then get the movement at the same scenario step);
-// WWHD_TEST_WHEEL=4.0:1,... scrolls by dy at that time.
+// test aid: PMCS_TEST_MOUSE=2-3:5:0,... moves the mouse by (dx, dy) points per logic step from 2 s
+// to 3 s of game time, to the mouse gyro source and the mouse camera as a real mouse (full logic steps / 30, from boot; with PMCS_TEST_MOUSE_ORIGIN=1 from the scenario's origin, as
+// PMCS_TEST_STICK: two runs whose boots differ by a few steps then get the movement at the same scenario step);
+// PMCS_TEST_WHEEL=4.0:1,... scrolls by dy at that time.
 struct TimedMouse { double from, to; float dx, dy; };
 std::vector<TimedMouse> parse_mouse(const char* var, bool range) {
     std::vector<TimedMouse> v;
@@ -220,7 +220,7 @@ std::vector<TimedMouse> parse_mouse(const char* var, bool range) {
     }
     return v;
 }
-// WWHD_TEST_MOUSE_HOST=1: the movement comes from a thread of its own instead, as a real mouse's events do (the host's
+// PMCS_TEST_MOUSE_HOST=1: the movement comes from a thread of its own instead, as a real mouse's events do (the host's
 // event thread, at any point of the frame): (dx, dy) per 1/30 s of wall-clock time, in 1 ms pieces, while the game
 // time is in the range. It logs the points it gave per range ("[test] host mouse"), for degrees-per-point measurements.
 void host_test_mouse(const std::vector<TimedMouse>& moves) {
@@ -231,7 +231,7 @@ void host_test_mouse(const std::vector<TimedMouse>& moves) {
         for (;;) {
             std::this_thread::sleep_until(t0 += std::chrono::milliseconds(1));
             double t = game_time();
-            if (getenv("WWHD_TEST_MOUSE_ORIGIN")) {
+            if (getenv("PMCS_TEST_MOUSE_ORIGIN")) {
                 const uint64_t o = ::test_aids::origin_step();
                 if (!o) continue;
                 t -= (double)o / 30.0;
@@ -252,15 +252,15 @@ void host_test_mouse(const std::vector<TimedMouse>& moves) {
     }).detach();
 }
 void inject_test_mouse() {
-    static const std::vector<TimedMouse> moves = parse_mouse("WWHD_TEST_MOUSE", true);
-    static const std::vector<TimedMouse> wheels = parse_mouse("WWHD_TEST_WHEEL", false);
+    static const std::vector<TimedMouse> moves = parse_mouse("PMCS_TEST_MOUSE", true);
+    static const std::vector<TimedMouse> wheels = parse_mouse("PMCS_TEST_WHEEL", false);
     static uint64_t last = ~0ull;
-    static const bool host = getenv("WWHD_TEST_MOUSE_HOST") && !moves.empty() && (host_test_mouse(moves), true);
+    static const bool host = getenv("PMCS_TEST_MOUSE_HOST") && !moves.empty() && (host_test_mouse(moves), true);
     if (moves.empty() && wheels.empty()) return;
     uint64_t s = step();
     if (s == last) return;
     last = s;
-    static const bool from_origin = getenv("WWHD_TEST_MOUSE_ORIGIN") != nullptr;
+    static const bool from_origin = getenv("PMCS_TEST_MOUSE_ORIGIN") != nullptr;
     double t = game_time();
     if (from_origin) {
         const uint64_t o = ::test_aids::origin_step();  // a logic step, as game_time() counts
@@ -276,7 +276,7 @@ void inject_test_mouse() {
     for (auto& w : wheels)
         if (t >= w.from && t < w.from + 1.0 / 30.0) mouse_wheel(w.dy);
 }
-// test aid: WWHD_TEST_GOTO=t:x:z:x:z... from game time t (s), steers Link with the left stick through
+// test aid: PMCS_TEST_GOTO=t:x:z:x:z... from game time t (s), steers Link with the left stick through
 // the world points (x, z) in turn (closed loop on his heading, stick-direction independent of the
 // camera); after the last point the stick is released. Used to walk to doors in measurements.
 void test_goto(input::PadState& s) {
@@ -286,7 +286,7 @@ void test_goto(input::PadState& s) {
     static float phi = 0;  // stick direction, radians clockwise from up
     static uint64_t last = ~0ull;
     if (t0 < 0) {
-        const char* e = getenv("WWHD_TEST_GOTO");
+        const char* e = getenv("PMCS_TEST_GOTO");
         if (!e) { t0 = 1e30; return; }
         t0 = atof(e);
         for (const char* p = strchr(e, ':'); p; p = strchr(p + 1, ':')) pts.push_back((float)atof(p + 1));
@@ -324,7 +324,7 @@ void test_goto(input::PadState& s) {
     s.ly = std::cos(phi);
 }
 bool test_mouse() {
-    static const bool on = getenv("WWHD_TEST_MOUSE") != nullptr;
+    static const bool on = getenv("PMCS_TEST_MOUSE") != nullptr;
     return on;
 }
 }  // namespace
@@ -881,7 +881,7 @@ void subject_ease_u(Cpu* c, uint32_t diff, uint32_t ang) {
 }
 extern "C" void site_025083C4(Cpu* c) { subject_ease_u(c, c->r[1] + 0x12, c->r[1] + 0x08); }
 
-// Logic-step camera measurements, enabled only by WWHD_MODS_TRACE.
+// Logic-step camera measurements, enabled only by PMCS_MODS_TRACE.
 static void camera_trace(uint32_t cam, const char* mode, int16_t before) {
     if (!trace_on()) return;
     int16_t after = (int16_t)ld16(cam + 0x42);

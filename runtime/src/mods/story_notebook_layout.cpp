@@ -92,9 +92,9 @@ std::string fitted(Cpu* c, const char* name, const std::string& text) {
     return best + "...";
 }
 
-// test aid: WWHD_NOTEBOOK_LAYOUT_TEST_PORTRAIT=<png> gives every quest that picture as its portrait
+// test aid: PMCS_NOTEBOOK_LAYOUT_TEST_PORTRAIT=<png> gives every quest that picture as its portrait
 const char* test_portrait() {
-    static const char* p = [] { const char* e = getenv("WWHD_NOTEBOOK_LAYOUT_TEST_PORTRAIT"); return e && *e ? e : nullptr; }();
+    static const char* p = [] { const char* e = getenv("PMCS_NOTEBOOK_LAYOUT_TEST_PORTRAIT"); return e && *e ? e : nullptr; }();
     return p;
 }
 
@@ -353,7 +353,7 @@ bool same(const View& a, const View& b) {
 }  // namespace
 
 bool configure() {
-    if (const char* e = getenv("WWHD_NOTEBOOK_LAYOUT"); e && *e) {
+    if (const char* e = getenv("PMCS_NOTEBOOK_LAYOUT"); e && *e) {
         g_description = e;
         g_data_dir.clear();
     }
@@ -444,7 +444,7 @@ std::vector<uint8_t> g_icon_open;
 }
 void set_icon_open(const std::string& png_path) {
     std::string path = png_path;
-    if (const char* e = getenv("WWHD_NOTEBOOK_ICON_OPEN"); e && *e) path = e;
+    if (const char* e = getenv("PMCS_NOTEBOOK_ICON_OPEN"); e && *e) path = e;
     g_icon_open.clear();
     if (path.empty()) return;
     std::ifstream f(path, std::ios::binary);

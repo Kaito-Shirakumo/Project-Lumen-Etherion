@@ -35,7 +35,7 @@ struct Shown {
 Shown g_shown;
 
 bool trace() {
-    static const bool on = [] { const char* e = getenv("WWHD_NOTEBOOK_TRACE"); return e && *e == '1'; }();
+    static const bool on = [] { const char* e = getenv("PMCS_NOTEBOOK_TRACE"); return e && *e == '1'; }();
     return on;
 }
 

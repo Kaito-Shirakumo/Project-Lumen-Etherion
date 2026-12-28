@@ -74,8 +74,8 @@ struct CpuVertexChoice { uint32_t mask; const char* reason; };
 inline CpuVertexChoice choose_cpu_vertices(uint32_t vendor, const char* option,
         const char* env, const char* classes) {
     const char* override = env ? env : option;
-    if (override && !std::strcmp(override, "1")) return {CpuAll, env ? "WWHD_VK_CPU_VERTICES=1" : "Graphics option: CPU vertices on"};
-    if (override && !std::strcmp(override, "0")) return {0, env ? "WWHD_VK_CPU_VERTICES=0" : "Graphics option: CPU vertices off"};
+    if (override && !std::strcmp(override, "1")) return {CpuAll, env ? "PMCS_VK_CPU_VERTICES=1" : "Graphics option: CPU vertices on"};
+    if (override && !std::strcmp(override, "0")) return {0, env ? "PMCS_VK_CPU_VERTICES=0" : "Graphics option: CPU vertices off"};
     uint32_t mask;
     if (classes && parse_cpu_vertex_classes(classes, mask)) return {mask, "CPU vertex class diagnostic"};
     // PowerVR (#207, Pixel 10 Pro, driver 25.3): only 32-bit endian-swapped attributes decode wrongly in the

@@ -77,8 +77,8 @@ void pad_play_rules(input::PadState& p) {
         if (zoom.held != was && trace_on()) trace("zoom hold: %s", zoom.held ? "held (the stick zooms)" : "let go");
         if (trace_on() && (p.buttons & ~before & input::kL)) trace("zoom hold: L tap to the game (no zoom while held)");
     }
-    // debug: WWHD_PLAY_RULES_LOG=1 logs each change of what the rules hold back
-    static const bool log = getenv("WWHD_PLAY_RULES_LOG") != nullptr;
+    // debug: PMCS_PLAY_RULES_LOG=1 logs each change of what the rules hold back
+    static const bool log = getenv("PMCS_PLAY_RULES_LOG") != nullptr;
     static uint32_t last = 0;
     if (log && (before & ~p.buttons) != last) {
         last = before & ~p.buttons;

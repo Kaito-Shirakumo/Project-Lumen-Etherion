@@ -13,7 +13,7 @@
 // unconverted ones keep the tick30 step. Plain interpolation passes (no step) keep the hold. With no converted system
 // (the mask 0: today) nothing changes: the hold applies as before.
 //
-// debug: WWHD_T60_WORLD=0 keeps the hold on every in-between pass (the switch; default on).
+// debug: PMCS_T60_WORLD=0 keeps the hold on every in-between pass (the switch; default on).
 #pragma once
 #include <cstdint>
 

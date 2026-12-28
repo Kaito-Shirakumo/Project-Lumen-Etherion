@@ -5,7 +5,7 @@
 // folder, a double click, a terminal elsewhere) it now finds that folder from its own location and
 // works there, exactly as when the launcher starts it; nothing is stored anywhere else.
 //   - release / portable layout: <data>/bin/wwhd -> <data>
-//   - a code-mod build (<data>/code-builds/<id>/bin/wwhd) runs with WWHD_INSTALL_DIR=<data>
+//   - a code-mod build (<data>/code-builds/<id>/bin/wwhd) runs with PMCS_INSTALL_DIR=<data>
 //   - the macOS app: Contents/MacOS/wwhd next to setup's "launch" script, which names the data folder
 // --data-dir <folder> chooses the folder explicitly. Source builds (build/wwhd, no install.json next to
 // it) keep the working folder they were started in.
@@ -56,7 +56,7 @@ inline fs::path find(const fs::path& exe_dir, const std::string& chosen, const s
 }
 
 // The install folder of the game in `exe_dir`: setup's data folder, where randomizer/, code-builds/, code-mods-active.json
-// and guest-sdk.json are (mods::code::startup, WWHD_INSTALL_DIR). <data>/bin -> <data>; the macOS app holds only the
+// and guest-sdk.json are (mods::code::startup, PMCS_INSTALL_DIR). <data>/bin -> <data>; the macOS app holds only the
 // game's executable (Contents/MacOS) and its launcher names the data folder.
 inline fs::path install_folder(const fs::path& exe_dir) {
     const fs::path app = app_launcher_folder(exe_dir);
@@ -71,11 +71,11 @@ inline bool needs_change(const fs::path& current, const fs::path& data) {
     return true;
 }
 
-// A WWHD_ setting that names a file or folder (WWHD_SHADER_CACHE=build/cache.bin, WWHD_STATE_DIR=...):
+// A PMCS_ setting that names a file or folder (PMCS_SHADER_CACHE=build/cache.bin, PMCS_STATE_DIR=...):
 // a relative one keeps meaning the folder the game was started in, so it is made absolute before the
 // game changes folder. Plain values (0, 1, 2048, metal) are left alone.
 inline bool path_setting(const std::string& name, const std::string& value) {
-    if (name.rfind("WWHD_", 0) != 0 || value.empty()) return false;
+    if (name.rfind("PMCS_", 0) != 0 || value.empty()) return false;
     static const char* const suffixes[] = {"_DIR", "_DUMP", "_PATH", "_FILE", "_CACHE", "_CONFIG", "_SETTINGS", "_CONTROLS"};
     bool named = false;
     for (const char* s : suffixes) {

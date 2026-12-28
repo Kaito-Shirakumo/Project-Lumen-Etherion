@@ -56,7 +56,7 @@ void (*g_original)(Cpu*, uint32_t) = nullptr;
 uint32_t (*g_call)(Cpu*, uint32_t, std::initializer_list<uint32_t>) = nullptr;
 
 bool trace() {
-    static const bool on = [] { const char* e = getenv("WWHD_ITEM_TRACE"); return e && *e == '1'; }();
+    static const bool on = [] { const char* e = getenv("PMCS_ITEM_TRACE"); return e && *e == '1'; }();
     return on;
 }
 uint32_t save_base() { return ld32(kSavePtr); }
@@ -297,7 +297,7 @@ static PropClaimStatus claim_marker_drops(PropMarkerHandle handle, uint8_t marke
     });
     if (result == PropClaimStatus::Committed) try {
         // Evidence reads the authoritative loaded bytes after commit, never planned counts.
-        const char* trace = std::getenv("WWHD_NATIVE_ACTOR_TRACE");
+        const char* trace = std::getenv("PMCS_NATIVE_ACTOR_TRACE");
         static unsigned reports = 0; // serialized game-logic caller, host-only bounded diagnostic
         if (trace && std::strcmp(trace, "1") == 0) {
             const story_mail::Book live(area, prop_rewards::kRecords);
@@ -352,18 +352,18 @@ int32_t give(const std::string& mod, const std::string& id, uint32_t n, const ch
             std::lock_guard lock(g_mu);
             g_pending.push_back({it->name + (now > 1 && it->stack > 1 ? " (" + std::to_string(now) + ")" : ""), text});
         }
-        // test aid: WWHD_ITEM_TEST_PLACE=mod:item:place puts a new item in one of the game's places (0..7),
+        // test aid: PMCS_ITEM_TEST_PLACE=mod:item:place puts a new item in one of the game's places (0..7),
         // as the bag page would
-        // test aid: WWHD_ITEM_TEST_BUTTON=mod:item:button puts a new item on an item button (0..4), as the bag page
+        // test aid: PMCS_ITEM_TEST_BUTTON=mod:item:button puts a new item on an item button (0..4), as the bag page
         // would (pictures of its icon on the button)
-        static const char* test_button = getenv("WWHD_ITEM_TEST_BUTTON");
+        static const char* test_button = getenv("PMCS_ITEM_TEST_BUTTON");
         if (!before && test_button && *test_button) {
             const std::string spec = test_button, want = mod + ":" + id + ":";
             if (spec.rfind(want, 0) == 0)
                 LOG("[items] test: %s:%s on button %s: %s", mod.c_str(), id.c_str(), spec.c_str() + want.size(),
                     act(it->key, Action::Assign, std::atoi(spec.c_str() + want.size())) ? "done" : reason().c_str());
         }
-        static const char* test_place = getenv("WWHD_ITEM_TEST_PLACE");
+        static const char* test_place = getenv("PMCS_ITEM_TEST_PLACE");
         if (!before && test_place && *test_place) {
             const std::string spec = test_place, want = mod + ":" + id + ":";
             if (spec.rfind(want, 0) == 0)

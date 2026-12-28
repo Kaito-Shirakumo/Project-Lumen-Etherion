@@ -3,24 +3,24 @@
 // the hosts show and hide their windows, read their mouse and save the options.
 //
 // Debug / test environment (both hosts):
-//   WWHD_DRC_MODE=window|pip|auto|off|gamepad   GamePad screen mode at start (not saved)
-//   WWHD_DRC_PIP=br:0.25[:0.85]          overlay anchor (tl, tc, tr, cl, cc, cr, bl, bc, br, custom), size (fraction of the TV picture
+//   PMCS_DRC_MODE=window|pip|auto|off|gamepad   GamePad screen mode at start (not saved)
+//   PMCS_DRC_PIP=br:0.25[:0.85]          overlay anchor (tl, tc, tr, cl, cc, cr, bl, bc, br, custom), size (fraction of the TV picture
 //                                        width, 0.05..1) and opacity (0.1..1) at start (not saved)
-//   WWHD_SCALE_FILTER=smooth|sharp|integer
-//   WWHD_SIM_SCREEN=3024x1964            lay the TV picture out for a target of that size (present dumps and
+//   PMCS_SCALE_FILTER=smooth|sharp|integer
+//   PMCS_SIM_SCREEN=3024x1964            lay the TV picture out for a target of that size (present dumps and
 //                                        touch mapping), e.g. to check a full-screen layout without going full screen
-//   WWHD_TEST_TOUCH=3400-3410:0.9:0.85   a mouse press at (x, y) in the TV window (0..1 from top left) during
+//   PMCS_TEST_TOUCH=3400-3410:0.9:0.85   a mouse press at (x, y) in the TV window (0..1 from top left) during
 //                                        TV frames 3400..3410; mapped through the overlay like a real click (so it
 //                                        depends on the window size and the saved overlay placement). Only in a run
-//                                        without a timed scenario: with WWHD_TEST_ORIGIN or WWHD_TEST_ORIGIN_LOAD set
+//                                        without a timed scenario: with PMCS_TEST_ORIGIN or PMCS_TEST_ORIGIN_LOAD set
 //                                        the variable is the scenario's (seconds, GamePad coordinates; input.mm,
-//                                        AppKit host) and is not read here: WWHD_TEST_DRC_TOUCH for a frame touch then
-//   WWHD_TEST_DRC_TOUCH=3400-3410:0.45:0.06   a touch at (x, y) of the GamePad screen itself (0..1 from top left)
+//                                        AppKit host) and is not read here: PMCS_TEST_DRC_TOUCH for a frame touch then
+//   PMCS_TEST_DRC_TOUCH=3400-3410:0.45:0.06   a touch at (x, y) of the GamePad screen itself (0..1 from top left)
 //                                        during those TV frames, whatever the window, mode or overlay placement
 //                                        (with or without a scenario)
-//   WWHD_TEST_DRC_MODE=3400:gamepad,3600:pip   switch the mode at those TV frames (as the settings overlay)
-//   WWHD_VIEW_BUTTON=0|1                 the touch screens' view button (on by default on Android only)
-//   WWHD_FULLSCREEN=0|1                  the TV window starts in full screen (1) or windowed (0), instead of as it
+//   PMCS_TEST_DRC_MODE=3400:gamepad,3600:pip   switch the mode at those TV frames (as the settings overlay)
+//   PMCS_VIEW_BUTTON=0|1                 the touch screens' view button (on by default on Android only)
+//   PMCS_FULLSCREEN=0|1                  the TV window starts in full screen (1) or windowed (0), instead of as it
 //                                        was left (that session's full screen is not saved; 1 takes over the screen!)
 #include "display_modes.h"
 #include "../platform/touch_buttons.h"
@@ -115,8 +115,8 @@ bool drc_mode_offered(int m) {
 }
 
 void display_env_overrides() {
-    if (const char* e = getenv("WWHD_DRC_MODE")) g_mode = find_name(kModeNames, kDrcModeCount, e, g_mode);
-    if (const char* e = getenv("WWHD_DRC_PIP")) {
+    if (const char* e = getenv("PMCS_DRC_MODE")) g_mode = find_name(kModeNames, kDrcModeCount, e, g_mode);
+    if (const char* e = getenv("PMCS_DRC_PIP")) {
         char c[16] = {};
         float sz = g_pip_size, op = g_pip_opacity;
         if (sscanf(e, "%15[a-z]:%f:%f", c, &sz, &op) >= 1) {
@@ -125,23 +125,23 @@ void display_env_overrides() {
             g_pip_opacity = pip_clamp_opacity(op);
         }
     }
-    if (const char* e = getenv("WWHD_SCALE_FILTER")) g_filter = find_name(kFilterNames, 3, e, g_filter);
+    if (const char* e = getenv("PMCS_SCALE_FILTER")) g_filter = find_name(kFilterNames, 3, e, g_filter);
 }
 
 bool display_fullscreen_env() {
-    const char* e = getenv("WWHD_FULLSCREEN");
+    const char* e = getenv("PMCS_FULLSCREEN");
     return e && *e;
 }
 bool display_start_fullscreen(bool saved, bool hidden_windows) {
     const bool env = display_fullscreen_env();
-    const bool on = env ? atoi(getenv("WWHD_FULLSCREEN")) != 0 : saved;
-    const char* why = env ? "WWHD_FULLSCREEN" : "as it was left";
+    const bool on = env ? atoi(getenv("PMCS_FULLSCREEN")) != 0 : saved;
+    const char* why = env ? "PMCS_FULLSCREEN" : "as it was left";
     if (!on) {
-        LOG("[display] TV window starts windowed (%s)", env ? "WWHD_FULLSCREEN=0" : "as it was left");
+        LOG("[display] TV window starts windowed (%s)", env ? "PMCS_FULLSCREEN=0" : "as it was left");
         return false;
     }
-    // test runs: never take over the user's screen unless asked for with WWHD_FULLSCREEN=1
-    const bool test = getenv("WWHD_NO_HOST_INPUT") != nullptr;
+    // test runs: never take over the user's screen unless asked for with PMCS_FULLSCREEN=1
+    const bool test = getenv("PMCS_NO_HOST_INPUT") != nullptr;
     const bool apply = !hidden_windows && (!test || env);
     LOG("[display] TV window starts in full screen (%s)%s", why,
         apply ? "" : hidden_windows ? "; hidden windows: not switched" : "; test run: not switched");
@@ -152,7 +152,7 @@ int display_test_mode(uint64_t frame) {
     struct Switch { uint64_t at; int mode; };
     static const std::vector<Switch> script = [] {
         std::vector<Switch> v;
-        if (const char* e = getenv("WWHD_TEST_DRC_MODE")) {
+        if (const char* e = getenv("PMCS_TEST_DRC_MODE")) {
             unsigned long long at; char name[16]; int n;
             while (sscanf(e, "%llu:%15[a-z]%n", &at, name, &n) == 2) {
                 v.push_back({at, find_name(kModeNames, kDrcModeCount, name, -1)});
@@ -209,7 +209,7 @@ void display_set_mode(int m) {
 
 // ---------------------------------------------------------------- GamePad screen while paused
 static const bool g_pause_view = [] {
-    const char* e = getenv("WWHD_DRC_PAUSE");
+    const char* e = getenv("PMCS_DRC_PAUSE");
 #ifdef __ANDROID__
     return !e || atoi(e) != 0;
 #else
@@ -385,7 +385,7 @@ Box display_layout(float dw, float dh, float tw, float th) { return layout(dw, d
 // Parts of the TV surface the system draws over (Android: navigation/status bars it shows on top of the game
 // instead of hiding them, issue #349: the bottom 48 pixels of a 1280x960 Retroid Pocket Nova screen, which cut off
 // the rupee counter once Match window filled the whole screen). Reported by the platform in its view's pixels with
-// the view's size (display_set_obscured); WWHD_SIM_OBSCURED=left,top,right,bottom (pixels of WWHD_SIM_SCREEN or
+// the view's size (display_set_obscured); PMCS_SIM_OBSCURED=left,top,right,bottom (pixels of PMCS_SIM_SCREEN or
 // the window) simulates it in test runs. The pictures, the view button and "Match window" use the rest.
 static std::mutex g_obscured_mu;
 static float g_obscured[4] = {}, g_obscured_view[2] = {};  // left, top, right, bottom; the view size they are for
@@ -412,7 +412,7 @@ VisibleArea visible_area(float dw, float dh, const float obscured[4], float view
 static VisibleArea visible_area(float dw, float dh) {
     static float sim[4] = {};
     static const bool simulated = [] {
-        const char* e = getenv("WWHD_SIM_OBSCURED");
+        const char* e = getenv("PMCS_SIM_OBSCURED");
         return e && sscanf(e, "%f,%f,%f,%f", &sim[0], &sim[1], &sim[2], &sim[3]) == 4;
     }();
     if (simulated) return visible_area(dw, dh, sim, dw, dh);
@@ -423,7 +423,7 @@ static VisibleArea visible_area(float dw, float dh) {
 static bool sim_screen(float* w, float* h) {
     static float sw = 0, sh = 0;
     static bool parsed = [] {
-        if (const char* e = getenv("WWHD_SIM_SCREEN")) sscanf(e, "%fx%f", &sw, &sh);
+        if (const char* e = getenv("PMCS_SIM_SCREEN")) sscanf(e, "%fx%f", &sw, &sh);
         return true;
     }();
     (void)parsed;
@@ -549,7 +549,7 @@ bool touch_buttons_visible() {
 void reveal_touch_buttons() { g_touch_reveal_until = touch_time_ms() + 5000; }
 bool view_button_enabled() {
     static const bool on = [] {
-        const char* e = getenv("WWHD_VIEW_BUTTON");
+        const char* e = getenv("PMCS_VIEW_BUTTON");
 #ifdef __ANDROID__
         return !e || atoi(e) != 0;
 #else
@@ -588,8 +588,8 @@ struct TestTouch { uint64_t from, to; float x, y; bool drc; };
 static void test_touch(uint64_t frame) {
     static const std::vector<TestTouch> script = [] {
         std::vector<TestTouch> v;
-        // WWHD_TEST_DRC_TOUCH: GamePad screen coordinates, no overlay mapping
-        if (const char* e = getenv("WWHD_TEST_DRC_TOUCH")) {
+        // PMCS_TEST_DRC_TOUCH: GamePad screen coordinates, no overlay mapping
+        if (const char* e = getenv("PMCS_TEST_DRC_TOUCH")) {
             unsigned long long a, b; float x, y; int n;
             while (sscanf(e, "%llu-%llu:%f:%f%n", &a, &b, &x, &y, &n) == 4) {
                 v.push_back({a, b, std::clamp(x, 0.0f, 1.0f), std::clamp(y, 0.0f, 1.0f), true});
@@ -598,11 +598,11 @@ static void test_touch(uint64_t frame) {
                 e++;
             }
         }
-        // WWHD_TEST_TOUCH: TV frames, window coordinates; a scenario run reads it as scenario seconds instead
+        // PMCS_TEST_TOUCH: TV frames, window coordinates; a scenario run reads it as scenario seconds instead
         // (gfx/input.mm), so it is left to that one parser there
-        const bool scenario = getenv("WWHD_TEST_ORIGIN") || getenv("WWHD_TEST_ORIGIN_LOAD");
-        if (const char* e = getenv("WWHD_TEST_TOUCH"); e && scenario)
-            LOG("[display] WWHD_TEST_TOUCH is the scenario's (seconds, GamePad coordinates): no frame-timed window touch");
+        const bool scenario = getenv("PMCS_TEST_ORIGIN") || getenv("PMCS_TEST_ORIGIN_LOAD");
+        if (const char* e = getenv("PMCS_TEST_TOUCH"); e && scenario)
+            LOG("[display] PMCS_TEST_TOUCH is the scenario's (seconds, GamePad coordinates): no frame-timed window touch");
         else if (e) {
             unsigned long long a, b; float x, y; int n;
             while (sscanf(e, "%llu-%llu:%f:%f%n", &a, &b, &x, &y, &n) == 4) {
@@ -685,12 +685,12 @@ static PresentPlan plan_from(const Layout& L, float dw, float dh, const VisibleA
 }
 
 // Deterministic placement captures without manipulating a user's settings or pointer.
-// WWHD_TEST_PIP=frame:anchor:size:opacity:x:y,... (requires WWHD_NO_HOST_INPUT).
+// PMCS_TEST_PIP=frame:anchor:size:opacity:x:y,... (requires PMCS_NO_HOST_INPUT).
 static void test_pip(uint64_t frame) {
     struct Step { uint64_t frame; PipPosition position; float size, opacity; };
     static const std::vector<Step> steps = [] {
         std::vector<Step> result;
-        const char* e = getenv("WWHD_NO_HOST_INPUT") ? getenv("WWHD_TEST_PIP") : nullptr;
+        const char* e = getenv("PMCS_NO_HOST_INPUT") ? getenv("PMCS_TEST_PIP") : nullptr;
         unsigned long long at; char anchor[16]; float size, opacity, x, y; int n;
         while (e && sscanf(e, "%llu:%15[a-z]:%f:%f:%f:%f%n", &at, anchor, &size, &opacity, &x, &y, &n) == 6) {
             result.push_back({at, {find_name(kAnchorNames, 10, anchor, kPipBR), x, y}, size, opacity});

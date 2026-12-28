@@ -29,11 +29,11 @@ inline bool contains(const std::vector<uint64_t>& values, uint64_t value) {
 inline bool relative_due(const std::vector<uint64_t>& offsets, uint64_t frame, uint64_t loaded) {
     return loaded != 0 && frame >= loaded && contains(offsets, frame - loaded);
 }
-// Test aid WWHD_DUMP_PASS (with WWHD_DUMP_FRAMES): the frame dumps take one pass per logic step, chosen on the
+// Test aid PMCS_DUMP_PASS (with PMCS_DUMP_FRAMES): the frame dumps take one pass per logic step, chosen on the
 // game thread when the pass is swapped (gx2_core.cpp GX2SwapScanBuffers), and name it by its step:
 // "record" (or "r") the step's record pass, the exact image of the step (with interpolation off its only pass),
 // a number k the step's pass k (0 the logic pass, k hold pass k). The step is the scripted one with
-// WWHD_TEST_STEP_CLOCK, else the logic step count; with WWHD_DUMP_PASS_ORIGIN=1 the step since the scenario origin
+// PMCS_TEST_STEP_CLOCK, else the logic step count; with PMCS_DUMP_PASS_ORIGIN=1 the step since the scenario origin
 // (the same steps in every run, wherever a state load lands). Without it every pass of a listed frame writes
 // frame_<n>.png (several per step with the step clock, whichever lands last). Returns -2 unset, -1 record, k.
 inline int pass_select(const char* value) {

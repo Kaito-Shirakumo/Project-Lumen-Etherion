@@ -15,7 +15,7 @@ struct Cpu;
 
 namespace story_mail {
 
-// Results of the guest services (wwhd_guest.h: WWHD_MAIL_*)
+// Results of the guest services (wwhd_guest.h: PMCS_MAIL_*)
 inline constexpr int32_t kResultNone = 0, kResultWaiting = 1, kResultRead = 2;
 inline constexpr int32_t kResultInvalid = -1, kResultNoRoom = -2;
 

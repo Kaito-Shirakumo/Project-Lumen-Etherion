@@ -6,7 +6,7 @@
 // bytes reach game data, e.g. the padding of the save file). The decompilation's harness reads these
 // frames from a table its tools/verify/frames_all.py writes from a disassembly of the game. Here they
 // come from the game's own code in guest memory at start-up, with the same rules (this file is a port
-// of frames_all.py's analyse / objects_lo / frameless; WWHD_DECOMP_FRAMES_DUMP=path writes the result
+// of frames_all.py's analyse / objects_lo / frameless; PMCS_DECOMP_FRAMES_DUMP=path writes the result
 // for every function in frames_all.py's format, to compare the two).
 //
 // The rules work on the disassembly text frames_all.py sees: a mnemonic and its first operand. Here an
@@ -345,7 +345,7 @@ uint32_t g_lookup_mask = 0;
 inline uint32_t frame_hash(uint32_t addr) { return (addr >> 2) * 0x9E3779B1u; }
 
 // AutoFrame's per-slot table (frames_vis.h DecompFrameSlot); g_decomp_frame_slots points at it unless
-// WWHD_DECOMP_AUTOFRAME_FAST=0
+// PMCS_DECOMP_AUTOFRAME_FAST=0
 std::vector<DecompFrameSlot> g_fslots;
 std::vector<std::vector<GabiFrameItem>> g_fgpr;  // per slot: DecompFrameSlot::gpr
 // FrameCtx hi / lo of a frame, from sp: as gabi.h AutoFrame computes them from fi after its replay
@@ -417,7 +417,7 @@ DecompFrameSlot make_fslot(unsigned i) {
 }
 const DecompFrameSlot kNoFrame{};
 
-// WWHD_DECOMP_AUTOFRAME_CHECK=1: every slot's entry against what gabi.h's AutoFrame does with gmem_frame_info(addr):
+// PMCS_DECOMP_AUTOFRAME_CHECK=1: every slot's entry against what gabi.h's AutoFrame does with gmem_frame_info(addr):
 // the same kind, FrameCtx fields and the same set of stores (address from sp, value source)
 unsigned check_fslots() {
     unsigned bad = 0;
@@ -457,10 +457,10 @@ unsigned check_fslots() {
 }  // namespace
 
 void frames_init() {
-    if (const char* p = getenv("WWHD_DECOMP_FRAMES_DUMP")) dump(p);
-    const char* off = getenv("WWHD_DECOMP_FRAMES");
+    if (const char* p = getenv("PMCS_DECOMP_FRAMES_DUMP")) dump(p);
+    const char* off = getenv("PMCS_DECOMP_FRAMES");
     if (off && !strcmp(off, "0")) {
-        LOG("[decomp] WWHD_DECOMP_FRAMES=0: native frames off");
+        LOG("[decomp] PMCS_DECOMP_FRAMES=0: native frames off");
         return;
     }
     g_items.assign(kNumSlots, {});
@@ -494,9 +494,9 @@ void frames_init() {
         g_lookup[h] = FrameEntry{g_slots[i].addr, &g_info[i]};
     }
     LOG("[decomp] native frames: %u of %u decompiled functions", n, kNumSlots);
-    const char* fast = getenv("WWHD_DECOMP_AUTOFRAME_FAST");
+    const char* fast = getenv("PMCS_DECOMP_AUTOFRAME_FAST");
     if (fast && !strcmp(fast, "0")) {
-        LOG("[decomp] WWHD_DECOMP_AUTOFRAME_FAST=0: automatic frames looked up per call (gmem_frame_info)");
+        LOG("[decomp] PMCS_DECOMP_AUTOFRAME_FAST=0: automatic frames looked up per call (gmem_frame_info)");
         return;
     }
     g_fgpr.assign(kNumSlots, {});
@@ -519,7 +519,7 @@ void frames_init() {
 #endif
     g_decomp_frame_slots = g_fslots.data();
     LOG("[decomp] automatic frames by slot: %u of %u frames replayed without the item loop", nfast, n);
-    const char* check = getenv("WWHD_DECOMP_AUTOFRAME_CHECK");
+    const char* check = getenv("PMCS_DECOMP_AUTOFRAME_CHECK");
     if (check && !strcmp(check, "1")) LOG("[decomp] automatic frames by slot: check, %u differences", check_fslots());
 }
 }  // namespace decomp

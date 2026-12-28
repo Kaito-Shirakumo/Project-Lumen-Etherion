@@ -6,7 +6,7 @@
 // call, or a second backend, changes nothing and logs why. No locks are needed after that, as
 // everything here is read only.
 //
-// A registered backend can be selected with --renderer=<key> or WWHD_RENDERER_RUNTIME=<key>, and is the
+// A registered backend can be selected with --renderer=<key> or PMCS_RENDERER_RUNTIME=<key>, and is the
 // default with make_default. It is not offered in the Renderer menu and does not count for
 // render::can_choose(). If it cannot start, the game falls back to Metal where Metal is built in, as for
 // Vulkan.
@@ -24,7 +24,7 @@ namespace render::ext {
 
 struct PlatformBackend {
     const char* name;             // "deko3d": log, window title, reports
-    const char* key;              // "deko3d": --renderer=, WWHD_RENDERER_RUNTIME (case-insensitive)
+    const char* key;              // "deko3d": --renderer=, PMCS_RENDERER_RUNTIME (case-insensitive)
     const Backend* table;         // filled like vulkan_backend(); table->api == Api::Platform
     bool make_default = true;     // chosen when nothing asks for another renderer
     // sets the shader decompiler's output flavour (g_renderer, decompiler_glue.cpp); null: Vulkan's GLSL,

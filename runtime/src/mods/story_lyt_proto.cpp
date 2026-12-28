@@ -1,9 +1,9 @@
 // Story layouts test harness (local only): a layout archive of our own shown with the item screen through
-// story_lyt_screen.h. Enabled with WWHD_STORY_LYT=<path to the archive>; the layout's name is
-// WWHD_STORY_LYT_NAME (default StoryLyt_00).
-//   animations: WWHD_STORY_LYT_ANIMS (story_lyt_states.cpp), else InAll on G_All_00
+// story_lyt_screen.h. Enabled with PMCS_STORY_LYT=<path to the archive>; the layout's name is
+// PMCS_STORY_LYT_NAME (default StoryLyt_00).
+//   animations: PMCS_STORY_LYT_ANIMS (story_lyt_states.cpp), else InAll on G_All_00
 //   InAll plays when the item screen is drawn again after half a second, and every
-//   WWHD_STORY_LYT_REPLAY item-screen draws (testing); WWHD_STORY_LYT_TEXT_DEMO=1 fills the text demo
+//   PMCS_STORY_LYT_REPLAY item-screen draws (testing); PMCS_STORY_LYT_TEXT_DEMO=1 fills the text demo
 //   layout (story_lyt_text.cpp)
 #include "runtime.h"
 #include "ppc.h"
@@ -47,16 +47,16 @@ void set_game_calls(void (*original)(Cpu*, uint32_t), uint32_t (*call)(Cpu*, uin
 
 // Configures the test layout as story_lyt_screen's client (before story_lyt_screen::install)
 void install(const std::function<void(uint32_t, void (*)(Cpu*))>&) {
-    const char* file = getenv("WWHD_STORY_LYT");
+    const char* file = getenv("PMCS_STORY_LYT");
     if (!file || !*file || !g_call) return;
     if (story_lyt_screen::has_client()) {
-        LOG("[story-lyt] the layout screen has a client already: WWHD_STORY_LYT ignored");
+        LOG("[story-lyt] the layout screen has a client already: PMCS_STORY_LYT ignored");
         return;
     }
-    if (const char* r = getenv("WWHD_STORY_LYT_REPLAY")) g_replay = uint32_t(atoi(r));
-    if (const char* t = getenv("WWHD_STORY_LYT_TEXT_DEMO")) g_text_demo = *t == '1';
+    if (const char* r = getenv("PMCS_STORY_LYT_REPLAY")) g_replay = uint32_t(atoi(r));
+    if (const char* t = getenv("PMCS_STORY_LYT_TEXT_DEMO")) g_text_demo = *t == '1';
     story_lyt_screen::Client client;
-    const char* name = getenv("WWHD_STORY_LYT_NAME");
+    const char* name = getenv("PMCS_STORY_LYT_NAME");
     client.layout = name && *name ? name : "StoryLyt_00";
     client.archive = file;
     client.owner = "the story layout test harness";

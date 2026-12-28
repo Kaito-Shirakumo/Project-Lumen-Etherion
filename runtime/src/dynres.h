@@ -13,7 +13,7 @@ namespace dynres {
 void set_min(float factor);
 float min_factor();
 bool on();
-bool min_from_env();  // WWHD_DYNRES_MIN chose it for this run (the saved setting is not applied)
+bool min_from_env();  // PMCS_DYNRES_MIN chose it for this run (the saved setting is not applied)
 
 // GPU timing (renderers, any thread): one command buffer's GPU interval in ns of the renderer's
 // GPU clock. Reported only while on() (renderers add no timing work while off).
@@ -42,7 +42,7 @@ struct Stats {
 Stats stats();
 void count_reused();
 void count_created();
-// render thread: time spent at a scale change (logged with WWHD_DYNRES_LOG_FRAMES, per frame)
+// render thread: time spent at a scale change (logged with PMCS_DYNRES_LOG_FRAMES, per frame)
 void note_rescale(bool created, double createMs, double copyMs);
 void note_precreated(int images, double ms);
 void note_view();   // an image view was created (render thread)

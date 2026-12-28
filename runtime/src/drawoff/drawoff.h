@@ -6,7 +6,7 @@
 // So pass N+2's calc (logic + draw-list build) only starts once list N is done, and the render thread idles while it
 // runs.
 //
-// Stage c1 (WWHD_DRAWOFF=1): GX2DrawDone queues a fence and returns; the game thread waits for that fence just before
+// Stage c1 (PMCS_DRAWOFF=1): GX2DrawDone queues a fence and returns; the game thread waits for that fence just before
 // the next pass's painter (the sead render, where the agl layer jobs record and the lists are called). The next pass's
 // calc then overlaps the render thread's tail. Nothing is drawn differently, the render thread executes the same
 // commands in the same order, and a frame is presented no later than today.
@@ -15,7 +15,7 @@
 //   states, GX2CopySurface outside lists, the uncapped benchmark's vsync): every later render_sync also covers the
 //   pending fence.
 //
-// Stage c2 (WWHD_DRAWOFF=2): one pass in flight. The game no longer waits for the render thread to catch up with the
+// Stage c2 (PMCS_DRAWOFF=2): one pass in flight. The game no longer waits for the render thread to catch up with the
 // last swap before it starts the next pass: sead's waitForSwap ends once the flips are at most one swap behind (the
 // port's GX2GetSwapStatus counts one swap in flight as flipped; the first GX2WaitForVsync after a swap returns at once
 // while no more than one is in flight), and GX2DrawDone queues a fence and returns. The explicit cap: the first
@@ -25,24 +25,24 @@
 //   Hazard (c1 census): the game double-buffers dynamic vertex data per pass, so pass N+1's calc and painter write the
 //   half list N-1 reads. c2 copies those ranges when a list is called (the census's classes: buffers bound through
 //   GX2SetAttribBuffer while a list is recorded, other than J3D's static model data, and the 3D line, sea and text
-//   packet instances) and the renderers read the copy at the original address (vertex_source.h WWHD_VERTEX_PTR), so
+//   packet instances) and the renderers read the copy at the original address (vertex_source.h PMCS_VERTEX_PTR), so
 //   described draws keep their register state (c1's ring addresses broke them). Binds outside lists get a copy at
 //   the bind, kept until the frame's swap.
 //   Full waits as c1 (Picto Box linear targets, save states, CopySurface, uncapped vsync).
 //
 // Switches (read once):
-//   WWHD_DRAWOFF=1          c1 (default 0: nothing changes)
-//   WWHD_DRAWOFF=2          c2: one pass in flight (Vulkan renderer only; else off). See "Stage c2" below.
-//   WWHD_DRAWOFF_CENSUS=1   hazard census (measurement only; meant with WWHD_DRAWOFF=0): the render thread notes the
+//   PMCS_DRAWOFF=1          c1 (default 0: nothing changes)
+//   PMCS_DRAWOFF=2          c2: one pass in flight (Vulkan renderer only; else off). See "Stage c2" below.
+//   PMCS_DRAWOFF_CENSUS=1   hazard census (measurement only; meant with PMCS_DRAWOFF=0): the render thread notes the
 //                           guest ranges it reads live (not from a submitted-uniform snapshot) per frame with a content
 //                           hash; the game thread hashes the read set of the list two passes back at the pass entry
 //                           (today's sync point: that list is done) and again where c1 waits (before the painter).
 //                           Ranges changed in between were written by the calc c1 overlaps: the hazards. Logged
-//                           every WWHD_DRAWOFF_CENSUS_EVERY passes (300) as "[drawoff] census".
-//   WWHD_DRAWOFF_TRACE=a:n  event trace of n passes from pass a (game: pass entry, per-frame function, display-list
+//                           every PMCS_DRAWOFF_CENSUS_EVERY passes (300) as "[drawoff] census".
+//   PMCS_DRAWOFF_TRACE=a:n  event trace of n passes from pass a (game: pass entry, per-frame function, display-list
 //                           begin, top-level calls, DrawDone, swap; render: list execution, swap, fences) in the log.
 //
-// Hooks (all behind #ifdef WWHD_DECOMP_FAST in shared files):
+// Hooks (all behind #ifdef PMCS_DECOMP_FAST in shared files):
 //   interp.cpp hook_0203593C: pass_entry() first; frame_begin()/frame_end() around the per-frame function.
 //   gx2_core.cpp: GX2DrawDone -> defer_draw_done(); the painter's first GX2 call on the game thread -> painter_point()
 //   (see gx2_core); call_display_list / BeginDisplayList -> trace events; execute OP_CALL/OP_SWAP -> render side.
@@ -52,10 +52,10 @@
 #include <cstdint>
 
 namespace drawoff {
-int mode();  // WWHD_DRAWOFF (0 off)
+int mode();  // PMCS_DRAWOFF (0 off)
 inline bool on() { return mode() != 0; }
-extern bool g_census;  // WWHD_DRAWOFF_CENSUS (set once at start; the render thread's read hooks test it)
-extern bool g_trace;   // WWHD_DRAWOFF_TRACE given
+extern bool g_census;  // PMCS_DRAWOFF_CENSUS (set once at start; the render thread's read hooks test it)
+extern bool g_trace;   // PMCS_DRAWOFF_TRACE given
 
 // interp (game thread)
 void pass_entry();
@@ -74,14 +74,14 @@ void census_dd();                   // GX2DrawDone before its wait (census point
 bool c2_notes();                    // c2, or the census noting c2's copies          // GX2DrawDone after its wait (census point (a))
 bool in_frame();                    // inside the per-frame function
 // vertex copies (any recording thread): the address vertex buffer [addr, addr + size) of a packet instance of site
-// CLS is read from; with c1 a copy when it is recorded into a display list (WWHD_DRAWOFF_COPY: 0 never, 1 also
+// CLS is read from; with c1 a copy when it is recorded into a display list (PMCS_DRAWOFF_COPY: 0 never, 1 also
 // without c1)
 constexpr uint32_t kClassLine = 13, kClassSea = 12, kClassText = 16;  // native_draw kSiteLine, kSiteSea, kSiteText
 uint32_t vertex_source(uint32_t cls, uint32_t addr, uint32_t size);
 // GX2SetAttribBuffer from guest code at LR: the census notes the caller; a buffer bound while recording is copied
 uint32_t attrib_source(uint32_t lr, uint32_t addr, uint32_t size);
 bool copies_on();
-// ---- c2 (WWHD_DRAWOFF=2)
+// ---- c2 (PMCS_DRAWOFF=2)
 inline bool c2() { return mode() == 2; }
 bool lists_on();  // list_begin / list_end / list_call / nested_call wanted (c1 copies or c2)
 // GX2GetSwapStatus / GX2WaitForVsync (game thread): how many swaps the game may be ahead of the executed flips (c2: 1,
@@ -90,19 +90,19 @@ uint32_t swaps_ahead();
 // interp's step pacing (game thread): the frames a pass's picture flips after the pass that drew it, beyond the one of
 // today (c2: 1, its list is called at the next pass's start; else 0)
 int frames_in_flight();
-// interp's pass cost under c2 counts the render thread's share (WWHD_DRAWOFF_RENDER_COST, default 1; 0: the flip waits
+// interp's pass cost under c2 counts the render thread's share (PMCS_DRAWOFF_RENDER_COST, default 1; 0: the flip waits
 // leave the pass cost whole and interp decides early in a pass, as before): the waits for a flip that is due but not
 // rendered yet stay in the pass's cost, and a pass's in-between decision counts the pass at its recent duration
 bool render_cost();
 // gx2_core's flips (vsync_pacing.h flip_executed): the frames at the drawn rate a late flip may take beyond one vsync
-// and keep the grid (c2 with WWHD_DRAWOFF_GRID_KEEP unset or 1: frames_in_flight(); else 0)
+// and keep the grid (c2 with PMCS_DRAWOFF_GRID_KEEP unset or 1: frames_in_flight(); else 0)
 int grid_keep_frames();
-// gx2_core's flips: the time a flip counts as executed (c2 with WWHD_DRAWOFF_FLIP_TIME unset or 1): the later of its due
+// gx2_core's flips: the time a flip counts as executed (c2 with PMCS_DRAWOFF_FLIP_TIME unset or 1): the later of its due
 // time and the time the render thread finished its frame, not the game's next GX2 vsync call (under c2 the game does not
 // wait for flips, so it notices one up to a whole logic pass late: in-between frames counted 20+ ms late, moved the grid
 // and came out bunched with the next logic frame); 0: the game's next call (as before)
 bool flip_time();
-// interp's paced step start (WWHD_DRAWOFF_SLOT_AHEAD, c2, default 1; 0 = as before): the step slot (ns) to plan the next
+// interp's paced step start (PMCS_DRAWOFF_SLOT_AHEAD, c2, default 1; 0 = as before): the step slot (ns) to plan the next
 // logic pass with. Under c2 a logic frame reaches the render thread a pass later, so after a dropped rest of a step (no
 // in-between pass between two logic passes) its flip has not executed when the next logic pass starts: gx2's step slot is
 // still that step's own. Counted from it the next step looked a whole step late and started a new schedule (phone, cliff,
@@ -134,8 +134,8 @@ void list_begin(uint32_t start);
 void list_end(uint32_t size);
 void list_call(uint32_t list);
 
-// test aid, WWHD_DRAWOFF_DUMP_BY_SWAP=1 (any WWHD_DRAWOFF; =2: named script frame x 10 + the pass's index in it, so every
-// pass of an interpolated step has its own name): frame dumps (WWHD_DUMP_FRAMES) named by the script frame the
+// test aid, PMCS_DRAWOFF_DUMP_BY_SWAP=1 (any PMCS_DRAWOFF; =2: named script frame x 10 + the pass's index in it, so every
+// pass of an interpolated step has its own name): frame dumps (PMCS_DUMP_FRAMES) named by the script frame the
 // game had at the frame's swap instead of the one live when the render thread reaches it. With the step clock and frame
 // interpolation the live step count names a pass by how far the render thread lags (c2 lags a pass more): off and c2
 // dumped different passes under one name.

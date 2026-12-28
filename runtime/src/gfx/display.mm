@@ -16,19 +16,19 @@
 // Closing the TV window (close button, Cmd+W) quits the app, asking first while a game is in progress
 // (quit_prompt.mm); closing the GamePad window only hides it.
 // The Display menu holds the rest. Choices are kept in ~/Library/Application Support/wwhd/display.plist
-// (test runs with WWHD_NO_HOST_INPUT neither read nor write it unless WWHD_DISPLAY_SETTINGS names a file).
+// (test runs with PMCS_NO_HOST_INPUT neither read nor write it unless PMCS_DISPLAY_SETTINGS names a file).
 //
 // The modes, the layout of the TV window, the automatic overlay and the overlay's touch mapping are
-// shared with the SDL host (display_modes.cpp, which lists their test variables: WWHD_DRC_MODE,
-// WWHD_DRC_PIP, WWHD_SCALE_FILTER, WWHD_SIM_SCREEN, WWHD_TEST_TOUCH, WWHD_TEST_DRC_TOUCH).
+// shared with the SDL host (display_modes.cpp, which lists their test variables: PMCS_DRC_MODE,
+// PMCS_DRC_PIP, PMCS_SCALE_FILTER, PMCS_SIM_SCREEN, PMCS_TEST_TOUCH, PMCS_TEST_DRC_TOUCH).
 //
 // Debug / test environment:
-//   WWHD_FULLSCREEN=0|1                  TV window starts windowed / in full screen instead of as it was left
+//   PMCS_FULLSCREEN=0|1                  TV window starts windowed / in full screen instead of as it was left
 //                                        (that session's full screen is not saved; 1 takes over the screen!)
-//   WWHD_DUMP_PRESENT=1                  with WWHD_DUMP_FRAMES: also write frame_<n>_present.png (the composed
+//   PMCS_DUMP_PRESENT=1                  with PMCS_DUMP_FRAMES: also write frame_<n>_present.png (the composed
 //                                        TV window) and frame_<n>_present_drc.png (GamePad window, window mode)
-//   WWHD_TEST_DRC_KEY=3500,3700          frames at which Cmd+G (show/hide GamePad screen) is simulated
-//   WWHD_HIDDEN_WINDOWS=1                test runs: the windows are never put on screen (nothing pops up;
+//   PMCS_TEST_DRC_KEY=3500,3700          frames at which Cmd+G (show/hide GamePad screen) is simulated
+//   PMCS_HIDDEN_WINDOWS=1                test runs: the windows are never put on screen (nothing pops up;
 //                                        frame / present dumps still work, the drawables are not presented)
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -116,15 +116,15 @@ static int find_name(const char* const* names, int n, NSString* s, int def) {
     return find_name(names, n, [s isKindOfClass:[NSString class]] ? s.UTF8String : nullptr, def);
 }
 static bool hidden_windows() {
-    static const bool h = [] { const char* e = getenv("WWHD_HIDDEN_WINDOWS"); return e && *e && strcmp(e, "0"); }();
+    static const bool h = [] { const char* e = getenv("PMCS_HIDDEN_WINDOWS"); return e && *e && strcmp(e, "0"); }();
     return h;
 }
 
 // ---------------------------------------------------------------- settings file
 static NSMutableDictionary* g_settings;
 static NSString* settings_path() {
-    if (const char* e = getenv("WWHD_DISPLAY_SETTINGS")) return @(e);
-    if (getenv("WWHD_NO_HOST_INPUT")) return nil;  // test runs leave the user's choices alone
+    if (const char* e = getenv("PMCS_DISPLAY_SETTINGS")) return @(e);
+    if (getenv("PMCS_NO_HOST_INPUT")) return nil;  // test runs leave the user's choices alone
     return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/wwhd/display.plist"];
 }
 static void load_settings() {
@@ -490,7 +490,7 @@ static void apply_drc_window() {
         // never takes the keyboard; test runs stay behind the user's windows
         if (hidden_windows()) return;
         if (!g_drc_window.visible) {
-            if (getenv("WWHD_NO_HOST_INPUT")) [g_drc_window orderBack:nil];
+            if (getenv("PMCS_NO_HOST_INPUT")) [g_drc_window orderBack:nil];
             else [g_drc_window orderFront:nil];
         }
     } else if (g_drc_window.visible) {
@@ -542,9 +542,9 @@ static void create_windows() {
         beginActivityWithOptions:NSActivityUserInitiated | NSActivityLatencyCritical | NSActivityIdleDisplaySleepDisabled
                           reason:@"game running"];
     (void)activity;
-    // Scripted tests (WWHD_NO_HOST_INPUT) have no Dock icon. Native presentation
+    // Scripted tests (PMCS_NO_HOST_INPUT) have no Dock icon. Native presentation
     // observation activates the TV window; other tests leave keyboard focus alone.
-    bool test = getenv("WWHD_NO_HOST_INPUT") != nullptr;
+    bool test = getenv("PMCS_NO_HOST_INPUT") != nullptr;
     [NSApp setActivationPolicy:test ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular];
     if (!test) set_dock_icon();
     load_settings();
@@ -557,9 +557,9 @@ static void create_windows() {
     NSRect saved = NSRectFromString(g_settings[@"tvFrame"] ?: @"");
     if (frame_usable(saved)) [tv setFrame:saved display:NO];
     else [tv center];
-    // full screen as left (a WWHD_FULLSCREEN start leaves the saved state alone)
+    // full screen as left (a PMCS_FULLSCREEN start leaves the saved state alone)
     track_window(tv, &g_tv_normal_frame, @"tvFrame", display_fullscreen_env() ? nil : @"tvFullScreen");
-    if (!getenv("WWHD_NO_GAMEPAD")) {
+    if (!getenv("PMCS_NO_GAMEPAD")) {
         // GamePad screen to the right of the TV window (or where it was last)
         NSRect f = tv.frame;
         NSWindow* drc = make_window(1, @"GamePad", [[WWDrcView alloc] initWithFrame:NSMakeRect(0, 0, 427, 240)], 427, 240,
@@ -625,14 +625,14 @@ static void create_windows() {
             hidden = true;
         }
     }];
-    // debug: WWHD_TEST_DRC_MODE (display_modes.cpp) switches the mode as the Display menu does
-    if (getenv("WWHD_TEST_DRC_MODE"))
+    // debug: PMCS_TEST_DRC_MODE (display_modes.cpp) switches the mode as the Display menu does
+    if (getenv("PMCS_TEST_DRC_MODE"))
         [NSTimer scheduledTimerWithTimeInterval:1.0 / 120 repeats:YES block:^(NSTimer*) {
             const int m = display_test_mode(render::frame_count());
             if (m >= 0) set_drc_mode(m);
         }];
     // debug: simulated Cmd+G presses
-    if (const char* e = getenv("WWHD_TEST_DRC_KEY")) {
+    if (const char* e = getenv("PMCS_TEST_DRC_KEY")) {
         static std::vector<uint64_t> frames;
         for (const char* p = e; *p;) {
             frames.push_back(strtoull(p, (char**)&p, 10));
@@ -721,7 +721,7 @@ fragment float4 fxaa_fs(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]
 }
 // sharpening (CAS) and colour saturation (#746, gfx/post_color.h), after FXAA: k.x the strength (0: none),
 // k.y the saturation (1: unchanged); from a copy of the picture, back into it, same size; alpha as it was
-)" WWHD_POST_COLOR_MSL R"(
+)" PMCS_POST_COLOR_MSL R"(
 )";
 
 static id<MTLLibrary> g_lib;
@@ -895,7 +895,7 @@ void display_vulkan_started() {
 #ifdef WWHD_HAS_VULKAN
     if (!gfx::hidden::mode().presents())
         for (int i = 0; i < 2; i++) gfxvk::screen_changed(i, false);
-    else if (hidden_windows())  // proof runs (WWHD_TEST_PRESENT_HIDDEN): the hidden TV window presents
+    else if (hidden_windows())  // proof runs (PMCS_TEST_PRESENT_HIDDEN): the hidden TV window presents
         gfxvk::screen_changed(0, true);
 #endif
 }
@@ -921,27 +921,27 @@ void run_appkit_loop() {
         fflush(stderr);
         std::_Exit(0);
     }];
-    // test runs: WWHD_EXIT_AT_FRAME=n quits (orderly) once the renderer reached frame n
-    if (const char* e = getenv("WWHD_EXIT_AT_FRAME")) {
+    // test runs: PMCS_EXIT_AT_FRAME=n quits (orderly) once the renderer reached frame n
+    if (const char* e = getenv("PMCS_EXIT_AT_FRAME")) {
         uint64_t at = strtoull(e, nullptr, 10);
         if (at)
             [NSTimer scheduledTimerWithTimeInterval:0.1 repeats:YES block:^(NSTimer* t) {
                 if (render::frame_count() < at) return;
                 [t invalidate];
-                LOG("[display] WWHD_EXIT_AT_FRAME: quitting at frame %llu", (unsigned long long)render::frame_count());
+                LOG("[display] PMCS_EXIT_AT_FRAME: quitting at frame %llu", (unsigned long long)render::frame_count());
                 [NSApp terminate:nil];
             }];
     }
-    // D-sweep (WWHD_DSWEEP_EXIT): quits (orderly, caches saved) once the sweep is done
-    if (getenv("WWHD_DSWEEP_EXIT"))
+    // D-sweep (PMCS_DSWEEP_EXIT): quits (orderly, caches saved) once the sweep is done
+    if (getenv("PMCS_DSWEEP_EXIT"))
         [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer* t) {
             if (!dsweep::exit_requested()) return;
             [t invalidate];
             LOG("[display] D-sweep done: quitting");
             [NSApp terminate:nil];
         }];
-    // test runs: WWHD_TEST_RENDERER_SWITCH=frame:metal|vulkan does what Graphics > Renderer > Restart Now does
-    if (const char* e = getenv("WWHD_TEST_RENDERER_SWITCH")) {
+    // test runs: PMCS_TEST_RENDERER_SWITCH=frame:metal|vulkan does what Graphics > Renderer > Restart Now does
+    if (const char* e = getenv("PMCS_TEST_RENDERER_SWITCH")) {
         uint64_t at = strtoull(e, nullptr, 10);
         const char* c = strchr(e, ':');
         render::Api a = c && !strcasecmp(c + 1, "vulkan") ? render::Api::Vulkan : render::Api::Metal;
@@ -949,7 +949,7 @@ void run_appkit_loop() {
             if (render::frame_count() < at) return;
             [t invalidate];
             LOG("[display] test: renderer %s, restart at frame %llu", render::api_name(a), (unsigned long long)render::frame_count());
-            unsetenv("WWHD_TEST_RENDERER_SWITCH");  // once
+            unsetenv("PMCS_TEST_RENDERER_SWITCH");  // once
             render::set_preferred(a);
             render::restart();
         }];
@@ -960,7 +960,7 @@ void run_appkit_loop() {
 // a message on the TV window that does not stop the game (renderer fallback); test runs only log it
 void show_startup_notice(const std::string& title, const std::string& text) {
     LOG("[display] %s: %s", title.c_str(), text.c_str());
-    if (getenv("WWHD_NO_HOST_INPUT")) return;
+    if (getenv("PMCS_NO_HOST_INPUT")) return;
     NSString* t = @(title.c_str()), *m = @(text.c_str());
     dispatch_async(dispatch_get_main_queue(), ^{
         NSAlert* a = [NSAlert new];
@@ -1083,7 +1083,7 @@ static id<MTLTexture> offscreen(NSUInteger w, NSUInteger h, bool srgb) {
 }
 
 // Even frame delivery on Metal (interp::frame_interval_ns, render::set_present_interval; 90 fps on every platform,
-// other rates with WWHD_INTERP_EVEN_PACING=1): the game flips 90 fps frames on the 120 fps virtual vsync (8.3, 8.3
+// other rates with PMCS_INTERP_EVEN_PACING=1): the game flips 90 fps frames on the 120 fps virtual vsync (8.3, 8.3
 // and 16.7 ms apart); the TV drawable is presented at least the frame interval after the previous one
 // (presentDrawable:afterMinimumDuration:), so a variable-refresh screen (one the player says has it) shows them 11.1 ms
 // apart. On a fixed screen
@@ -1100,10 +1100,10 @@ static double tv_minimum_duration() {
     if (hz <= 0 || 1.0 / hz > interval * 0.9) return 0;
     return interval - 0.5 / hz;
 }
-// WWHD_INTERP_PASS_STATS=1 / WWHD_LOG_FLIP_PACING=1: every 5 s the TV frames' intervals on screen (MTLDrawable
+// PMCS_INTERP_PASS_STATS=1 / PMCS_LOG_FLIP_PACING=1: every 5 s the TV frames' intervals on screen (MTLDrawable
 // presentedTime): mean, spread and a histogram, for checking 90 fps on a ProMotion screen (11.1 ms each)
 static void note_tv_present(id<CAMetalDrawable> drawable, double minimum) {
-    static const bool on = getenv("WWHD_INTERP_PASS_STATS") || getenv("WWHD_LOG_FLIP_PACING");
+    static const bool on = getenv("PMCS_INTERP_PASS_STATS") || getenv("PMCS_LOG_FLIP_PACING");
     if (!on) return;
     [drawable addPresentedHandler:^(id<MTLDrawable> d) {
         static std::mutex mu;
@@ -1150,9 +1150,9 @@ static void present_to_layer(Screen& scr, void (^draw)(id<MTLTexture>)) {
     draw(drawable.texture);
     const double minimum = &scr == &R.tv && sync ? tv_minimum_duration() : 0;
     if (&scr == &R.tv) note_tv_present(drawable, minimum);
-    // debug WWHD_METAL_EVEN_PRESENT=0 (plain presents), 1 (afterMinimumDuration, the default), 2 (atTime: the previous
+    // debug PMCS_METAL_EVEN_PRESENT=0 (plain presents), 1 (afterMinimumDuration, the default), 2 (atTime: the previous
     // present + the interval)
-    static const int how = [] { const char* e = getenv("WWHD_METAL_EVEN_PRESENT"); return e && *e ? atoi(e) : 1; }();
+    static const int how = [] { const char* e = getenv("PMCS_METAL_EVEN_PRESENT"); return e && *e ? atoi(e) : 1; }();
     static double lastAt = 0;
     if (minimum > 0 && how == 2) {
         const double now = CACurrentMediaTime(), at = std::max(now, lastAt + minimum);
@@ -1270,7 +1270,7 @@ void present_screens() {
         static headless_compose::Counter counter;
         counter.require_capacity(diagnostic);
         if(dw!=headless_compose::width||dh!=headless_compose::height)
-            exception_report::raise("headless composition diagnostic requires WWHD_SIM_SCREEN=1280x720");
+            exception_report::raise("headless composition diagnostic requires PMCS_SIM_SCREEN=1280x720");
         const auto format=R.tv.srgb?MTLPixelFormatRGBA8Unorm_sRGB:MTLPixelFormatRGBA8Unorm;
         if(!target||target.device!=R.device||target.pixelFormat!=format)
             target=offscreen(headless_compose::width,headless_compose::height,R.tv.srgb);

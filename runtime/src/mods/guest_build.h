@@ -128,15 +128,15 @@ struct BuildBridge {
         if(b.builder.empty()||b.include.empty())exception_report::raise("Incomplete guest build configuration; run setup again");
         return b;
     }
-    // guest-sdk.json: WWHD_GUEST_BUILD_CONFIG (set at startup next to the release, or by a test), else
+    // guest-sdk.json: PMCS_GUEST_BUILD_CONFIG (set at startup next to the release, or by a test), else
     // the working directory's. On Android the app writes the file for its installation the first time
     // a code mod needs it (AndroidGuestTools.java: the APK's Python and compiler, which run from the
     // native library folder); later users in the session read the same path.
     static std::string config_path() {
 #ifdef __ANDROID__
-        if(!std::getenv("WWHD_GUEST_BUILD_CONFIG"))setenv("WWHD_GUEST_BUILD_CONFIG",host::android::guest_build_tools().c_str(),1);
+        if(!std::getenv("PMCS_GUEST_BUILD_CONFIG"))setenv("PMCS_GUEST_BUILD_CONFIG",host::android::guest_build_tools().c_str(),1);
 #endif
-        const char* path=std::getenv("WWHD_GUEST_BUILD_CONFIG");
+        const char* path=std::getenv("PMCS_GUEST_BUILD_CONFIG");
         return path?path:"guest-sdk.json";
     }
     // Which of setup's tools is missing on disk (None: all there). A bare program name ("clang", "python3")

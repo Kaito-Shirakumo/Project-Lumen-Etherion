@@ -17,10 +17,10 @@ namespace framegen {
 
 namespace {
 std::atomic<bool> g_chosen{false};
-// WWHD_FRAMEGEN: -1 unset, else its value (read once)
+// PMCS_FRAMEGEN: -1 unset, else its value (read once)
 int env_choice() {
     static const int v = [] {
-        const char* e = getenv("WWHD_FRAMEGEN");
+        const char* e = getenv("PMCS_FRAMEGEN");
         return e && *e ? (atoi(e) != 0 ? 1 : 0) : -1;
     }();
     return v;
@@ -37,7 +37,7 @@ void set_chosen(bool on) {
 bool requested() {
     if (!chosen() || !render::vulkan()) return false;
     static const bool logged = [] {
-        LOG("[framegen] 60 fps (generated) on: an in-between frame after each real one%s", env_override() ? " (WWHD_FRAMEGEN=1)" : "");
+        LOG("[framegen] 60 fps (generated) on: an in-between frame after each real one%s", env_override() ? " (PMCS_FRAMEGEN=1)" : "");
         return true;
     }();
     (void)logged;

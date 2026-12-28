@@ -457,7 +457,7 @@ void initialize() {
    if(host->vm->AttachCurrentThread(&host->env,nullptr)!=JNI_OK)throw std::runtime_error("OpenXR thread could not attach to Android");
    host->setup();initialized=true;started.set_value();
    // Debug launch aid: exercise the real post-start failure/error-screen path.
-   if(std::getenv("WWHD_TEST_QUEST_STOP"))throw std::runtime_error("injected theater stop after startup");
+   if(std::getenv("PMCS_TEST_QUEST_STOP"))throw std::runtime_error("injected theater stop after startup");
    host->loop();
   }catch(const std::exception& error){LOG("[OpenXR] %s",error.what());if(!initialized){host->failed_start_cleanup();started.set_exception(std::current_exception());}}
   host->showing=false;

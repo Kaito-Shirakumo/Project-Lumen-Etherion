@@ -18,10 +18,10 @@
 // the console's; only the order the console guarantees by timing is enforced. The flag lives in guest
 // memory, so save states need nothing extra.
 //
-// Test only (tools/gametest/resmgr_boot_race.sh): WWHD_TEST_RESMGR_DELAY_MS=ms delays ResMgrThread
-// before each "from pack" load (a late host thread), WWHD_TEST_RESMGR_MID_DELAY_MS=ms in the middle of
-// it (hook_0275F808 below); WWHD_RESMGR_NO_WAIT=1 turns the wait off (the old behaviour, to show the crash);
-// WWHD_RESMGR_LOG=1 logs each "from pack" request.
+// Test only (tools/gametest/resmgr_boot_race.sh): PMCS_TEST_RESMGR_DELAY_MS=ms delays ResMgrThread
+// before each "from pack" load (a late host thread), PMCS_TEST_RESMGR_MID_DELAY_MS=ms in the middle of
+// it (hook_0275F808 below); PMCS_RESMGR_NO_WAIT=1 turns the wait off (the old behaviour, to show the crash);
+// PMCS_RESMGR_LOG=1 logs each "from pack" request.
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -53,10 +53,10 @@ int env_int(const char* name) {
     const char* e = getenv(name);
     return e ? atoi(e) : 0;
 }
-const bool g_log = env_int("WWHD_RESMGR_LOG") != 0;
-const bool g_no_wait = env_int("WWHD_RESMGR_NO_WAIT") != 0;
-const int g_delay_ms = env_int("WWHD_TEST_RESMGR_DELAY_MS");
-const int g_mid_delay_ms = env_int("WWHD_TEST_RESMGR_MID_DELAY_MS");
+const bool g_log = env_int("PMCS_RESMGR_LOG") != 0;
+const bool g_no_wait = env_int("PMCS_RESMGR_NO_WAIT") != 0;
+const int g_delay_ms = env_int("PMCS_TEST_RESMGR_DELAY_MS");
+const int g_mid_delay_ms = env_int("PMCS_TEST_RESMGR_MID_DELAY_MS");
 thread_local bool t_from_pack = false;  // ResMgrThread is in a "from pack" load
 std::atomic<int> g_waits{0};
 }  // namespace
@@ -97,7 +97,7 @@ extern "C" void hook_0260C67C(Cpu* c) {
 }
 
 // sead archive resource read (resource, buffer, size), called by ResMgr_loadFromPack after it allocated
-// the archive buffer. Test only: WWHD_TEST_RESMGR_MID_DELAY_MS=ms pauses ResMgrThread after the read of
+// the archive buffer. Test only: PMCS_TEST_RESMGR_MID_DELAY_MS=ms pauses ResMgrThread after the read of
 // a "from pack" load, i.e. before the SharcArchiveRes allocation (the reported crash point); its core
 // stays free meanwhile.
 extern "C" void hook_0275F808(Cpu* c) {
@@ -114,16 +114,16 @@ extern "C" void hook_0275F808(Cpu* c) {
 // passes an archive (an island's LOD model: lod_bg, a stage's archives on a scene change) was ready
 // one or more logic steps earlier than at 30 fps, and the game's logic took another course. On hold
 // passes the load task waits: it calcs once per 30 Hz step, in the frame of the step's logic, as at
-// 30 fps. debug: WWHD_INTERP_LOAD_STEP=0 calcs it on every frame as before
+// 30 fps. debug: PMCS_INTERP_LOAD_STEP=0 calcs it on every frame as before
 // True 60: at 30 fps the load task calcs before the frame's create handlers; with
-// WWHD_T60_SCENE_FIRST at N > 1 those run on the frame's first step, an in-between pass, so the task calcs before THAT
+// PMCS_T60_SCENE_FIRST at N > 1 those run on the frame's first step, an in-between pass, so the task calcs before THAT
 // pass, not before the tick30 logic pass (there it calced between the frame's creates and its executes: a load request
 // a process made in the frame's executes was taken one frame late, and a room scene's archive sync answered "not yet"
 // once more: its BG actor's create, and its random draw, a frame late; in the test pairs). N = 1, or
 // SCENE_FIRST off: unchanged.
 namespace interp { bool t60_frame_work_pass(); }
 extern "C" void hook_0260C74C(Cpu* c) {
-    static const bool every_frame = getenv("WWHD_INTERP_LOAD_STEP") && !atoi(getenv("WWHD_INTERP_LOAD_STEP"));
+    static const bool every_frame = getenv("PMCS_INTERP_LOAD_STEP") && !atoi(getenv("PMCS_INTERP_LOAD_STEP"));
 #if WWHD_DECOMP
     if (!every_frame && !interp::t60_frame_work_pass()) return;
 #else
@@ -133,7 +133,7 @@ extern "C" void hook_0260C74C(Cpu* c) {
 }
 
 // ---------------------------------------------------------------- an archive from a pack fits its heap (resmgr_fit.h)
-// Test only: WWHD_TEST_RESMGR_REFUSE=name[,name...] refuses those archives as if their heap were full (the refusal's
+// Test only: PMCS_TEST_RESMGR_REFUSE=name[,name...] refuses those archives as if their heap were full (the refusal's
 // path through the game, without filling a heap first).
 namespace {
 // archives the check below refused, until a later load of the same name fits (ResMgrThread writes, the game's
@@ -141,7 +141,7 @@ namespace {
 std::mutex g_refused_mu;
 std::set<std::string> g_refused;
 bool test_refused(const std::string& name) {
-    static const std::string list = [] { const char* e = getenv("WWHD_TEST_RESMGR_REFUSE"); return e ? "," + std::string(e) + "," : std::string(); }();
+    static const std::string list = [] { const char* e = getenv("PMCS_TEST_RESMGR_REFUSE"); return e ? "," + std::string(e) + "," : std::string(); }();
     return !list.empty() && list.find("," + name + ",") != std::string::npos;
 }
 // The game's heaps (sead): the request's heap, or with heap 0 the thread's current heap (HeapMgr::getCurrentHeap

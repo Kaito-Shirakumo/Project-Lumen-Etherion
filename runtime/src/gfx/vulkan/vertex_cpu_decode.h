@@ -1,4 +1,4 @@
-// Diagnostic "Convert vertices on the CPU" (issue #207, WWHD_VK_CPU_VERTICES=1): the byte swap and
+// Diagnostic "Convert vertices on the CPU" (issue #207, PMCS_VK_CPU_VERTICES=1): the byte swap and
 // format conversion of every vertex attribute run here instead of in the vertex shader. Each attribute
 // becomes four 32-bit values, exactly the shader decoder's result (attrDecoder in Cemu's
 // LatteDecompilerEmitGLSLAttrDecoder.cpp, MPL-2.0, which this mirrors case by case). Float results

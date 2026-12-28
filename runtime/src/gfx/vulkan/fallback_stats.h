@@ -47,7 +47,7 @@ inline bool initialized = false;
 // worker reads this state; absence of the flag leaves all storage unallocated.
 inline void initialize() {
     if (initialized) return;
-    const char* path = std::getenv("WWHD_VK_FALLBACK_STATS");
+    const char* path = std::getenv("PMCS_VK_FALLBACK_STATS");
     if (path && *path) storage = std::make_unique<State>(path);
     initialized = true; // Allocation failure remains fatal/retryable, never silently disables diagnostics.
 }

@@ -41,7 +41,7 @@ void display_read_gamepad_ui() {
             const uint32_t metronome = ld8(GD(0x1046F0B0) + GI(0x5BD1));
             state.baton = gamepad_baton_state(descriptor, metronome != 0, controller);
             // Opt-in evidence for scripted menu/cutscene captures; no image measurements.
-            static const bool trace = getenv("WWHD_TEST_GAMEPAD_UI_TRACE") != nullptr;
+            static const bool trace = getenv("PMCS_TEST_GAMEPAD_UI_TRACE") != nullptr;
             if (trace) {
                 static uint32_t previous = ~0u, previousRouting = ~0u, previousController = ~0u;
                 static bool previousMenu = false, previousBaton = false, previousTouchMenu = false;

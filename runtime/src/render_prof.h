@@ -7,12 +7,12 @@
 // draws whose registers changed only in buffer pointers / ALU constants / dynamic words since the previous draw
 // (candidates for a continued-draw fast path).
 //
-// Every 120 swaps the counters are turned into a text report: logged with WWHD_PROFILE=1,
-// WWHD_VK_STATS or WWHD_VK_CPU_ONLY_STATS=1, and kept for the overlay's "Copy performance report"
+// Every 120 swaps the counters are turned into a text report: logged with PMCS_PROFILE=1,
+// PMCS_VK_STATS or PMCS_VK_CPU_ONLY_STATS=1, and kept for the overlay's "Copy performance report"
 // button (latest_report()).
 //
 // Off by default. Settings > Graphics > "Detailed performance profiling" turns it on (saved as
-// detailedProfiling); WWHD_PROFILE=1 forces it on and WWHD_PROFILE=0 off for that start (the setting
+// detailedProfiling); PMCS_PROFILE=1 forces it on and PMCS_PROFILE=0 off for that start (the setting
 // is then not used). A change takes effect at the next swap, between two frames on the render
 // thread (frame_end): turning it on starts the counters afresh (the first report follows 120 frames
 // later), turning it off drops the last report.
@@ -38,13 +38,13 @@ enum Sync : int { kSyncDrawDone, kSyncCopySurface, kSyncFlip, kSyncOther, kSyncs
 
 bool enabled();               // collecting now (any thread)
 constexpr const char* kSettingKey = "detailedProfiling";  // hostui setting: "1" on, "0" off
-const char* env_override();   // WWHD_PROFILE when set (it wins over the setting), else nullptr
-bool requested();             // what is in effect from the next swap on: WWHD_PROFILE, else the setting
+const char* env_override();   // PMCS_PROFILE when set (it wins over the setting), else nullptr
+bool requested();             // what is in effect from the next swap on: PMCS_PROFILE, else the setting
 void set_requested(bool on);  // the setting changed (any thread); applied at the next swap
 void start(bool saved);       // start-up, before the first frame: the saved setting; logs the state
 // The periodic statistics lines of the renderers and the decomp build's native draws ("[native-draw] ... last 300
 // frames", "[j3d-desc]", "[native-pass]", "[j3d-d1]", "[j3d-desc-depth]", "[pkt-persist]", Metal's "[gfx] frame ...",
-// ...): only while detailed profiling is on, or with WWHD_RENDER_STATS=1 (WWHD_RENDER_STATS=0: never). They were
+// ...): only while detailed profiling is on, or with PMCS_RENDER_STATS=1 (PMCS_RENDER_STATS=0: never). They were
 // written at the swap every 300 frames, a block of long lines: a stutter every 5 s at 60 fps on Windows.
 bool stats_logs();
 // the performance report's detailed part: the latest report, or one line saying why there is none
@@ -69,7 +69,7 @@ void sub_end_slow(SubPhase p, uint64_t started);
 inline void sub_end(SubPhase p, uint64_t started) {
     if (started) sub_end_slow(p, started);
 }
-// WWHD_VK_PROF_SPLIT=1 (Vulkan): the phases of sampled draws are also summed by fast-path class
+// PMCS_VK_PROF_SPLIT=1 (Vulkan): the phases of sampled draws are also summed by fast-path class
 // (draw.cpp sets the class of each top-level draw before its first phase mark)
 enum DrawClass : int { kClassNone, kClassContinued, kClassFullRegisters, kDrawClasses };
 extern int g_draw_class;
@@ -147,7 +147,7 @@ void add_sync(Sync site, uint64_t ns);
 void add_write_back(uint64_t walkNs, uint32_t surfaces, uint64_t bytes, uint64_t readNs);
 
 // texture cache (render thread): a full check of a CPU texture's guest bytes (hashedBytes; changed: uploaded again,
-// else the cached image served), and the texture budget's releases and remakes (Vulkan WWHD_VK_TEXTURE_BUDGET)
+// else the cached image served), and the texture budget's releases and remakes (Vulkan PMCS_VK_TEXTURE_BUDGET)
 void add_texture_check(uint64_t hashedBytes, bool changed);
 void add_texture_release(uint64_t bytes);
 void add_texture_remake();

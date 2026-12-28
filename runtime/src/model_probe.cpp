@@ -1,4 +1,4 @@
-// Temporary probe: find where WWHD's J3DModel keeps its joint matrices (WWHD_PROBE_MODEL=n models).
+// Temporary probe: find where WWHD's J3DModel keeps its joint matrices (PMCS_PROBE_MODEL=n models).
 #include <cmath>
 #include <cstdlib>
 #include <atomic>
@@ -16,7 +16,7 @@ std::atomic<int>& remaining_probes() {
     // Capture the same startup option once for both the wrapper and its private
     // observer. Removing the environment variable cannot hide a pending probe.
     static std::atomic<int> remaining{[] {
-        const char* value = std::getenv("WWHD_PROBE_MODEL");
+        const char* value = std::getenv("PMCS_PROBE_MODEL");
         return value ? std::atoi(value) : 0;
     }()};
     return remaining;

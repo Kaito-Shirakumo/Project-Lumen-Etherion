@@ -410,8 +410,8 @@ std::string claude_desktop_config(int port, const std::string& token) {
            "  \"mcpServers\": {\n"
            "    \"wwhd-editor\": {\n"
            "      \"command\": \"npx\",\n"
-           "      \"args\": [\"-y\", \"mcp-remote\", \"http://127.0.0.1:" + std::to_string(port) + "/mcp\", \"--transport\", \"http-only\", \"--header\", \"Authorization:${WWHD_EDITOR_AUTH}\"],\n"
-           "      \"env\": {\"WWHD_EDITOR_AUTH\": \"Bearer " + token + "\"}\n"
+           "      \"args\": [\"-y\", \"mcp-remote\", \"http://127.0.0.1:" + std::to_string(port) + "/mcp\", \"--transport\", \"http-only\", \"--header\", \"Authorization:${PMCS_EDITOR_AUTH}\"],\n"
+           "      \"env\": {\"PMCS_EDITOR_AUTH\": \"Bearer " + token + "\"}\n"
            "    }\n"
            "  }\n"
            "}\n";

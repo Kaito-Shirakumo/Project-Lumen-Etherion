@@ -16,8 +16,10 @@
 #include <psapi.h>
 #else
 #include <pthread.h>
-#include <sys/mman.h>
 #include <unistd.h>
+#ifndef __SWITCH__
+#include <sys/mman.h>
+#endif
 #include <dlfcn.h>
 #endif
 #ifdef __APPLE__
@@ -25,7 +27,7 @@
 #include <mach-o/dyld.h>
 #include <climits>
 #include <pthread/qos.h>
-#elif !defined(_WIN32)
+#elif !defined(_WIN32) && !defined(__SWITCH__)
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #endif
@@ -74,16 +76,18 @@ inline void set_thread_name(const char* name) noexcept {
  }
 #else
  char text[16]; snprintf(text,sizeof text,"%s",name); // Linux limit: 15 bytes + NUL.
+#ifndef __SWITCH__
  pthread_setname_np(pthread_self(),text);
+#endif
 #endif
 }
 // Game and render threads: keep them on fast cores and ahead of background work. macOS: QoS
 // user-interactive (the default QoS let macOS park them on efficiency cores). Windows: above-normal
 // priority and no power throttling (hybrid P/E-core CPUs otherwise move busy threads to E-cores).
 // Linux: a small nice boost where the process may raise priority (needs CAP_SYS_NICE; otherwise a
-// logged failure). WWHD_NO_QOS=1 leaves the thread untouched on every platform.
+// logged failure). PMCS_NO_QOS=1 leaves the thread untouched on every platform.
 inline void boost_thread_priority() {
- if(getenv("WWHD_NO_QOS")) return;
+ if(getenv("PMCS_NO_QOS")) return;
 #ifdef __APPLE__
  const int error = pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE,0);
  if(error) std::fprintf(stderr,"[thread priority] thread=%s operation=set_qos error=%d\n",thread_label.c_str(),error);
@@ -103,7 +107,7 @@ inline void boost_thread_priority() {
    std::fprintf(stderr,"[thread priority] thread=%s operation=disable_power_throttling error=%lu\n",thread_label.c_str(),(unsigned long)error);
   }
  } else std::fprintf(stderr,"[thread priority] thread=%s operation=disable_power_throttling unavailable\n",thread_label.c_str());
-#else
+#elif !defined(__SWITCH__)
  if(setpriority(PRIO_PROCESS,(id_t)syscall(SYS_gettid),-5)==-1) {
   const int error=errno;
   std::fprintf(stderr,"[thread priority] thread=%s operation=setpriority error=%d\n",thread_label.c_str(),error);
@@ -112,9 +116,9 @@ inline void boost_thread_priority() {
 }
 // Background compile and prefetch threads: below the game, so its own threads always win. macOS: QoS utility.
 // Windows: below-normal priority. Linux and Android: nice +10 for this thread (raising nice needs no privilege).
-// WWHD_NO_QOS=1 leaves the thread untouched on every platform.
+// PMCS_NO_QOS=1 leaves the thread untouched on every platform.
 inline void lower_thread_priority() {
- if(getenv("WWHD_NO_QOS")) return;
+ if(getenv("PMCS_NO_QOS")) return;
 #ifdef __APPLE__
  const int error = pthread_set_qos_class_self_np(QOS_CLASS_UTILITY,0);
  if(error) std::fprintf(stderr,"[thread priority] thread=%s operation=lower_qos error=%d\n",thread_label.c_str(),error);
@@ -123,7 +127,7 @@ inline void lower_thread_priority() {
   const DWORD error=GetLastError();
   std::fprintf(stderr,"[thread priority] thread=%s operation=lower_priority error=%lu\n",thread_label.c_str(),(unsigned long)error);
  }
-#else
+#elif !defined(__SWITCH__)
  if(setpriority(PRIO_PROCESS,(id_t)syscall(SYS_gettid),10)==-1) {
   const int error=errno;
   std::fprintf(stderr,"[thread priority] thread=%s operation=lower_setpriority error=%d\n",thread_label.c_str(),error);
@@ -143,6 +147,8 @@ inline uintptr_t executable_base() {
  return (uintptr_t)&_mh_execute_header;
 #elif defined(_WIN32)
  return (uintptr_t)GetModuleHandleW(nullptr);
+#elif defined(__SWITCH__)
+ return 0;
 #else
  static int anchor;
  Dl_info info{}; return dladdr(&anchor,&info)?(uintptr_t)info.dli_fbase:0;
@@ -151,6 +157,8 @@ inline uintptr_t executable_base() {
 inline std::string executable_path() {
 #ifdef _WIN32
  wchar_t path[32768]; DWORD n=GetModuleFileNameW(nullptr,path,32768);return utf8(std::wstring(path,n));
+#elif defined(__SWITCH__)
+ return "sdmc:/switch/pmcs-recompiled/pmcs-recompiled.nro";
 #elif !defined(__APPLE__)
  char path[4096];ssize_t n=readlink("/proc/self/exe",path,sizeof path);return n>0?std::string(path,n):std::string();
 #else
@@ -164,6 +172,8 @@ inline std::string executable_path() {
 inline size_t page_size() {
 #ifdef _WIN32
  SYSTEM_INFO info;GetSystemInfo(&info);return info.dwPageSize;
+#elif defined(__SWITCH__)
+ return 4096;
 #else
  return (size_t)getpagesize();
 #endif
@@ -207,6 +217,8 @@ inline std::string exe_dir() {
   if(_NSGetExecutablePath(buf,&n)==0){ char real[PATH_MAX]; p=realpath(buf,real)?real:buf; }
 #elif defined(_WIN32)
   p=executable_path();
+#elif defined(__SWITCH__)
+  p=executable_path();
 #else
   char buf[4096]; ssize_t n=readlink("/proc/self/exe",buf,sizeof buf-1); if(n>0) p.assign(buf,(size_t)n);
 #endif
@@ -218,9 +230,9 @@ inline std::string exe_dir() {
 inline const std::string& portable_user_dir() {
  static const std::string dir=[]{
 #ifdef _WIN32
-  const auto override=environment_utf8(L"WWHD_USER_DIR");if(!override.empty())return override;
+  const auto override=environment_utf8(L"PMCS_USER_DIR");if(!override.empty())return override;
 #else
-  if(const char* override=std::getenv("WWHD_USER_DIR"))return std::string(override);
+  if(const char* override=std::getenv("PMCS_USER_DIR"))return std::string(override);
 #endif
   std::string e=exe_dir();
   if(e.empty()) return std::string();
@@ -244,9 +256,9 @@ inline std::string xdg_config_dir(const char* xdg, const char* home) {
 }
 inline std::string config_dir() {
 #ifdef _WIN32
- const auto override=environment_utf8(L"WWHD_USER_DIR");if(!override.empty())return override;
+ const auto override=environment_utf8(L"PMCS_USER_DIR");if(!override.empty())return override;
 #else
- if(const char* override=getenv("WWHD_USER_DIR"))return override;
+ if(const char* override=getenv("PMCS_USER_DIR"))return override;
 #endif
  if(portable()) return portable_user_dir();
 #ifdef __APPLE__

@@ -2,7 +2,7 @@
 // installed 2D language pack (Common/Pack/permanent_2d_<language>.pack), read on the player's machine at
 // run time. Nothing of the game ships with the port or a mod; a mod names a layout, a texture or a pane.
 //
-// Used by the guest HUD (wwhd_hud_texture with WWHD_HUD_GAME, mod-sdk-v2.md "The game's layout art") and the
+// Used by the guest HUD (wwhd_hud_texture with PMCS_HUD_GAME, mod-sdk-v2.md "The game's layout art") and the
 // structured settings query "layout-pane:<Layout>/<pane>". The pack is the one the game itself opened (the
 // language source and content mods applied, before the port adds mod item icons).
 #pragma once

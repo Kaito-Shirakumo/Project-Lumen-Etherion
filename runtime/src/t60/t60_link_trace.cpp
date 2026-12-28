@@ -1,4 +1,4 @@
-// Debug aid of the true 60 pairs (decomp build only): WWHD_LINK_TRACE's line gets Link's base foot and both toes.
+// Debug aid of the true 60 pairs (decomp build only): PMCS_LINK_TRACE's line gets Link's base foot and both toes.
 // mBaseFootIdx (+0x68D8: 0 right, 1 left, 2 without old-frame data) is the foot posMoveFromFootPos moves Link by;
 // mFootData[i].mToePos (+0x73F0 + i * 0x118 + 0x18, model space) is the toe pose its foot travel is measured against
 // (pgrab's frame-120 stop, the base-foot switch question). Appended after the attention columns, so

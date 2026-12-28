@@ -15,8 +15,8 @@
 //     newest state (it shows one step early). W at the newest step (draw alignment off): the exact state.
 // Plain in-between passes (more passes than steps) keep frame interpolation's rules.
 //
-// debug: WWHD_T60_PTCL=0 runs the particle calc as before (frame interpolation's holds and blends) even when the
-// decompilation converts it (the switch; default on). WWHD_T60_PTCL_STATS=1: per 5 s, step passes / particles drawn
+// debug: PMCS_T60_PTCL=0 runs the particle calc as before (frame interpolation's holds and blends) even when the
+// decompilation converts it (the switch; default on). PMCS_T60_PTCL_STATS=1: per 5 s, step passes / particles drawn
 // from the history / born after W.
 #pragma once
 #include <cstdint>
@@ -31,5 +31,5 @@ bool steps_here();
 int draw_lag();
 // the logic-step stamp of this pass (one per true 60 step)
 uint64_t step_stamp();
-void count(int what);  // WWHD_T60_PTCL_STATS: 0 a step pass, 1 a particle drawn from history, 2 born after W
+void count(int what);  // PMCS_T60_PTCL_STATS: 0 a step pass, 1 a particle drawn from history, 2 born after W
 }  // namespace t60::particles

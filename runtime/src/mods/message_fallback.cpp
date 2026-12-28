@@ -25,7 +25,7 @@ constexpr uint32_t kBufferBytes = 0x200, kLabelAt = 0x180;  // our host-only gue
 
 bool enabled() {
     static const bool on = [] {
-        const char* e = getenv("WWHD_MESSAGE_FALLBACK");
+        const char* e = getenv("PMCS_MESSAGE_FALLBACK");
         return !e || atoi(e) != 0;
     }();
     return on;
@@ -56,7 +56,7 @@ extern "C" void hook_025F50E8(Cpu* c) {
     const uint32_t manager = c->r[3], out = c->r[4], name = c->r[5], label = c->r[6], lr = c->lr;
     f_025F50E8_orig(c);
     if (!enabled() || !out) return;
-    static const bool trace = getenv("WWHD_MESSAGE_FALLBACK_LOG") != nullptr;
+    static const bool trace = getenv("PMCS_MESSAGE_FALLBACK_LOG") != nullptr;
     if (trace) LOG("[msgfb] getMessage %s set %08X idx %u lr %08X armed %d", label ? cstr(ld32(label)).c_str() : "-", ld32(out + kOutSet), ld32(out + kOutLabelIndex), lr, g_stand_in.armed);
     const std::string wanted = label ? cstr(ld32(label)) : std::string();
     if (ld32(out + kOutSet)) {
@@ -103,7 +103,7 @@ extern "C" void hook_025F50E8(Cpu* c) {
 // text (setWithLabel -> text length) keeps the game's text.
 extern "C" void hook_0273A2E8(Cpu* c) {
     using namespace mods::message_fallback;
-    static const bool trace = getenv("WWHD_MESSAGE_FALLBACK_LOG") != nullptr;
+    static const bool trace = getenv("PMCS_MESSAGE_FALLBACK_LOG") != nullptr;
     if (trace && g_stand_in.armed) LOG("[msgfb] getText %08X %u lr %08X (stand-in %08X %u)", c->r[3], c->r[4], c->lr, g_stand_in.msbt, g_stand_in.index);
     if (g_stand_in.armed && c->lr != kTextLengthReturn && c->r[3] == g_stand_in.msbt && c->r[4] == g_stand_in.index) {
         c->r[3] = g_buffer;

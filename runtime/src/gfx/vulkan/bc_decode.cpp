@@ -99,7 +99,7 @@ void verify(Buffer output,const std::vector<uint8_t>& blocks,uint32_t w,uint32_t
         exception_report::raise("BC GPU/CPU verification mismatch");
     }
 }
-// WWHD_VK_BC_VERIFY in the game: compare once the frame's submission has completed (its completion
+// PMCS_VK_BC_VERIFY in the game: compare once the frame's submission has completed (its completion
 // callbacks run before its deferred buffers are freed), without draining the GPU mid-frame, which
 // would cut the frame's command buffer under the bound draw state.
 void verify_when_complete(Buffer output,const std::vector<uint8_t>& blocks,uint32_t w,uint32_t h,uint32_t slices,uint32_t mode) {
@@ -120,7 +120,7 @@ void verify_when_complete(Buffer output,const std::vector<uint8_t>& blocks,uint3
 }
 bool bc_decode_required(const FormatInfo& fmt) {
     if(!fmt.compressed)return false;
-    if(env_on("WWHD_VK_FORCE_BC_DECODE")||!R.enabledFeatures.textureCompressionBC)return true;
+    if(env_on("PMCS_VK_FORCE_BC_DECODE")||!R.enabledFeatures.textureCompressionBC)return true;
     VkFormatProperties p{};vkGetPhysicalDeviceFormatProperties(R.physicalDevice,fmt.pixel,&p);
     constexpr auto needed=VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT|VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT|
         VK_FORMAT_FEATURE_TRANSFER_SRC_BIT|VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
@@ -143,17 +143,17 @@ void bc_decode_upload(Surface* s,uint32_t level,const std::vector<uint8_t>& bloc
         record::vkCmdCopyBufferToImage(command_buffer(),staging.buffer,s->image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
         defer_buffer(staging);
         rprof::add_upload(rprof::kUpTexture,blocks.size());
-        if(env_on("WWHD_VK_BC_TIMING"))LOG("[vulkan BC] mode=%u %ux%ux%u bytes=%zu CPU-decode-us=%.1f",mode,w,h,slices,blocks.size(),
+        if(env_on("PMCS_VK_BC_TIMING"))LOG("[vulkan BC] mode=%u %ux%ux%u bytes=%zu CPU-decode-us=%.1f",mode,w,h,slices,blocks.size(),
             std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count());
         return;
     }
-    bool check=env_on("WWHD_VK_BC_VERIFY");
+    bool check=env_on("PMCS_VK_BC_VERIFY");
     Buffer output=dispatch(blocks,w,h,slices,mode,check);
     record::vkCmdCopyBufferToImage(command_buffer(),output.buffer,s->image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
     if(check)verify_when_complete(output,blocks,w,h,slices,mode);
     defer_buffer(output);
     rprof::add_upload(rprof::kUpTexture,blocks.size());
-    if(env_on("WWHD_VK_BC_TIMING"))LOG("[vulkan BC] mode=%u %ux%ux%u bytes=%zu CPU-upload-us=%.1f%s",mode,w,h,slices,blocks.size(),
+    if(env_on("PMCS_VK_BC_TIMING"))LOG("[vulkan BC] mode=%u %ux%ux%u bytes=%zu CPU-upload-us=%.1f%s",mode,w,h,slices,blocks.size(),
         std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count(),check?" (includes the verification copy)":" (dispatch recording only)");
 }
 // The compute decoder against the CPU decoder on the known-answer blocks of every format
@@ -183,16 +183,16 @@ static std::string bc_decode_self_test() {
     return failure;
 }
 void bc_decode_startup_check() {
-    const char* forced=std::getenv("WWHD_VK_FORCE_BC_DECODE");
+    const char* forced=std::getenv("PMCS_VK_FORCE_BC_DECODE");
     if(R.bcCpuDecode||!R.computeQueue||(R.enabledFeatures.textureCompressionBC&&!(forced&&std::strcmp(forced,"0"))))return;
     const std::string failure=bc_decode_self_test();
     if(failure.empty()){LOG("[vulkan BC] compute decoder self-test passed (known-answer blocks, 7 formats)");return;}
     // A driver that miscompiles the decoder (Qualcomm v762 did, see bc_shader.h) gets the CPU decoder;
-    // WWHD_VK_BC_CPU=0 keeps the compute decoder for diagnosis.
-    const char* choice=std::getenv("WWHD_VK_BC_CPU");
+    // PMCS_VK_BC_CPU=0 keeps the compute decoder for diagnosis.
+    const char* choice=std::getenv("PMCS_VK_BC_CPU");
     const bool keep=choice&&!std::strcmp(choice,"0");
     LOG("[vulkan BC] compute decoder self-test FAILED (%s); %s",failure.c_str(),
-        keep?"keeping the compute decoder (WWHD_VK_BC_CPU=0)":"using the CPU decoder");
+        keep?"keeping the compute decoder (PMCS_VK_BC_CPU=0)":"using the CPU decoder");
     if(!keep)R.bcCpuDecode=true;
 }
 void bc_decode_shutdown() {

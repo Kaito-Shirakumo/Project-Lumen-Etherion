@@ -123,7 +123,7 @@ inline std::string status(const Layout& l, bool on) {
 }
 
 // core_choice.cpp, Android only (nothing calls them elsewhere)
-bool env_override();       // WWHD_AVOID_FASTEST_CORES=0/1 wins over the saved setting
+bool env_override();       // PMCS_AVOID_FASTEST_CORES=0/1 wins over the saved setting
 bool chosen();
 void choose(bool on);      // applies at once, from any thread; on a device where it can't, it is only remembered
 std::string device_status(bool& available);  // the line under the setting; available: whether it can do anything here

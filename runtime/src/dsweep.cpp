@@ -3,7 +3,7 @@
 // object archive once with the game's own code, instead of playing. The renderer records each pipeline with the archive whose models used it
 // (pipeline_groups.h); in play the Vulkan renderer compiles them when that archive loads.
 //
-// WWHD_DSWEEP=<start step>[,<models per batch>[,<frames per batch>]] turns it on; WWHD_DSWEEP=title[,<per>[,<frames>]]
+// PMCS_DSWEEP=<start step>[,<models per batch>[,<frames per batch>]] turns it on; PMCS_DSWEEP=title[,<per>[,<frames>]]
 // hosts it from the title screen (no save needed): it presses A on the boot's notice screen until the title is up,
 // and in the title's idle story intro (where no actor draws and the sweep pauses) to return to the title.
 // It only runs in a settled stage (the same stage for 120 steps; never the boot's or the file select's "Name"). From
@@ -11,7 +11,7 @@
 // camera's look-at point:
 //  1. the models of the archives loaded already (object archives through the archive resource table:
 //     dRes_info_c::loadResourceTable entries whose loader is loadModel or loadMaterialModel);
-//  2. with WWHD_DSWEEP_ARCHIVES=<file> (one archive name per line), every listed object archive in turn: loaded
+//  2. with PMCS_DSWEEP_ARCHIVES=<file> (one archive name per line), every listed object archive in turn: loaded
 //     with the game's own loader (dComIfG_resLoad, as actors load theirs), swept, then released (dComIfG_resDelete).
 // Each model: mDoExt_J3DModel__create on a solid heap of its batch (freed some batches later, and all before its
 // archive is released), dKy_tevstr_init + settingTevStruct + setLightTevColorType, mDoExt_modelUpdateDL into the
@@ -20,7 +20,7 @@
 // material animation slots of the shared model data belong to the owning actors; they are off while the sweep's
 // instance is calculated.
 //
-//  3. with WWHD_DSWEEP_STAGES=<file> ("<stage> <archive>..." per line), every stage resource (Stage, Room<n>, LOD<n>):
+//  3. with PMCS_DSWEEP_STAGES=<file> ("<stage> <archive>..." per line), every stage resource (Stage, Room<n>, LOD<n>):
 //     requested on the game's resource load task as dComIfG_setStageRes does, but with that stage's name, swept,
 //     then released. Room models (model.bmd, model1..3.bmd) are made and drawn as daBg does (create flags with or
 //     without a texture SRT animation, the BG light types, the BG lists; model 1 on the invisible-model list), at
@@ -28,18 +28,18 @@
 //     every shape enters the lists. Their pipelines are filed under "<stage>_<archive>", the name the resident
 //     stage resources are published with in play (publish_resident), so they are compiled when the room loads.
 // Setup's progress: "WWHD-PROGRESS <archives done> <listed> <archive>" on stdout (object and stage archives).
-// Crash handling and resuming (WWHD_DSWEEP_STATE=<dir>): progress.txt gets "model <archive>:<name>" before a model is
+// Crash handling and resuming (PMCS_DSWEEP_STATE=<dir>): progress.txt gets "model <archive>:<name>" before a model is
 // first drawn, "load <archive>" before an archive is loaded and "archive-done <archive>" after it is released;
 // skip.txt holds archive or archive:model names to leave out. A supervisor that finds the process gone adds the
 // last model (or archive) of progress.txt to skip.txt and starts again; archives done already are not loaded again.
 // Only names are written, no game data.
 //
-// Debug: WWHD_DSWEEP_SKIP=a:b,... (more names to skip), WWHD_DSWEEP_FILTER=text (only matching models),
-// WWHD_DSWEEP_ONLY=<step>[:<profile>...] (no actor draws itself from that step on, except the listed profiles, so a
-// run's pipelines belong to the sweep), WWHD_DSWEEP_TIME=step:degrees,... (time of day for reference runs),
-// WWHD_DSWEEP_PROFILES=1 (logs each actor profile drawing in a stage, with its method addresses), WWHD_DSWEEP_ROOM
+// Debug: PMCS_DSWEEP_SKIP=a:b,... (more names to skip), PMCS_DSWEEP_FILTER=text (only matching models),
+// PMCS_DSWEEP_ONLY=<step>[:<profile>...] (no actor draws itself from that step on, except the listed profiles, so a
+// run's pipelines belong to the sweep), PMCS_DSWEEP_TIME=step:degrees,... (time of day for reference runs),
+// PMCS_DSWEEP_PROFILES=1 (logs each actor profile drawing in a stage, with its method addresses), PMCS_DSWEEP_ROOM
 // (one more instance of a room model, made and drawn as daBg does; see room_test).
-// With WWHD_VK_KEY_LOG the Vulkan renderer writes the batch number next to every pipeline it creates.
+// With PMCS_VK_KEY_LOG the Vulkan renderer writes the batch number next to every pipeline it creates.
 #include "dsweep.h"
 #include "dsweep_archives.h"
 #include "dsweep_scene.h"
@@ -77,14 +77,14 @@ std::atomic<uint64_t> g_last_draw_step{0};  // ... its logic step
 
 struct Config {
     bool on = false;
-    bool title = false;  // WWHD_DSWEEP=title[,...]: hosted from the title screen (setup: no save needed)
+    bool title = false;  // PMCS_DSWEEP=title[,...]: hosted from the title screen (setup: no save needed)
     uint64_t start = 0;
     unsigned per = 1, hold = 2;
 };
 const Config& config() {
     static const Config value = [] {
         Config c;
-        const char* e = std::getenv("WWHD_DSWEEP");
+        const char* e = std::getenv("PMCS_DSWEEP");
         if (!e || !*e) return c;
         unsigned long v[3] = {0, 1, 2};
         char* p = const_cast<char*>(e);
@@ -130,7 +130,7 @@ struct Entry {
     unsigned retries = 0;   // given up for a title scene change (dsweep_scene.h) so many times
     std::string id() const { return stage.empty() ? arc : stage + "_" + arc; }
 };
-// WWHD_DSWEEP_PART=<i>/<n>: this process does part i (0..n-1) of the work, n processes at once (setup's models step on
+// PMCS_DSWEEP_PART=<i>/<n>: this process does part i (0..n-1) of the work, n processes at once (setup's models step on
 // desktops): every n-th archive or stage resource, every n-th actor, every n-th visit; the title's own models, the
 // environment and the particles only in part 0. Placements and places read from the rooms are kept with their
 // order (actors-indexed.txt, places-indexed.txt), all of them, so the supervisor merges the parts' lists into the
@@ -139,7 +139,7 @@ struct Part { unsigned index = 0, count = 1; };
 const Part& part() {
     static const Part value = [] {
         Part p;
-        if (const char* e = std::getenv("WWHD_DSWEEP_PART"); e && *e) {
+        if (const char* e = std::getenv("PMCS_DSWEEP_PART"); e && *e) {
             char* end = nullptr;
             const unsigned i = unsigned(std::strtoul(e, &end, 10));
             const unsigned n = end && *end == '/' ? unsigned(std::strtoul(end + 1, nullptr, 10)) : 0;
@@ -159,17 +159,17 @@ constexpr int kDrain = 6;   // frames between an archive's last draw and its rel
 constexpr int kLoadFrames = 900;
 constexpr unsigned kRelease = 4;  // frames between a stage resource's release and the next request
 std::string g_released;           // the stage resource released last: the next request waits until it is gone
-// the title's scene changes (dsweep_scene.h, #686); WWHD_DSWEEP_SCENE_GUARD=0: archives are held across them (before)
+// the title's scene changes (dsweep_scene.h, #686); PMCS_DSWEEP_SCENE_GUARD=0: archives are held across them (before)
 SceneGuard g_scene;
 bool scene_guard_on() {
     static const bool on = [] {
-        const char* e = std::getenv("WWHD_DSWEEP_SCENE_GUARD");
+        const char* e = std::getenv("PMCS_DSWEEP_SCENE_GUARD");
         return !(e && !std::strcmp(e, "0"));
     }();
     return on;
 }
 bool debug_on() {
-    static const bool on = std::getenv("WWHD_DSWEEP_DEBUG") != nullptr;
+    static const bool on = std::getenv("PMCS_DSWEEP_DEBUG") != nullptr;
     return on;
 }
 constexpr unsigned kSceneRetries = 3;  // an archive given up this often goes on through the next scene change
@@ -190,10 +190,10 @@ struct State {
     bool retry = false;              // ... given up for a scene change: released, then queued again
     std::set<std::string> resident, skip, done;
     unsigned swept = 0, failed = 0, archives = 0, load_failed = 0;
-    size_t listed = 0;               // archives in WWHD_DSWEEP_ARCHIVES and WWHD_DSWEEP_STAGES (progress total)
+    size_t listed = 0;               // archives in PMCS_DSWEEP_ARCHIVES and PMCS_DSWEEP_STAGES (progress total)
     int64_t started_ns = 0;
     std::string state_dir;
-    // actors (WWHD_DSWEEP_ACTORS=1)
+    // actors (PMCS_DSWEEP_ACTORS=1)
     struct Spawn {
         std::string name;
         uint16_t proc = 0;
@@ -335,11 +335,11 @@ bool skipped(const std::string& archive, const std::string& name) {
 // dRes_info_c of an object archive (HD layout, d_resorce.h ResourceArchiveInfoHD): name +0x1C, archive +0x5C,
 // mRes +0x60, count +0x84. The resource control (*101F4F28) keeps them in a tree (root +0x14) whose 128 nodes are
 // stored at +0x28 (0x20 each, the info at node+0x18). The archives it holds are the tree's nodes, not every node of
-// the storage: a released archive's node keeps its info (dsweep_archives.h, #703; WWHD_DSWEEP_ARCHIVE_SLOTS=1: the
+// the storage: a released archive's node keeps its info (dsweep_archives.h, #703; PMCS_DSWEEP_ARCHIVE_SLOTS=1: the
 // storage, as before)
 bool archive_slots_on() {
     static const bool on = [] {
-        const char* e = std::getenv("WWHD_DSWEEP_ARCHIVE_SLOTS");
+        const char* e = std::getenv("PMCS_DSWEEP_ARCHIVE_SLOTS");
         return e && !std::strcmp(e, "1");
     }();
     return on;
@@ -429,7 +429,7 @@ void add_stage_models(Cpu* c, uint32_t info, const Entry& e) {
     const uint32_t header = mem2(archive, 0x18) ? ld32(archive + 0x14) : 0;
     if (!mem2(header, 0x68)) return;
     const uint32_t count = std::min<uint32_t>(ld16(header + 0x50), 256), models = rel(header + 0x20);
-    static const char* filter = std::getenv("WWHD_DSWEEP_FILTER");
+    static const char* filter = std::getenv("PMCS_DSWEEP_FILTER");
     const std::string id = e.id();
     const bool room = e.arc.rfind("Room", 0) == 0;
     unsigned found = 0;
@@ -479,7 +479,7 @@ std::string name8(uint32_t at) {
 }
 std::set<std::string> g_places;  // "spawn <stage> <room> <point>", "layer <stage> <room|-1> <layer>" (places.txt)
 void harvest(Cpu* c, const Entry& e) {
-    static const bool on = std::getenv("WWHD_DSWEEP_ACTORS") || std::getenv("WWHD_DSWEEP_VISIT") || part().count > 1;
+    static const bool on = std::getenv("PMCS_DSWEEP_ACTORS") || std::getenv("PMCS_DSWEEP_VISIT") || part().count > 1;
     if (!on) return;
     const bool indexed = part().count > 1;  // all placements, with the entry's order (merged by the supervisor)
     const std::string prefix = indexed ? std::to_string(e.order) + " " : std::string();
@@ -575,7 +575,7 @@ void add_models(Cpu* c, uint32_t info) {
             entryCount = ld32(rows + r * 12 + 8);
             break;
         }
-    static const char* filter = std::getenv("WWHD_DSWEEP_FILTER");
+    static const char* filter = std::getenv("PMCS_DSWEEP_FILTER");
     unsigned found = 0;
     for (uint32_t e = 0; e < entryCount && int32_t(e) < count && mem2(entries, entryCount * 8); ++e) {
         const uint32_t type = ld32(entries + e * 8 + 4);
@@ -646,7 +646,7 @@ void draw_room_model(Cpu* c, Model& m, uint32_t host) {
     (void)host;
 }
 
-// debug (WWHD_DSWEEP_DEBUG): the model's shader frames (J3DModel +0xAC model data: +0x24 program count, +0x28
+// debug (PMCS_DSWEEP_DEBUG): the model's shader frames (J3DModel +0xAC model data: +0x24 program count, +0x28
 // programs of 0x1DC bytes, +0x1D8 the frame record; frame +0 shader program, shader +0x7C its state): one without
 // a state is what submitShape reads 0x28 from (#703)
 void check_frames(const Model& m, const char* when) {
@@ -756,9 +756,9 @@ bool sweep_frame(Cpu* c, uint32_t host) {
 
 void begin(Cpu* c) {
     g.started_ns = now_ns();
-    if (const char* d = std::getenv("WWHD_DSWEEP_STATE")) g.state_dir = d;
+    if (const char* d = std::getenv("PMCS_DSWEEP_STATE")) g.state_dir = d;
     progress("start");
-    if (const char* s = std::getenv("WWHD_DSWEEP_SKIP")) {
+    if (const char* s = std::getenv("PMCS_DSWEEP_SKIP")) {
         std::string all = s;
         for (size_t at = 0; at <= all.size();) {
             const size_t comma = std::min(all.find(',', at), all.size());
@@ -783,16 +783,16 @@ void begin(Cpu* c) {
     }
     if (part().index > 0) resident_done = true;  // the title's own models: part 0
     size_t order = 0;
-    if (const char* list = std::getenv("WWHD_DSWEEP_ARCHIVES"))
+    if (const char* list = std::getenv("PMCS_DSWEEP_ARCHIVES"))
         for (auto& name : lines(list)) {
             if (!mine(order++)) continue;
             ++g.listed;
             if (!g.done.count(name) && !g.skip.count(name)) g.queue.push_back({{}, name, order - 1});
             else g.done.insert(name);  // a skipped archive counts as done for the progress
         }
-    // WWHD_DSWEEP_STAGES=<file>: "<stage> <archive> <archive>..." per line (Stage, Room<n>, LOD<n>...): each stage
+    // PMCS_DSWEEP_STAGES=<file>: "<stage> <archive> <archive>..." per line (Stage, Room<n>, LOD<n>...): each stage
     // resource is loaded with the game's stage resource loader, its models swept, and released
-    if (const char* list = std::getenv("WWHD_DSWEEP_STAGES"))
+    if (const char* list = std::getenv("PMCS_DSWEEP_STAGES"))
         for (auto& line : lines(list)) {
             std::vector<std::string> words;
             for (size_t at = 0; at < line.size();) {
@@ -841,13 +841,13 @@ void finish() {
         double(now_ns() - g.started_ns) / 1e9);
 }
 
-// The actor sweep (WWHD_DSWEEP_ACTORS=1, after the archives): every actor the rooms place (up to kVariants
+// The actor sweep (PMCS_DSWEEP_ACTORS=1, after the archives): every actor the rooms place (up to kVariants
 // placements per name: parameters and angles), with its profile from the stage actor name table
 // (dStage_searchName's table), is created with the game's own fopAcM_create at the look-at point, draws for a few
 // frames without running its logic (before_execute), then is deleted with what it made. Progress "actor <name:params:angles>" before it is created, "actor-done ..." after; an actor
 // that changes the stage ends the attempt in order (its pipelines are kept) and is skipped the next time.
 constexpr unsigned kCreateFrames = 240, kShowFrames = 24, kShowDraws = 3;
-// WWHD_DSWEEP_ACTOR_GROUP=<k>[,<radius>]: k actors at once, on a circle of that radius (default 150) around the look-at
+// PMCS_DSWEEP_ACTOR_GROUP=<k>[,<radius>]: k actors at once, on a circle of that radius (default 150) around the look-at
 // point. Each is done as a single one would be (shown for kShowDraws draws or kShowFrames frames, or given up after
 // kCreateFrames); the group's pipelines are filed under every object archive its actors loaded. A group that stops the
 // game is split by the supervisor (actor-groups.txt: "<largest group> <actor>"), down to single actors, which are
@@ -856,7 +856,7 @@ struct ActorGroups { unsigned size = 1; float radius = 150.f; };
 const ActorGroups& actor_groups() {
     static const ActorGroups value = [] {
         ActorGroups v;
-        if (const char* e = std::getenv("WWHD_DSWEEP_ACTOR_GROUP"); e && *e) {
+        if (const char* e = std::getenv("PMCS_DSWEEP_ACTOR_GROUP"); e && *e) {
             char* p = nullptr;
             v.size = std::clamp(unsigned(std::strtoul(e, &p, 10)), 1u, 64u);
             if (p && *p == ',') v.radius = std::strtof(p + 1, nullptr);
@@ -888,10 +888,10 @@ uint32_t actor_of(Cpu* c, uint32_t id) {
 }
 // the game's process create queue (g_fpcCtTg_Queue, node_list_class: head, tail, size): requests not created yet
 uint32_t creates_queued() { return ld32(GD(0x101F39A4) + 8); }
-// WWHD_DSWEEP_ACTOR_CHILDREN=0: an actor is shown without waiting for what it requested (before #697)
+// PMCS_DSWEEP_ACTOR_CHILDREN=0: an actor is shown without waiting for what it requested (before #697)
 bool wait_for_children() {
     static const bool on = [] {
-        const char* e = std::getenv("WWHD_DSWEEP_ACTOR_CHILDREN");
+        const char* e = std::getenv("PMCS_DSWEEP_ACTOR_CHILDREN");
         return !(e && !std::strcmp(e, "0"));
     }();
     return on;
@@ -972,7 +972,7 @@ void delete_ours(Cpu* c) {
     g.ours.clear();
     g.id_floor = 0xFFFFFFFF;
 }
-// The environment sweep (WWHD_DSWEEP_ENV=1, after the archives): the title's sea, sky, clouds, fog and screen
+// The environment sweep (PMCS_DSWEEP_ENV=1, after the archives): the title's sea, sky, clouds, fog and screen
 // passes at other times of day and in a storm, set with the game's own environment setters (the save's time of
 // day, dKy_change_colpat, dKyw_rain_set, the thunder mode as daVrbox's storm sets them), each held for a while,
 // then the title's own state is restored. Its pipelines are not filed under any archive: they compile at start.
@@ -1004,7 +1004,7 @@ void env_apply(Cpu* c, const EnvState& e) {
     if (mem2(env, 0xAC0)) st32(env + 0xAB4, uint32_t(e.thunder));  // mThunderEff.mMode
 }
 void begin_environment(Cpu* c) {
-    static const bool on = std::getenv("WWHD_DSWEEP_ENV") != nullptr;
+    static const bool on = std::getenv("PMCS_DSWEEP_ENV") != nullptr;
     if (!on || part().index > 0) return begin_actors(c);
     const uint32_t info = ld32(GD(0x101F84DC)), env = call(c, GC(0x02555D0C));
     if (!mem2(info, 0x48) || !mem2(env, 0xAC0)) return begin_actors(c);
@@ -1048,12 +1048,12 @@ void environment_step(Cpu* c) {
     g_tag = 0;
     begin_particles(c);
 }
-// The file select (WWHD_DSWEEP_FILE_SELECT=1, last): A on the title opens it (the "Name" stage: its 2D screens,
+// The file select (PMCS_DSWEEP_FILE_SELECT=1, last): A on the title opens it (the "Name" stage: its 2D screens,
 // backdrop and the transitions on the way); after kFileSelectSteps there the sweep ends. Nothing is chosen there
 // (no file is selected, nothing is saved).
 constexpr unsigned kFileSelectSteps = 240, kFileSelectTimeout = 2400;
 uint64_t g_file_select_from = 0, g_file_select_in = 0;
-// Stage visits (debug, WWHD_DSWEEP_VISIT=<file>, "<stage> <room>" per line; last): each stage entered with the
+// Stage visits (debug, PMCS_DSWEEP_VISIT=<file>, "<stage> <room>" per line; last): each stage entered with the
 // game's own stage change (the next stage request, as a door or the portable save states do) and drawn under its
 // own environment (lighting, fog, sky, its actors) for kVisitSteps, filed under "<stage>_Stage". The file select
 // (reached from the title only) then follows in a new attempt ("restart" in progress.txt).
@@ -1073,7 +1073,7 @@ Cpu* g_visit_cpu = nullptr;
 void begin_file_select();
 bool file_select_pending();
 void begin_visits() {
-    static const char* list = std::getenv("WWHD_DSWEEP_VISIT");
+    static const char* list = std::getenv("PMCS_DSWEEP_VISIT");
     if (!list || !*list) return begin_file_select();
     g_visits.clear();
     auto add = [&](const Visit& v) {
@@ -1210,9 +1210,9 @@ void visit_step(const std::string& current) {
     ++g_visit;
     g_visit_asked = 0;
 }
-bool file_select_pending() { return std::getenv("WWHD_DSWEEP_FILE_SELECT") && !g_file_select_seen; }
+bool file_select_pending() { return std::getenv("PMCS_DSWEEP_FILE_SELECT") && !g_file_select_seen; }
 void begin_file_select() {
-    static const bool on = std::getenv("WWHD_DSWEEP_FILE_SELECT") != nullptr;
+    static const bool on = std::getenv("PMCS_DSWEEP_FILE_SELECT") != nullptr;
     if (!on || g_file_select_seen) return finish();
     progress("file-select");
     phase_time("file-select");
@@ -1261,7 +1261,7 @@ void plants_step(Cpu* c) {
     g_tag = 0;
     begin_visits();
 }
-// The particle sweep (WWHD_DSWEEP_PARTICLES=1, after the environment, on the title): every particle effect of the
+// The particle sweep (PMCS_DSWEEP_PARTICLES=1, after the environment, on the title): every particle effect of the
 // loaded particle resources (the common ones and the title's scene ones) created with the game's own emitter
 // manager (*1047B2D4: JPAEmitterManager::createSimpleEmitterID(position, id, group, resource), the resource by
 // the game's own id lookup) at the look-at point, in each draw group the game uses for 3D effects, kParticleBatch at
@@ -1271,7 +1271,7 @@ constexpr unsigned kParticleBatch = 48, kParticleFrames = 6;
 constexpr uint32_t kParticleGroups[] = {0, 2, 4, 1, 3};  // (5 ship tail and 6 wind need their owners: assert)
 struct ParticleState { size_t group = 0; uint32_t id = 0; unsigned frames = 0; bool alive = false; unsigned made = 0; } g_pa;
 void begin_particles(Cpu* c) {
-    static const bool on = std::getenv("WWHD_DSWEEP_PARTICLES") != nullptr;
+    static const bool on = std::getenv("PMCS_DSWEEP_PARTICLES") != nullptr;
     if (!on || g_particles_seen || part().index > 0 || !mem2(ld32(GD(0x1047B2D4)))) return begin_actors(c);
     phase_time("particles");
     g.phase = Phase::Particles;
@@ -1318,7 +1318,7 @@ void particles_step(Cpu* c) {
     }
 }
 void begin_actors(Cpu* c) {
-    static const bool on = std::getenv("WWHD_DSWEEP_ACTORS") != nullptr;
+    static const bool on = std::getenv("PMCS_DSWEEP_ACTORS") != nullptr;
     if (!on) return begin_visits();
     std::map<std::string, std::pair<uint16_t, int8_t>> table;  // the stage actor name table: name -> profile, argument
     const uint32_t names = GD(0x101EBFDC);
@@ -1434,7 +1434,7 @@ void actor_step(Cpu* c) {
     g.actor = 0;
 }
 
-// A group of actors (WWHD_DSWEEP_ACTOR_GROUP): the next actors of the list with the same largest group, created at
+// A group of actors (PMCS_DSWEEP_ACTOR_GROUP): the next actors of the list with the same largest group, created at
 // once around the look-at point, each shown as a single actor would be; deleted together with what they made.
 void actor_group_step(Cpu* c) {
     if (g_group.empty()) {
@@ -1517,11 +1517,11 @@ void actor_group_step(Cpu* c) {
     g_group.clear();
 }
 
-// debug (WWHD_DSWEEP_DEBUG): once per sweep step, the path pool's stage resources as they come and go (whoever
+// debug (PMCS_DSWEEP_DEBUG): once per sweep step, the path pool's stage resources as they come and go (whoever
 // loads or releases them) and the heaps of each (info +0xC0 parent, +0xC4 data): one whose vtable (+0xC) is no
 // game vtable or whose destroy slot (+0x24) is null (a destructor ran: someone else destroyed it) is logged once
 void check_pool() {
-    static const bool on = std::getenv("WWHD_DSWEEP_DEBUG") != nullptr;
+    static const bool on = std::getenv("PMCS_DSWEEP_DEBUG") != nullptr;
     if (!on) return;
     static std::map<std::string, uint32_t> last;
     static std::set<uint32_t> bad;
@@ -1791,7 +1791,7 @@ void step(Cpu* c, uint32_t host) {
                 // the game); tried once more at the end
                 LOG("[dsweep] %s: loaded, but not in the resource table%s", g.archive.c_str(),
                     g.entry.deferred ? "" : "; later");
-                if (std::getenv("WWHD_DSWEEP_DEBUG")) {  // debug: the raw entries with that name
+                if (std::getenv("PMCS_DSWEEP_DEBUG")) {  // debug: the raw entries with that name
                     const uint32_t control = ld32(GD(0x101F4F28));
                     for (unsigned i = 0; i < 128 && mem2(control); ++i) {
                         const uint32_t info = ld32(control + 0x28 + i * 0x20 + 0x18);
@@ -1896,7 +1896,7 @@ void after_execute(Cpu*) {
     g.frozen.clear();
 }
 
-// debug (WWHD_VK_PIPELINE_WHO=<file>, off by default): what draws a pipeline the renderer creates. The guest thread's
+// debug (PMCS_VK_PIPELINE_WHO=<file>, off by default): what draws a pipeline the renderer creates. The guest thread's
 // return chain (function addresses; names: build/names.tsv or the decomp) and the objects its registers and the
 // top of its stack point to: resources of the loaded object archives and stage resources ("<archive>:<entry>",
 // also through a J3DModel's model data at +4) and drawn actors ("actor <profile> <name>"). Reads only, except the
@@ -2000,7 +2000,7 @@ std::string describe_draw_context() {
     return text + " | objs" + (objs.empty() ? std::string(" -") : objs);
 }
 void note_drawn_actor(uint32_t actor) {
-    static const bool on = std::getenv("WWHD_VK_PIPELINE_WHO") != nullptr;
+    static const bool on = std::getenv("PMCS_VK_PIPELINE_WHO") != nullptr;
     if (on && !gx2::g_draw_context_provider) gx2::g_draw_context_provider = &describe_draw_context;
     if (!on || !mem2(actor, 0x10) || g_who_actors.count(actor)) return;
     const uint16_t profile = ld16(actor + 0xE);
@@ -2022,12 +2022,12 @@ uint32_t pad_buttons(uint64_t frame) {
     if (!config().title || g_finished) return 0;
     if (!g_title_seen.load(std::memory_order_relaxed) && !g_file_select.load(std::memory_order_relaxed)) {
         // the way to the title (dsweep_title.h, #690): A until the stage is the title's, never on the title itself
-        // (its intro takes A as "enter the game" and opens the file select). WWHD_DSWEEP_TITLE_GATE=0: A until the
-        // title's first actor draw (the old code); WWHD_DSWEEP_BOOT_A=<period>[,<width>] (testing): another pulse
+        // (its intro takes A as "enter the game" and opens the file select). PMCS_DSWEEP_TITLE_GATE=0: A until the
+        // title's first actor draw (the old code); PMCS_DSWEEP_BOOT_A=<period>[,<width>] (testing): another pulse
         static const dsweep_title::BootPulse pulse = [] {
             dsweep_title::BootPulse p;
-            if (const char* g = std::getenv("WWHD_DSWEEP_TITLE_GATE")) p.gate = std::strcmp(g, "0") != 0;
-            if (const char* a = std::getenv("WWHD_DSWEEP_BOOT_A")) {
+            if (const char* g = std::getenv("PMCS_DSWEEP_TITLE_GATE")) p.gate = std::strcmp(g, "0") != 0;
+            if (const char* a = std::getenv("PMCS_DSWEEP_BOOT_A")) {
                 unsigned period = 0, width = 0;
                 const int n = std::sscanf(a, "%u,%u", &period, &width);
                 if (n >= 1 && period) p.period = period, p.width = n >= 2 && width ? width : std::max(1u, period / 2);
@@ -2067,11 +2067,11 @@ uint32_t pad_buttons(uint64_t frame) {
     return 0x8000u;
 }
 std::atomic<bool> g_finished{false};
-bool exit_requested() { return (g_finished || g_abort) && std::getenv("WWHD_DSWEEP_EXIT"); }
+bool exit_requested() { return (g_finished || g_abort) && std::getenv("PMCS_DSWEEP_EXIT"); }
 
 bool hide_actor_draw(uint32_t actor) {
-    // debug (attribution runs): WWHD_DSWEEP_PROFILES=1 logs each actor profile the first time it draws in a stage
-    static const bool profiles = std::getenv("WWHD_DSWEEP_PROFILES") != nullptr;
+    // debug (attribution runs): PMCS_DSWEEP_PROFILES=1 logs each actor profile the first time it draws in a stage
+    static const bool profiles = std::getenv("PMCS_DSWEEP_PROFILES") != nullptr;
     if (profiles && mem2(actor, 0x10)) {
         static std::set<std::string> seen;
         const std::string id = stage_name() + ":" + std::to_string(ld16(actor + 0xE));
@@ -2094,7 +2094,7 @@ bool hide_actor_draw(uint32_t actor) {
                 (unsigned long long)interp::executed_steps(), methods.c_str());
         }
     }
-    static const char* e = std::getenv("WWHD_DSWEEP_ONLY");
+    static const char* e = std::getenv("PMCS_DSWEEP_ONLY");
     static uint64_t from = 0;
     static std::vector<uint32_t> keep;
     static bool parsed = false;
@@ -2111,10 +2111,10 @@ bool hide_actor_draw(uint32_t actor) {
     return std::find(keep.begin(), keep.end(), profile) == keep.end();
 }
 
-// debug: WWHD_DSWEEP_TIME=step:degrees[,step:degrees...] sets the time of day (dSv_player_status_b_c::mTime,
+// debug: PMCS_DSWEEP_TIME=step:degrees[,step:degrees...] sets the time of day (dSv_player_status_b_c::mTime,
 // 0..360 for 24 hours) once at each logic step, for reference runs by day and night
 void time_of_day(uint32_t actor) {
-    static const char* e = std::getenv("WWHD_DSWEEP_TIME");
+    static const char* e = std::getenv("PMCS_DSWEEP_TIME");
     static size_t done = 0;
     if (!e || ld16(actor + 0xE) != 0xA8) return;
     const uint64_t step = interp::executed_steps();
@@ -2162,7 +2162,7 @@ void publish_resident() {
         if (!name.empty()) groups.push_back(pipeline_groups::group_of(name.data(), name.size()));
     }
     // and the stage resources (rooms, the stage archive, LODs) as <stage>_<archive>
-    static const bool trace = std::getenv("WWHD_DSWEEP_PUBLISH_LOG") != nullptr;  // debug: the stage resources published
+    static const bool trace = std::getenv("PMCS_DSWEEP_PUBLISH_LOG") != nullptr;  // debug: the stage resources published
     std::string ids;
     for (uint32_t info : path_infos())
         if (const std::string id = path_id(info); !id.empty()) {
@@ -2177,18 +2177,18 @@ void publish_resident() {
     pipeline_groups::publish(std::move(groups));
 }
 
-// debug (rooms): WWHD_DSWEEP_ROOM=<room archive>|-:<file>[:<tev type>] draws one more instance of a room model right
-// after its room's daBg draw (in the stage WWHD_DSWEEP_ROOM_STAGE, default "sea"), made and drawn as daBg_c does:
+// debug (rooms): PMCS_DSWEEP_ROOM=<room archive>|-:<file>[:<tev type>] draws one more instance of a room model right
+// after its room's daBg draw (in the stage PMCS_DSWEEP_ROOM_STAGE, default "sea"), made and drawn as daBg_c does:
 // mDoExt_J3DModel__create(data, 0, 0x11000022), daBg's base matrix (the room's map transform), J3DModel calc,
-// settingTevStruct(BG type), setLightTevColorType, BG lists, modelEntryDL. With WWHD_DSWEEP_ONLY=1000 (daBg hidden)
-// the room appears as with daBg's own draw. WWHD_DSWEEP_ROOM_CLIP=1 adds daBg's clipper call, WWHD_DSWEEP_ROOM_ZERO=1
-// zeroes the instance's heap first, WWHD_DSWEEP_ROOM_DIFF=<n> logs where the two instances differ at the n-th draw
+// settingTevStruct(BG type), setLightTevColorType, BG lists, modelEntryDL. With PMCS_DSWEEP_ONLY=1000 (daBg hidden)
+// the room appears as with daBg's own draw. PMCS_DSWEEP_ROOM_CLIP=1 adds daBg's clipper call, PMCS_DSWEEP_ROOM_ZERO=1
+// zeroes the instance's heap first, PMCS_DSWEEP_ROOM_DIFF=<n> logs where the two instances differ at the n-th draw
 // (all three ruled out as causes; the base matrix was it).
 void room_test(Cpu* c, uint32_t actor) {
-    static const char* e = std::getenv("WWHD_DSWEEP_ROOM");
+    static const char* e = std::getenv("PMCS_DSWEEP_ROOM");
     if (!e || !*e || ld16(actor + 0xE) != 439) return;
-    // only once the test's stage (WWHD_DSWEEP_ROOM_STAGE, default "sea") has run for 120 steps (its rooms are loaded)
-    static const std::string want = std::getenv("WWHD_DSWEEP_ROOM_STAGE") ? std::getenv("WWHD_DSWEEP_ROOM_STAGE") : "sea";
+    // only once the test's stage (PMCS_DSWEEP_ROOM_STAGE, default "sea") has run for 120 steps (its rooms are loaded)
+    static const std::string want = std::getenv("PMCS_DSWEEP_ROOM_STAGE") ? std::getenv("PMCS_DSWEEP_ROOM_STAGE") : "sea";
     static uint64_t since = ~0ull;
     const uint64_t now = interp::executed_steps();
     if (stage_name() != want) { since = ~0ull; return; }
@@ -2230,7 +2230,7 @@ void room_test(Cpu* c, uint32_t actor) {
         choose_heaps(c);
         heap = g.parent && g.heap_size ? call(c, GC(0x025E33A8), {g.heap_size, g.parent, 0x20}) : 0;
         if (!heap) { LOG("[dsweep room] no heap"); failed = true; return; }
-        if (std::getenv("WWHD_DSWEEP_ROOM_ZERO")) {  // the solid heap's free area (head +0x94, tail +0x98) zeroed
+        if (std::getenv("PMCS_DSWEEP_ROOM_ZERO")) {  // the solid heap's free area (head +0x94, tail +0x98) zeroed
             const uint32_t head = ld32(heap + 0x94), tail = ld32(heap + 0x98);
             LOG("[dsweep room] heap %08X free %08X..%08X", heap, head, tail);
             if (mem2(head) && tail > head && mem2(tail - 1, 1) && tail - head <= (8u << 20)) std::memset(mem::ptr(head), 0, tail - head);
@@ -2244,9 +2244,9 @@ void room_test(Cpu* c, uint32_t actor) {
         host = actor;
         LOG("[dsweep room] %s: data %08X model %08X", e, data, model);
     }
-    // WWHD_DSWEEP_ROOM_DIFF=<frames>: after that many draws, log the words of daBg's own model 0 instance and ours
+    // PMCS_DSWEEP_ROOM_DIFF=<frames>: after that many draws, log the words of daBg's own model 0 instance and ours
     // that differ (and, one level deep, the first 0x60 bytes of the blocks their pointer fields name)
-    static const unsigned diffAt = std::getenv("WWHD_DSWEEP_ROOM_DIFF") ? unsigned(std::atoi(std::getenv("WWHD_DSWEEP_ROOM_DIFF"))) : 0;
+    static const unsigned diffAt = std::getenv("PMCS_DSWEEP_ROOM_DIFF") ? unsigned(std::atoi(std::getenv("PMCS_DSWEEP_ROOM_DIFF"))) : 0;
     static unsigned draws = 0;
     if (diffAt && ++draws == diffAt) {
         const uint32_t own = ld32(actor + 0x3B4);
@@ -2270,7 +2270,7 @@ void room_test(Cpu* c, uint32_t actor) {
     if (const uint32_t own = ld32(actor + 0x3B4); mem2(own, 0x100))
         for (int i = 0; i < 12; ++i) st32(model + 0xC8 + i * 4, ld32(own + 0xC8 + i * 4));
     call(c, GC(0x027F4D5C), {model});  // J3DModel calc
-    static const bool clip = std::getenv("WWHD_DSWEEP_ROOM_CLIP") != nullptr;
+    static const bool clip = std::getenv("PMCS_DSWEEP_ROOM_CLIP") != nullptr;
     if (clip) {  // mDoLib_clipper (1048CFF0): far 100000, the model's shapes against the view, far reset
         const uint32_t clipper = GD(0x1048CFF0);
         const uint32_t savedFar = ld32(clipper + 0x54);  // (not "far": a Windows macro)

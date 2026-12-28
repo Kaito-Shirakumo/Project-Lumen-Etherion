@@ -1,5 +1,5 @@
-// Late acknowledgment of the TV present submission (WWHD_VK_LATE_PRESENT_ACK=1, off by default; with the record
-// worker; on by default on phones and the Steam Deck, smooth_defaults.h). Every build with cmake WWHD_VK_SMOOTH.
+// Late acknowledgment of the TV present submission (PMCS_VK_LATE_PRESENT_ACK=1, off by default; with the record
+// worker; on by default on phones and the Steam Deck, smooth_defaults.h). Every build with cmake PMCS_VK_SMOOTH.
 //
 // The TV's present submission (backend.cpp submit with the acquire and finished semaphores) goes to the record worker
 // like every other; the render thread then waited for the worker to have actually submitted it (it replays the whole

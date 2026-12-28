@@ -24,26 +24,26 @@ struct Config {
     uint32_t bits = 0, count = 0;
     int64_t period = 0, hold = 0;
     uint64_t start_steps = 150;
-    uint64_t start_at = 0;  // WWHD_LATENCY_START_AT: start at this logic step (since boot) instead
+    uint64_t start_at = 0;  // PMCS_LATENCY_START_AT: start at this logic step (since boot) instead
     FILE* out = nullptr;
 };
 Config read_config() {
     Config c;
-    const char* e = getenv("WWHD_LATENCY_TEST");
+    const char* e = getenv("PMCS_LATENCY_TEST");
     unsigned bits = 0, period = 0, hold = 0, count = 0;
     if (!e || sscanf(e, "%x:%u:%u:%u", &bits, &period, &hold, &count) != 4 || !bits || !period || !hold || !count) {
-        if (e) LOG("[latency] WWHD_LATENCY_TEST=%s: expected bits:period_ms:hold_ms:count (hex bits), off", e);
+        if (e) LOG("[latency] PMCS_LATENCY_TEST=%s: expected bits:period_ms:hold_ms:count (hex bits), off", e);
         return c;
     }
     c.bits = bits;
     c.count = count;
     c.period = int64_t(period) * 1'000'000;
     c.hold = int64_t(hold) * 1'000'000;
-    if (const char* s = getenv("WWHD_LATENCY_START_STEPS")) c.start_steps = strtoull(s, nullptr, 10);
-    if (const char* s = getenv("WWHD_LATENCY_START_AT")) c.start_at = strtoull(s, nullptr, 10);
-    if (const char* p = getenv("WWHD_LATENCY_LOG")) c.out = fopen(p, "w");
+    if (const char* s = getenv("PMCS_LATENCY_START_STEPS")) c.start_steps = strtoull(s, nullptr, 10);
+    if (const char* s = getenv("PMCS_LATENCY_START_AT")) c.start_at = strtoull(s, nullptr, 10);
+    if (const char* p = getenv("PMCS_LATENCY_LOG")) c.out = fopen(p, "w");
     LOG("[latency] test on: buttons %X every %u ms (+0..40 ms) held %u ms, %u presses, from %llu of Link's steps after "
-        "the load; log %s", bits, period, hold, count, (unsigned long long)c.start_steps, getenv("WWHD_LATENCY_LOG") ? getenv("WWHD_LATENCY_LOG") : "-");
+        "the load; log %s", bits, period, hold, count, (unsigned long long)c.start_steps, getenv("PMCS_LATENCY_LOG") ? getenv("PMCS_LATENCY_LOG") : "-");
     return c;
 }
 Config& cfg() {
@@ -115,10 +115,10 @@ void finish(State& s, const Press& p) {  // mu held
 }
 }  // namespace
 
-bool g_on = getenv("WWHD_LATENCY_TEST") != nullptr;
+bool g_on = getenv("PMCS_LATENCY_TEST") != nullptr;
 
 void pad(uint32_t& buttons, float& ly) {
-    static const bool stick = getenv("WWHD_LATENCY_STICK") && atoi(getenv("WWHD_LATENCY_STICK"));
+    static const bool stick = getenv("PMCS_LATENCY_STICK") && atoi(getenv("PMCS_LATENCY_STICK"));
     Config& c = cfg();
     if (!c.bits) return;
     State& s = st();

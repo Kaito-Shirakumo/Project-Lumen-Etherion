@@ -83,9 +83,9 @@ std::unordered_map<const void*, uint64_t> tickets;  // render thread: a slot's q
 }  // namespace
 int mode() {
   static const int m = [] {
-    const char* e = std::getenv("WWHD_VK_ASYNC_POOL_RESET");
+    const char* e = std::getenv("PMCS_VK_ASYNC_POOL_RESET");
     const int v = e && *e ? std::atoi(e) & 3 : smooth_defaults::async_pool_reset();  // (pool_reset.h, smooth_defaults.h)
-    LOG("[vulkan] submission pool resets: %s, %s (WWHD_VK_ASYNC_POOL_RESET=%d)", v & 1 ? "on a reset thread" : "on the render thread",
+    LOG("[vulkan] submission pool resets: %s, %s (PMCS_VK_ASYNC_POOL_RESET=%d)", v & 1 ? "on a reset thread" : "on the render thread",
         v & 2 ? "transient command pools" : "resettable command buffers", v);
     return v;
   }();

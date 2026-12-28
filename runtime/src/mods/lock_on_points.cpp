@@ -39,4 +39,4 @@ extern "C" double wwhd_lock_on(Cpu* c, unsigned sp, unsigned site, unsigned obj,
     }
     port_points::unknown("lock-on", site);
 }
-#endif  // WWHD_PORT_POINTS
+#endif  // PMCS_PORT_POINTS

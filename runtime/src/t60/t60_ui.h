@@ -11,7 +11,7 @@
 // passes (no step) keep the hold. An unconverted system keeps the hold on the earlier steps and runs on the tick30
 // step with dt 1, as before. With no converted system (the mask 0: today) nothing changes.
 //
-// debug: WWHD_T60_UI=0 treats every UI system as unconverted (the switch; default on).
+// debug: PMCS_T60_UI=0 treats every UI system as unconverted (the switch; default on).
 #pragma once
 #include <cstdint>
 
@@ -32,7 +32,7 @@ void step_leave(float prev);  // puts it back
 // frame f's steps the panes show the animators at prev + (before - prev) k/N (prev = the frame applied in frame f - 1,
 // only for an animator that ran on continuously: its last update ended where this one began), the frames are put back
 // right after re-applying, and the panes are re-applied at exactly `before` (= A's pane state) wherever logic or the
-// next frame could read them (layout_exact). Decomp kT60Ui_HdLayout; WWHD_T60_UI=0 turns it off (the control).
+// next frame could read them (layout_exact). Decomp kT60Ui_HdLayout; PMCS_T60_UI=0 turns it off (the control).
 void layout_present(Cpu* c);  // a step of an N > 1 frame: show the recorded animators at this step's fraction
 void layout_exact(Cpu* c);    // re-apply every recorded animator at its frame end picture (A's panes); no-op if exact
 }  // namespace t60::ui

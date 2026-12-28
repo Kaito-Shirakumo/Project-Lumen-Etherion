@@ -26,7 +26,7 @@ void build(const cloud_proto::Snapshot& s, float aspect, int mode, bool depthTes
     for (int r = 0; r < 3; r++)
         for (int c = 0; c < 3; c++) g.view[c * 4 + r] = s.viewRot[r * 4 + c];
     float f = 1.0f / std::tan(s.fovy * 0.5f * 3.14159265f / 180.0f);
-    static const bool logOn = env_on("WWHD_CLOUDS_LOG");
+    static const bool logOn = env_on("PMCS_CLOUDS_LOG");
     g.proj[0] = f / aspect, g.proj[1] = f, g.proj[2] = aspect, g.proj[3] = mode == cloud_proto::kCombo ? 1.0f : 0.0f;
     // light: the sun; below the horizon the moon (dimmer, no rim); never from below
     auto dir = [&](const float* pos, float* out) {
@@ -52,36 +52,36 @@ void build(const cloud_proto::Snapshot& s, float aspect, int mode, bool depthTes
     }
     for (int i = 0; i < 3; i++) g.sun[i] = L[i];
     g.sun[3] = day;
-    static const float strengthOverride = envf("WWHD_CLOUDS_STRENGTH", -1.0f);  // research: visual storm
+    static const float strengthOverride = envf("PMCS_CLOUDS_STRENGTH", -1.0f);  // research: visual storm
     const float strength = strengthOverride >= 0 ? strengthOverride : s.strength;
     // warmth from the clock (the game's sun stays fairly high at dusk): dawn around 90, dusk around 270
-    // (360 = a day); WWHD_CLOUDS_WARM overrides
+    // (360 = a day); PMCS_CLOUDS_WARM overrides
     auto bump = [](float t, float c, float w) { return std::max(0.0f, 1.0f - std::fabs(t - c) / w); };
     float warm = std::clamp(bump(s.curTime, 268.0f, 28.0f) + bump(s.curTime, 92.0f, 22.0f), 0.0f, 1.0f);
     warm = std::max(warm, std::clamp(1.0f - (elev - 0.05f) * 3.0f, 0.0f, 1.0f) * day);
-    static const float warmOverride = envf("WWHD_CLOUDS_WARM", -1.0f);
+    static const float warmOverride = envf("PMCS_CLOUDS_WARM", -1.0f);
     if (warmOverride >= 0) warm = warmOverride;
     for (int i = 0; i < 3; i++) g.sky[i] = s.fogColor[i];
     g.sky[3] = strength;
     g.lit[3] = warm;
     const float haze = 1.0f - render::horizon_haze();  // 0 = the game's haze .. 1 = horizon haze band removed
-    g.params[0] = envf("WWHD_CLOUDS_BAND", 0.010f), g.params[1] = envf("WWHD_CLOUDS_NOISE", 0.38f), g.params[2] = haze;
+    g.params[0] = envf("PMCS_CLOUDS_BAND", 0.010f), g.params[1] = envf("PMCS_CLOUDS_NOISE", 0.38f), g.params[2] = haze;
     // quality tiers: Lite = 20 march steps, proxy normals only, no self-shadow; High = 48, detail normals, self-shadow
     const bool lite = cloud_proto::tier() == 1;
-    g.params[3] = envf("WWHD_CLOUDS_SELFSHADOW", lite ? 0.0f : 6.0f);
-    g.tune[0] = envf("WWHD_CLOUDS_FRINGE", 0.02f), g.tune[1] = envf("WWHD_CLOUDS_SAT", 0.25f);
-    g.tune[2] = envf("WWHD_CLOUDS_SHADOW", 0.72f), g.tune[3] = envf("WWHD_CLOUDS_MID", 0.92f);
-    g.extra[0] = envf("WWHD_CLOUDS_STEPS", mode == cloud_proto::kSdf ? (lite ? 20.0f : 48.0f) : 24.0f);
-    g.extra[1] = envf("WWHD_CLOUDS_CHEAP", lite ? 1.0f : 0.0f);
-    g.extra[2] = depthTested ? envf("WWHD_CLOUDS_Z", 0.99999f) : 0.5f;
+    g.params[3] = envf("PMCS_CLOUDS_SELFSHADOW", lite ? 0.0f : 6.0f);
+    g.tune[0] = envf("PMCS_CLOUDS_FRINGE", 0.02f), g.tune[1] = envf("PMCS_CLOUDS_SAT", 0.25f);
+    g.tune[2] = envf("PMCS_CLOUDS_SHADOW", 0.72f), g.tune[3] = envf("PMCS_CLOUDS_MID", 0.92f);
+    g.extra[0] = envf("PMCS_CLOUDS_STEPS", mode == cloud_proto::kSdf ? (lite ? 20.0f : 48.0f) : 24.0f);
+    g.extra[1] = envf("PMCS_CLOUDS_CHEAP", lite ? 1.0f : 0.0f);
+    g.extra[2] = depthTested ? envf("PMCS_CLOUDS_Z", 0.99999f) : 0.5f;
 
     // instances: one per game cloud (drawVrkumo's layer-0 size), plus, for distant clouds near the
     // horizon, satellites that turn them into banks; the game's placement, drift, fade and weather drive all
     std::vector<Inst> inst;
     std::vector<float> dist;
     const float* k = s.k;  // sizeBase, sizeGain, variation, pitchScale, sideGain, pitchGain, starSizeBase, farPlane
-    static const float sizeK = envf("WWHD_CLOUDS_SIZE", 1.35f), hsK = envf("WWHD_CLOUDS_HS", 0.75f);
-    static const float bankK = envf("WWHD_CLOUDS_BANKS", 1.0f), bankDist = envf("WWHD_CLOUDS_BANK_DIST", 10500.0f);
+    static const float sizeK = envf("PMCS_CLOUDS_SIZE", 1.35f), hsK = envf("PMCS_CLOUDS_HS", 0.75f);
+    static const float bankK = envf("PMCS_CLOUDS_BANKS", 1.0f), bankDist = envf("PMCS_CLOUDS_BANK_DIST", 10500.0f);
     auto h01 = [](uint32_t x) {
         x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; x ^= x >> 16;
         return (x & 0xFFFF) / 65535.0f;
@@ -100,7 +100,7 @@ void build(const cloud_proto::Snapshot& s, float aspect, int mode, bool depthTes
         float side = ang * k[0] * (1 + qc * k[4]);
         float tall = ang * (1 + c.height) * k[6] * (1 + qc * k[5]);
         // overhead clouds: keep them from filling the sky (the game's cards grow toward the zenith)
-        static const float maxAng = envf("WWHD_CLOUDS_MAXANG", 0.16f);
+        static const float maxAng = envf("PMCS_CLOUDS_MAXANG", 0.16f);
         // stormy weather (the game's cloud strength): wider, flatter, merged into one overcast layer
         float rw = D * std::tan(std::min(side, 1.2f)) * sizeK * (1.0f + 0.5f * strength);
         rw = std::min(rw, D * maxAng) * (1.0f - 0.45f * std::clamp(pitch / 0.6f, 0.0f, 1.0f));

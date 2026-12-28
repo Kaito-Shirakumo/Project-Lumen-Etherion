@@ -1,4 +1,4 @@
-// native_draw/pkt_persist.h: persistent packet states (decomp build fast mode; on by default, WWHD_NATIVE_PKT_PERSIST=0
+// native_draw/pkt_persist.h: persistent packet states (decomp build fast mode; on by default, PMCS_NATIVE_PKT_PERSIST=0
 // turns them off). Included by gfx/vulkan/draw.cpp inside namespace gfxvk after the kept states (alt_states.h); the data is
 // native_draw/pkt_persist_state.h.
 //
@@ -21,7 +21,7 @@
 // uniforms (the lowered bytes), and each stage's descriptor set from the lowering's writes with this submission's
 // buffers (dynamic stages: at the first replay, with its blocks' slices). After any other draw the replay sets the
 // dynamic state (viewport, scissor as lowered; blend constants and stencil references from the registers) and binds
-// pipeline, index and vertex buffers again. WWHD_NATIVE_PKT_PERSIST_VERIFY=1: every take's instance is drawn the full
+// pipeline, index and vertex buffers again. PMCS_NATIVE_PKT_PERSIST_VERIFY=1: every take's instance is drawn the full
 // way and compared (the packet verify mode).
 #pragma once
 
@@ -30,16 +30,16 @@ using pkpstate::Extra;
 using pkpstate::ReadSet;
 inline bool on() {
   static const bool v = [] {
-    const char* e = std::getenv("WWHD_NATIVE_PKT_PERSIST");
+    const char* e = std::getenv("PMCS_NATIVE_PKT_PERSIST");
     const bool on = !(e && *e == '0');
-    if (on) LOG("[pkt-persist] persistent packet states on (WWHD_NATIVE_PKT_PERSIST=0 turns them off)");
+    if (on) LOG("[pkt-persist] persistent packet states on (PMCS_NATIVE_PKT_PERSIST=0 turns them off)");
     return on;
   }();
   return v;
 }
 inline bool verify_takes() {
   static const bool v = [] {
-    const char* e = std::getenv("WWHD_NATIVE_PKT_PERSIST_VERIFY");
+    const char* e = std::getenv("PMCS_NATIVE_PKT_PERSIST_VERIFY");
     return on() && e && *e == '1';
   }();
   return v;
@@ -74,11 +74,11 @@ struct Counters {
   uint64_t lastFrame = 0;
   bool started = false;
   size_t readSetWords = 0, readSets = 0;
-  // (WWHD_PKT_PERSIST_TIME=1, measurement) steady-clock ns: takes that succeeded / failed, lowerings of the sites
+  // (PMCS_PKT_PERSIST_TIME=1, measurement) steady-clock ns: takes that succeeded / failed, lowerings of the sites
   uint64_t tRebuild = 0, nRebuild = 0, tTex = 0, tFind = 0, tTake = 0, nTake = 0, tMiss = 0, nMiss = 0, tLower = 0, nLower = 0, lowerStart = 0;
 };
 inline bool timing() {
-  static const bool v = [] { const char* e = std::getenv("WWHD_PKT_PERSIST_TIME"); return e && *e == '1'; }();
+  static const bool v = [] { const char* e = std::getenv("PMCS_PKT_PERSIST_TIME"); return e && *e == '1'; }();
   return v;
 }
 inline uint64_t now_ns() {

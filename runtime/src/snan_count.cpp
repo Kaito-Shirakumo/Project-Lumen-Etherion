@@ -1,5 +1,5 @@
-// Signalling-NaN counter (local diagnostic): built only with the CMake option WWHD_SNAN_COUNT=ON, logs
-// only with the environment variable WWHD_SNAN_COUNT=1. ppc.h calls wwhd_snan_hit() when a float load
+// Signalling-NaN counter (local diagnostic): built only with the CMake option PMCS_SNAN_COUNT=ON, logs
+// only with the environment variable PMCS_SNAN_COUNT=1. ppc.h calls wwhd_snan_hit() when a float load
 // (lfs, psq_l) or store (stfs, psq_st) of the game code meets a signalling-NaN bit pattern (ppc.h moves
 // it bit-exactly like the original hardware; a host f32 <-> f64 conversion would quiet it). Each call site
 // (the game function and the host offset in it) is counted. Raw lfs -> stfs copies (tools/recomp/rawstore.py)
@@ -107,10 +107,10 @@ void finish() {
 
 struct Init {
     Init() {
-        const char* e = getenv("WWHD_SNAN_COUNT");
+        const char* e = getenv("PMCS_SNAN_COUNT");
         if (!e || strcmp(e, "1")) return;
         std::string dir = "captures";
-        if (const char* lf = getenv("WWHD_LOG_FILE"); lf && *lf && strcmp(lf, "0") && strcmp(lf, "1")) {
+        if (const char* lf = getenv("PMCS_LOG_FILE"); lf && *lf && strcmp(lf, "0") && strcmp(lf, "1")) {
             std::filesystem::path p(lf);
             dir = p.has_parent_path() ? p.parent_path().string() : ".";
         }

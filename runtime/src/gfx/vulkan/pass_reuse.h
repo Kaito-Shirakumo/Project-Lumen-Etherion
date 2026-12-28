@@ -10,13 +10,13 @@
 //     attachments (same colour 0 and slice, the same depth buffer or none on both, the same size) stays
 //     in that pass. The slots it doesn't bind get the pass's own surfaces, and its pipeline's write mask
 //     for them is cleared (CB_TARGET_MASK nibble 0, blending off), so it writes nothing there. Not when
-//     the draw samples one of those targets (that needs the pass ended). WWHD_PASS_SUBSET=0/1: off/on (default per GPU, gpu_default).
+//     the draw samples one of those targets (that needs the pass ended). PMCS_PASS_SUBSET=0/1: off/on (default per GPU, gpu_default).
 // (b) Textures ready before the pass (fc5ddee): a texture first read in the middle of a pass needs a
 //     layout change or barrier, which ends the pass (a store and reload of every attachment on a tiled
 //     GPU). The frame has the same shape from one frame to the next, so each pass (by its attachments)
 //     remembers up to 16 textures whose first read ended it, with the stages reading them, and the next
 //     time that pass begins they are made ready first. Entries not seen for 120 frames are forgotten.
-//     WWHD_PASS_PREFETCH=0/1: off/on (default per GPU).
+//     PMCS_PASS_PREFETCH=0/1: off/on (default per GPU).
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -60,8 +60,8 @@ inline bool prefetch_on() { return prefetch_flag().load(std::memory_order_relaxe
 // decides both switches for the device; returns the GPU default, why its reason
 inline bool configure(uint32_t vendorID, const char* deviceName, const char** why = nullptr) {
   const bool def = gpu_default(vendorID, deviceName, why);
-  subset_flag().store(env_on("WWHD_PASS_SUBSET", def), std::memory_order_relaxed);
-  prefetch_flag().store(env_on("WWHD_PASS_PREFETCH", def), std::memory_order_relaxed);
+  subset_flag().store(env_on("PMCS_PASS_SUBSET", def), std::memory_order_relaxed);
+  prefetch_flag().store(env_on("PMCS_PASS_PREFETCH", def), std::memory_order_relaxed);
   return def;
 }
 

@@ -38,7 +38,7 @@ namespace mod_stages {
 // reason when the manifest's "stages" section is invalid; a stage the player's files can't make is logged and
 // left out. game_dir: the player's game folder; python and tool: the builder.
 // A stage the stage cache can't give (the package is new or changed) is registered at once and built in the
-// background while the game starts (WWHD_MOD_STAGES_SYNC=1: before, as it was): the overlay shows how far the
+// background while the game starts (PMCS_MOD_STAGES_SYNC=1: before, as it was): the overlay shows how far the
 // build is ("Building <package>: room 5 of 14"), and a read of its files waits until they are written. A stage
 // the builder then fails on is left out (logged, and said over the game).
 void declare(const std::string& mod, const Value& manifest, const std::string& package_dir, const std::string& data_dir,
@@ -205,7 +205,7 @@ public:
     PatrolSight(const PatrolSight&) = delete;
     PatrolSight& operator=(const PatrolSight&) = delete;
 private:
-    uint32_t saved_ = 0, proc_ = 0;  // proc_: traced (WWHD_PATROL_TRACE)
+    uint32_t saved_ = 0, proc_ = 0;  // proc_: traced (PMCS_PATROL_TRACE)
     int16_t action_ = -1;
     bool active_ = false;
     std::string id_;

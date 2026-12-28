@@ -58,7 +58,7 @@ bool g_installed = false;
 bool g_mod_chest = false;  // the chest being salvaged is a mod chart's (note_mod_chest)
 
 bool trace() {
-    static const bool on = [] { const char* e = getenv("WWHD_TREASURE_TRACE"); return e && *e == '1'; }();
+    static const bool on = [] { const char* e = getenv("PMCS_TREASURE_TRACE"); return e && *e == '1'; }();
     return on;
 }
 bool on_sea() {

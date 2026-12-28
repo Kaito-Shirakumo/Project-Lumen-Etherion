@@ -1092,7 +1092,7 @@ Poll poll(Cpu* c) {
     }
     // suspended at a message point: the next message in frame order
     const uint32_t control = ld32(kDemoControl), index = ld32(g_arena + MessageIndex);
-    if (ticks % 30 == 0 && std::getenv("WWHD_DEMO_TRACE"))
+    if (ticks % 30 == 0 && std::getenv("PMCS_DEMO_TRACE"))
         LOG("[demo] trace tick %u mode %u frame %u ours %d state %u control %08X +38 %08X +50 %08X msgstatus %u msgctl %08X", ticks, mode, ld32(GD(0x101D6008)), int(ours), state, control,
             control ? ld32(control + 0x38) : 0, control ? ld32(control + 0x50) : 0, call(c, GC(0x025F795C), {ld32(GD(0x101F4B5C))}), ld32(GD(0x104756C8)));
     // Message points: only messages suspend the demo, so a suspension is the next message's point.
@@ -1164,7 +1164,7 @@ uint32_t demo00_of(uint32_t index) {
         if (a < 0x10000000 || a >= 0x50000000 || ld8(a + kDemoSlotId) != index) continue;
         const uint32_t sub = ld32(a + kSubMethod);
         if (sub >= 0x10000000 && sub < 0x50000000 && ld32(sub + 8) == kDemo00Execute) return a;
-        static const bool trace = std::getenv("WWHD_DEMO_HOLD_TRACE") != nullptr;
+        static const bool trace = std::getenv("PMCS_DEMO_HOLD_TRACE") != nullptr;
         if (trace) LOG("[demo-hold] slot %u: actor %08X profile %X execute %08X is not daDemo00's", index, a, ld16(a + 8), sub >= 0x10000000 && sub < 0x50000000 ? ld32(sub + 8) : 0);
     }
     return 0;
@@ -1213,7 +1213,7 @@ void hold_clips(Cpu* c) {
     const uint32_t pool = ld32(kDemoPool);
     if (!pool || g_clip_spans.empty()) return;
     const uint32_t frame = demo_frame();
-    static const bool trace = std::getenv("WWHD_DEMO_HOLD_TRACE") != nullptr;
+    static const bool trace = std::getenv("PMCS_DEMO_HOLD_TRACE") != nullptr;
     // dDemo_object_c: its actor count in its first byte, the actors at words 1..count (dDemo_object_c::getActor)
     for (uint32_t index = 1, count = std::min<uint32_t>(ld8(pool), 32); index <= count; ++index) {
         const uint32_t slot = call(c, kDemoActor, {pool, index});
@@ -1319,7 +1319,7 @@ void apply_characters(Cpu* c) {
         if (float h = 0; ground && floor_under(c, u32_as_f32(ld32(demo + 8)), u32_as_f32(ld32(demo + 12)), u32_as_f32(ld32(demo + 16)), h))
         {
             for (uint32_t off : {0x318u, 0x304u}) st32(actor + off, f32_as_u32(h));  // on the floor (current and old y)
-            if (std::getenv("WWHD_DEMO_TRACE") && ld32(kDemoFrame) % 30 == 0)
+            if (std::getenv("PMCS_DEMO_TRACE") && ld32(kDemoFrame) % 30 == 0)
                 LOG("[demo-ground] f%u %s: track y %.1f, floor %.1f at %.0f %.0f", ld32(kDemoFrame), g_character_refs[i].character.c_str(), u32_as_f32(ld32(demo + 12)), h, u32_as_f32(ld32(demo + 8)), u32_as_f32(ld32(demo + 16)));
         }
         if (flags & 8) for (uint32_t off : {0x320u, 0x328u}) { st16(actor + off, uint16_t(rx)); st16(actor + off + 2, uint16_t(ry)); st16(actor + off + 4, uint16_t(rz)); }
@@ -1342,7 +1342,7 @@ void apply_characters(Cpu* c) {
             call(c, kResidentPlayTex, {actor}); call(c, kResidentPlayAnm, {actor});
             call(c, kResidentMtx, {actor});  // daNpcPeople_c::setMtx
         }
-        if (std::getenv("WWHD_DEMO_TRACE") && ld32(kDemoFrame) % 30 == 0)
+        if (std::getenv("PMCS_DEMO_TRACE") && ld32(kDemoFrame) % 30 == 0)
             LOG("[demo] character %u profile %04X at %.0f,%.0f,%.0f angle %d (frame %u)", i, ld16(actor + 8), u32_as_f32(ld32(actor + 0x314)), u32_as_f32(ld32(actor + 0x318)),
                 u32_as_f32(ld32(actor + 0x31C)), int(int16_t(ld16(actor + 0x32A))), ld32(kDemoFrame));
     }
@@ -1474,7 +1474,7 @@ void apply_spawned(Cpu* c) {
         if (flags & 2) for (uint32_t off : {0x314u, 0x300u}) for (unsigned k = 0; k < 12; k += 4) st32(actor + off + k, ld32(demo + 8 + k));
         if (flags & 8) for (uint32_t off : {0x320u, 0x328u}) for (unsigned k = 0; k < 6; k += 2) st16(actor + off + k, ld16(demo + 0x20 + k));
         if (flags & 4) for (unsigned k = 0; k < 12; k += 4) st32(actor + 0x330 + k, ld32(demo + 0x14 + k));
-        if (std::getenv("WWHD_DEMO_TRACE") && ld32(kDemoFrame) % 30 == 0)
+        if (std::getenv("PMCS_DEMO_TRACE") && ld32(kDemoFrame) % 30 == 0)
             LOG("[demo] %s (created for the demo) at %.0f,%.0f,%.0f (frame %u)", cstr(g_arena + Spawned + i * 16 + 4, 12).c_str(), u32_as_f32(ld32(actor + 0x314)),
                 u32_as_f32(ld32(actor + 0x318)), u32_as_f32(ld32(actor + 0x31C)), ld32(kDemoFrame));
     }
@@ -1549,7 +1549,7 @@ void apply_residents(Cpu* c) {
             // methods with a do-nothing execute, until the release gives them back. Without that his turn code moved
             // him up to 11 degrees a step and the demo set him back the next: he juddered between the two.
             const size_t slot = g_residents.size();
-            static const bool free_run = std::getenv("WWHD_DEMO_RESIDENT_OWN") != nullptr;  // (to compare: his own execute runs)
+            static const bool free_run = std::getenv("PMCS_DEMO_RESIDENT_OWN") != nullptr;  // (to compare: his own execute runs)
             if (r.actor && r.morf && slot < 4 && !free_run) {
                 const uint32_t methods = ld32(r.actor + kSubMethod), held = g_arena + ResidentMethods + uint32_t(slot) * 0x20;
                 for (uint32_t k = 0; k < 0x20; k += 4) st32(held + k, ld32(methods + k));
@@ -1584,9 +1584,9 @@ void apply_residents(Cpu* c) {
             // beside the demo's data; only their turn, look and move give way to it)
             if (const uint32_t blink = resident_blink(ld16(it->actor + 8))) call(c, blink, {it->actor});
         }
-        // the per-frame trace (WWHD_DEMO_RESIDENT_TRACE=1): each step what the demo writes (angle y, place) and what his own
+        // the per-frame trace (PMCS_DEMO_RESIDENT_TRACE=1): each step what the demo writes (angle y, place) and what his own
         // code had written over the demo's last values ("own": none while his execute is held)
-        static const bool trace_each = std::getenv("WWHD_DEMO_RESIDENT_TRACE") != nullptr;
+        static const bool trace_each = std::getenv("PMCS_DEMO_RESIDENT_TRACE") != nullptr;
         if (trace_each) {
             const int angle = int16_t(ld16(it->actor + 0x32A));
             const float now[3] = {u32_as_f32(ld32(it->actor + 0x314)), u32_as_f32(ld32(it->actor + 0x318)), u32_as_f32(ld32(it->actor + 0x31C))};
@@ -1603,7 +1603,7 @@ void apply_residents(Cpu* c) {
             const uint32_t id = ld32(demo + 0x2C);
             if ((id & 0x10000u) && demo_scene::held(g_clip_spans, demo_frame(), id)) st8(it->morf + kMorfMode, 0);
         }
-        if (std::getenv("WWHD_DEMO_TRACE") && ld32(kDemoFrame) % 30 == 0)
+        if (std::getenv("PMCS_DEMO_TRACE") && ld32(kDemoFrame) % 30 == 0)
             LOG("[demo] resident %s at %.0f,%.0f,%.0f clip %08X frame %.1f (frame %u)", it->id.c_str(), u32_as_f32(ld32(it->actor + 0x314)), u32_as_f32(ld32(it->actor + 0x318)),
                 u32_as_f32(ld32(it->actor + 0x31C)), it->morf ? ld32(it->morf + kMorfAnm) : 0, it->morf ? u32_as_f32(ld32(it->morf + 0x9C)) : 0.f, ld32(kDemoFrame));
     }
@@ -1865,12 +1865,12 @@ void scene_ended() {
     g_hidden_after.clear();
     g_hidden_now.clear();
 }
-// WWHD_DEMO_DRAW_TRACE=1: one line a step while a demo record is there (playing, or being cleared after it), the
+// PMCS_DEMO_DRAW_TRACE=1: one line a step while a demo record is there (playing, or being cleared after it), the
 // demo's frame ("-" when it isn't playing) and the ids of its actors that are drawn: a game actor that is there and
 // not hidden (fopAcStts_NODRAW_e), a mod-placed character the same, a model actor whose demo slot has its model
 // (the n-th slot with a model for the n-th model actor). A stand-in that vanishes at a seam shows as an id missing.
 void draw_trace(Cpu* c) {
-    static const bool on = std::getenv("WWHD_DEMO_DRAW_TRACE") != nullptr;
+    static const bool on = std::getenv("PMCS_DEMO_DRAW_TRACE") != nullptr;
     if (!on) return;
     auto shown = [](uint32_t actor) { return actor && actor != ~0u && !(ld32(actor + kActorStatus) & kNoDraw); };
     if (!recorded() || ld32(g_arena + Phase) == kDraining) {  // between two demos: what is carried over

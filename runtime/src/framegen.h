@@ -6,7 +6,7 @@
 // v0.9.9 (db65d60), MPL-2.0; the capture and present steps are this port's own.
 //
 // The Settings window's Graphics > Frame rate "60 fps (generated)" (saved as fpsGenerated) or
-// WWHD_FRAMEGEN=1/0 (wins, not saved) chooses it; it runs on Vulkan only, and only while frame
+// PMCS_FRAMEGEN=1/0 (wins, not saved) chooses it; it runs on Vulkan only, and only while frame
 // interpolation is off (choosing it in the menus also clears this choice). While
 // it does not run nothing below emits a command: the GX2 command streams are the ones without the feature.
 #pragma once
@@ -16,7 +16,7 @@ namespace framegen {
 
 // it runs now: chosen, the Vulkan renderer, and no other 60 fps mode (any thread after the renderer started)
 bool requested();
-// the player's choice (or WWHD_FRAMEGEN); set_chosen is ignored while WWHD_FRAMEGEN is set
+// the player's choice (or PMCS_FRAMEGEN); set_chosen is ignored while PMCS_FRAMEGEN is set
 bool chosen();
 void set_chosen(bool on);
 bool env_override();

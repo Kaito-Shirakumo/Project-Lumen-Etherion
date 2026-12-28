@@ -217,7 +217,8 @@ static bool attach(unsigned fres) {
         // CNFP01 contains eight European language packs.
         if(lang<1 || lang>=game_lang::kLanguages || lang==6 || lang==7 || lang==11) lang=1;
         auto rgba=compose(lang);
-        auto addr=mem::runtime_alloc(rgba.size(),256);
+        // Keep the cached host overlay outside the restorable guest heap.
+        auto addr=mem::host_alloc(rgba.size(),256);
         std::memcpy(mem::ptr(addr),rgba.data(),rgba.size());
         return addr;
     }();

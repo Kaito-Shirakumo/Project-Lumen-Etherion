@@ -15,7 +15,7 @@ extern "C" void f_024076CC_orig(Cpu*);
 namespace mods {
 namespace {
 std::atomic<bool> enabled{[] {
-    const char* value = std::getenv("WWHD_MOD_CAMERA_DIRECTED_ITEMS");
+    const char* value = std::getenv("PMCS_MOD_CAMERA_DIRECTED_ITEMS");
     return value && value[0] == '1' && value[1] == '\0';
 }()};
 struct Direction { uint16_t yaw, pitch; };
@@ -209,4 +209,4 @@ extern "C" void wwhd_item_facing(Cpu* c, unsigned sp, unsigned site, unsigned li
     }
     port_points::unknown("camera-directed items", site);
 }
-#endif  // WWHD_PORT_POINTS
+#endif  // PMCS_PORT_POINTS

@@ -4,7 +4,7 @@
 #include <unordered_map>
 
 // Issue #163: world-space aiming points follow the drawn camera's fraction.
-// WWHD_RETICLE_TRACE=1 logs scoped projections; WWHD_RETICLE_FIX=0 disables the fix.
+// PMCS_RETICLE_TRACE=1 logs scoped projections; PMCS_RETICLE_FIX=0 disables the fix.
 
 namespace interp {
 float pass_t();
@@ -24,11 +24,11 @@ thread_local uint32_t packet;
 thread_local int marker;
 std::unordered_map<uint64_t, interp::reticle::History> histories;
 bool candidate_on() {
-    static const bool on = !getenv("WWHD_RETICLE_FIX") || atoi(getenv("WWHD_RETICLE_FIX")) != 0;
+    static const bool on = !getenv("PMCS_RETICLE_FIX") || atoi(getenv("PMCS_RETICLE_FIX")) != 0;
     return on;
 }
 bool tracing() {
-    static const bool on = getenv("WWHD_RETICLE_TRACE") != nullptr;
+    static const bool on = getenv("PMCS_RETICLE_TRACE") != nullptr;
     return on;
 }
 void scoped(Cpu* c, int slot, void (*original)(Cpu*)) {
@@ -45,7 +45,7 @@ namespace interp {
 void reticle_reset() { histories.clear(); }
 }
 extern "C" void hook_023D813C(Cpu* c) {
-    static const bool fixture = getenv("WWHD_RETICLE_TARGET_FIXTURE") != nullptr;
+    static const bool fixture = getenv("PMCS_RETICLE_TARGET_FIXTURE") != nullptr;
     if (fixture) test_aids::reticle_targets(c, c->r[3] - 0x58E8);
     if (!interp::enabled() && !tracing() && !fixture) return f_023D813C_orig(c);
     scoped(c, -1, f_023D813C_orig);

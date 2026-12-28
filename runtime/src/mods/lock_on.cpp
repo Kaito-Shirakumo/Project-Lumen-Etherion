@@ -15,7 +15,7 @@ extern "C" void f_024ECCFC_orig(Cpu*);
 namespace mods {
 namespace {
 float startup_range() {
-    const char* value = std::getenv("WWHD_MOD_LOCK_ON_RANGE");
+    const char* value = std::getenv("PMCS_MOD_LOCK_ON_RANGE");
     if (!value) return lock_on::kDefaultRange;
     char* end = nullptr;
     const float factor = std::strtof(value, &end);
@@ -25,9 +25,9 @@ bool startup_bool(const char* name, bool fallback) {
     const char* value = std::getenv(name);
     return value ? std::atoi(value) != 0 : fallback;
 }
-std::atomic<bool> enabled{startup_bool("WWHD_MOD_LOCK_ON", false)};
+std::atomic<bool> enabled{startup_bool("PMCS_MOD_LOCK_ON", false)};
 std::atomic<float> range{startup_range()};
-std::atomic<bool> cycling{startup_bool("WWHD_MOD_LOCK_ON_CYCLING", true)};
+std::atomic<bool> cycling{startup_bool("PMCS_MOD_LOCK_ON_CYCLING", true)};
 std::mutex input_mutex;
 uint32_t available_attention = 0, pending_attention = 0;
 uint64_t available_step = 0, pending_step = 0;

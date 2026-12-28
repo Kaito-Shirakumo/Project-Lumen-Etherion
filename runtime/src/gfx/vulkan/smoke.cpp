@@ -122,8 +122,8 @@ void colour_comparison_check() {
 }
 
 // Texture upload paths against the guest bytes (the CPU side): a linear and a micro-tiled RGBA8 texture with random
-// texels, staged through own buffers and through the upload arena (WWHD_VK_TEXTURE_STAGING), and once more after the
-// texture budget released its image and the next lookup made it again (WWHD_VK_TEXTURE_BUDGET).
+// texels, staged through own buffers and through the upload arena (PMCS_VK_TEXTURE_STAGING), and once more after the
+// texture budget released its image and the next lookup made it again (PMCS_VK_TEXTURE_BUDGET).
 void texture_path_check() {
  constexpr uint32_t W=64,H=64;
  uint32_t seed=0x2545F491u;
@@ -206,7 +206,7 @@ void completed_scan_retention_check() {
  const uint8_t rgba[4] = {0, 0, 255, 255};
  rgba_is(read_image(*R.tv.scan, VK_IMAGE_ASPECT_COLOR_BIT, 4), rgba,
          "completed next scan was not published at swap");
- if (const char* path = std::getenv("WWHD_VK_PENDING_PROOF_DIR")) {
+ if (const char* path = std::getenv("PMCS_VK_PENDING_PROOF_DIR")) {
   std::filesystem::create_directories(path);
   write_rgba_png(std::string(path) + "/completed.png", 64, 64, before);
   write_rgba_png(std::string(path) + "/repeated.png", 64, 64, repeated);
@@ -238,10 +238,10 @@ std::vector<uint8_t> read_buffer(VkBuffer source,VkDeviceSize offset,uint32_t si
  try {flush();std::vector<uint8_t> result(static_cast<uint8_t*>(out.mapped),static_cast<uint8_t*>(out.mapped)+size);defer_buffer(out);return result;}
  catch(...){defer_buffer(out);throw;}
 }
-// Guest buffer cache (WWHD_VK_BUFFER_CACHE=1 only): GPU copies read back from the device after a hit,
+// Guest buffer cache (PMCS_VK_BUFFER_CACHE=1 only): GPU copies read back from the device after a hit,
 // an unannounced CPU write, a GX2Invalidate hint, a save-state reset and for native index data.
 void buffer_cache_check() {
- if(!buffer_cache_enabled()){fprintf(stderr,"[renderer smoke] buffer cache off (WWHD_VK_BUFFER_CACHE=1 tests it)\n");return;}
+ if(!buffer_cache_enabled()){fprintf(stderr,"[renderer smoke] buffer cache off (PMCS_VK_BUFFER_CACHE=1 tests it)\n");return;}
  const uint32_t size=8192,addr=mem::host_alloc(65536,4096);
  for(uint32_t i=0;i<65536;++i)mem::ptr(addr)[i]=uint8_t(i*7+3);
  auto gpu_equals_guest=[&](const UploadSlice& s,uint32_t at,uint32_t n,const char* message) {
@@ -268,7 +268,7 @@ void buffer_cache_check() {
  fprintf(stderr,"[renderer smoke] buffer cache hit, write fault, GX2Invalidate, reset and index readback passed\n");
 }
 void asynchronous_submission_check() {
- // every ring size (WWHD_VK_SUBMISSION_POOL): each slot is used at least twice
+ // every ring size (PMCS_VK_SUBMISSION_POOL): each slot is used at least twice
  const uint32_t ring=uint32_t(R.submissions.size()), submissions=ring+6;
  constexpr uint32_t payloadSize=16, regionSize=payloadSize*3;
  Buffer out=create_readback_buffer(submissions*regionSize);
@@ -1485,7 +1485,7 @@ void stereo_resize_upload_check() {
   require(pixel(leftX,leftY,0)==255&&pixel(leftX,leftY,2)==0,"left eye placement/capture differs");
   require(pixel(rightX,rightY,mode==stereo::Off?0:2)==255,"right eye placement/capture differs");
  }
- // A device that can neither blit nor draw a screen format (here depth, WWHD_VK_DEPTH_COPY=none):
+ // A device that can neither blit nor draw a screen format (here depth, PMCS_VK_DEPTH_COPY=none):
  // Half SBS eyes keep the full size, so the upload is copied, never scaled into a cleared target,
  // and the scan keeps one eye's shape.
  const auto oldDepthCopy=g_depthCopyOverride;
@@ -1676,7 +1676,7 @@ void vertex_window_check(Surface& s) {
  for(uint32_t i=100;i<108;++i) {const float xy[3][2]={{-0.8f,-0.8f},{0.8f,-0.8f},{0,0.8f}};data[i]={xy[(i-100)%3][0],xy[(i-100)%3][1],float(i),1,0,0,1};}
  const uint32_t address=0x73510000; // Fixture cache identity; data is supplied directly.
  auto sameSlice=[](const UploadSlice& a,const UploadSlice& b){return a.buffer==b.buffer && a.offset==b.offset;};
- const char* reuseEnv=std::getenv("WWHD_VK_REUSE_VERTEX_SNAPSHOTS");
+ const char* reuseEnv=std::getenv("PMCS_VK_REUSE_VERTEX_SNAPSHOTS");
  const bool reuse=reuseEnv && !std::strcmp(reuseEnv,"1");
  const uint32_t reserved=106*sizeof(Vertex),offset=100*sizeof(Vertex);
  auto original=vertex_window_smoke_snapshot(0,address,reserved,offset,reserved-offset,data.data(),true);
@@ -1816,9 +1816,9 @@ bool android_display_touch_event(const SDL_Event&);
 int android_display_smoke_test() {
  try {
   mem::init();
-  // WWHD_VK_SKIP_HIDDEN_TV's layout decision (hidden_tv.h) runs on every swap: a second display shows the TV or the
+  // PMCS_VK_SKIP_HIDDEN_TV's layout decision (hidden_tv.h) runs on every swap: a second display shows the TV or the
   // GamePad picture with the TV picture on the other one, so it must never find the TV picture hidden while one is on
-  setenv("WWHD_VK_SKIP_HIDDEN_TV", "1", 0);
+  setenv("PMCS_VK_SKIP_HIDDEN_TV", "1", 0);
   uint64_t hiddenTvFrames = 0, hiddenTvWhileDual = 0;
   for (Screen* screen : {&R.tv, &R.drc}) {
    screen->scan = std::make_unique<Surface>();
@@ -1830,7 +1830,7 @@ int android_display_smoke_test() {
   auto start = std::chrono::steady_clock::now();
   auto report = start;
   uint64_t touchEventsSeen = 0, touchEventsHandled = 0;
-  SDL_SetHint("WWHD_DISPLAY_SMOKE_INPUT_TRACE", "1");
+  SDL_SetHint("PMCS_DISPLAY_SMOKE_INPUT_TRACE", "1");
   std::chrono::steady_clock::time_point lastPrimary;
   uint64_t lastPrimaryCount=R.tv.presented.load(),timingEpoch=0;
   auto timingStarted=start;
@@ -2002,7 +2002,7 @@ int android_display_smoke_test() {
         << ",\"secondary_device_swapchains\":" << R.secondaryDeviceSwapchains.load()
         << ",\"secondary_shared_snapshots\":" << R.secondarySharedSnapshots.load()
         << ",\"secondary_local_queue_waits\":" << R.secondaryLocalQueueWaits.load()
-        << ",\"secondary_shared_general\":" << (R.secondaryIsolated && getenv("WWHD_VK_SHARED_GENERAL") && !strcmp(getenv("WWHD_VK_SHARED_GENERAL"),"1") ? "true" : "false")
+        << ",\"secondary_shared_general\":" << (R.secondaryIsolated && getenv("PMCS_VK_SHARED_GENERAL") && !strcmp(getenv("PMCS_VK_SHARED_GENERAL"),"1") ? "true" : "false")
         << ",\"secondary_isolated_device\":" << (R.secondaryIsolated ? "true" : "false")
         << ",\"secondary_present_worker\":" << (R.secondaryQueue ? "true" : "false")
         << ",\"primary_queue_family\":" << R.queueFamily
@@ -2050,7 +2050,7 @@ int android_display_smoke_test() {
 int renderer_smoke_test() {
  try {
   // Test-only calibration: CI requires the layer to report this intentional WAW.
-  if(std::getenv("WWHD_VK_SYNC_NEGATIVE_CONTROL")) {
+  if(std::getenv("PMCS_VK_SYNC_NEGATIVE_CONTROL")) {
    Buffer b=create_buffer(16,VK_BUFFER_USAGE_TRANSFER_DST_BIT,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
    auto cmd=command_buffer();
    auto fill=reinterpret_cast<PFN_vkCmdFillBuffer>(vkGetDeviceProcAddr(R.device,"vkCmdFillBuffer"));
@@ -2062,7 +2062,7 @@ int renderer_smoke_test() {
    command_buffer();flush();return 0;
   }
   mem::init();
-  if(std::getenv("WWHD_VK_MIP_ORDER_SMOKE")) {
+  if(std::getenv("PMCS_VK_MIP_ORDER_SMOKE")) {
    set_res_scale(1);latch_res_scale();sampled_mip_order_check();sampled_mip_order_check(true);
    LOG("[renderer smoke] PASS: production rendered-mip texture ordering");return 0;
   }
@@ -2254,7 +2254,7 @@ int renderer_smoke_test() {
   // Ensure deferred objects left by readback and stack-owned images are actually reclaimed.
   command_buffer();flush();require(R.garbageBuffers.empty()&&R.garbageImages.empty()&&R.garbageCacheRegions.empty(),"deferred Vulkan resources were not reclaimed");
   // Exercise the actual timestamp command sites, not just the demand predicate.
-  if (!getenv("WWHD_VK_GPU_TIMESTAMPS") && !getenv("WWHD_VK_GPU_PASS_TIMESTAMPS")) {
+  if (!getenv("PMCS_VK_GPU_TIMESTAMPS") && !getenv("PMCS_VK_GPU_PASS_TIMESTAMPS")) {
     perf::set_demand(false, false);
     auto before = perf::counters();
     command_buffer(); flush();
@@ -2285,7 +2285,7 @@ int renderer_smoke_test() {
         (unsigned long long)(measured.timestamp_writes - before.timestamp_writes));
   }
   test_hdr_presentation();
-  if (std::getenv("WWHD_TEST_CACHE_BACKGROUND")) {
+  if (std::getenv("PMCS_TEST_CACHE_BACKGROUND")) {
     // Synthetic durability test: let the caller kill this process after the
     // background checkpoint reaches disk, bypassing orderly shutdown entirely.
     gx2::request_background_vulkan_cache_checkpoint();

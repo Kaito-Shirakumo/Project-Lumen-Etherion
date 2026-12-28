@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // One screen (handheld) mode: the runtime (rules and the why: one_screen.h).
 //
-// Option: oneScreen in settings.ini (WWHD_ONE_SCREEN=0/1 for tests, not saved); read once at start, a change
+// Option: oneScreen in settings.ini (PMCS_ONE_SCREEN=0/1 for tests, not saved); read once at start, a change
 // applies at the next start. Default: on for Android unless the player chose the Pro Controller there
 // before (proController=1), off elsewhere.
 //
@@ -55,7 +55,11 @@ constexpr uint32_t kOptDescSize = 0x18, kOptValues = 0x104, kOptWindowKind = 0x1
 
 // the option, decided once at start
 bool start_choice() {
-    if (const char* e = getenv("WWHD_ONE_SCREEN"); e && *e) return atoi(e) != 0;
+#if defined(PMCS_CNFP01) && defined(__ANDROID__)
+    // CNFP01 owns its TV/DRC choice. Do not apply the WWHD Off-TV override.
+    return false;
+#endif
+    if (const char* e = getenv("PMCS_ONE_SCREEN"); e && *e) return atoi(e) != 0;
     std::string v;
     const bool saved = hostui::get("oneScreen", v) && !v.empty();
     std::string pro;
@@ -125,7 +129,7 @@ bool one_screen_next() {
 }
 void set_one_screen_next(bool on) {
     g_next.store(on ? 1 : 0, std::memory_order_relaxed);
-    if (!getenv("WWHD_ONE_SCREEN")) hostui::set("oneScreen", on ? "1" : "0");
+    if (!getenv("PMCS_ONE_SCREEN")) hostui::set("oneScreen", on ? "1" : "0");
 }
 bool one_screen_off_tv() { return one_screen_active() && game_mode() == one_screen::kOffTv; }
 

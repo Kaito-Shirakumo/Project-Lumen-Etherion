@@ -1,4 +1,4 @@
-// pardecide S1 (WWHD_NATIVE_PAR_DECIDE >= 1, decomp build fast mode): a native packet's replay (draw.cpp packet_draw,
+// pardecide S1 (PMCS_NATIVE_PAR_DECIDE >= 1, decomp build fast mode): a native packet's replay (draw.cpp packet_draw,
 // "same": the lowered kind drawn again) recorded as one POD extension command (native_draw/pardecide_ops.h,
 // kPacketOrder) instead of 3-6 per-call POD commands. Included by draw.cpp before packet_draw.
 //

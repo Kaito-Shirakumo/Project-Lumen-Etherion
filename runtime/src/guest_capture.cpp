@@ -1,23 +1,23 @@
-// Debug tooling, off unless WWHD_GUEST_CAPTURE is set: a snapshot of guest state at the entry of one guest function, for
+// Debug tooling, off unless PMCS_GUEST_CAPTURE is set: a snapshot of guest state at the entry of one guest function, for
 // checking decompiled functions against the state they really run from. At the first matching entry it freezes every other
 // guest thread (the save-state quiesce), writes the calling thread's CPU (pre-prologue: PPC_ENTER runs before the function's
 // first instruction) and all guest memory regions a full save state holds, then ends the process. Not on Windows.
 // The output contains game code and data, like a full save state: never share or commit it.
 //
-//   WWHD_GUEST_CAPTURE=FUNC            hex guest address of the function (canonical USA address)
-//   WWHD_GUEST_CAPTURE_DIR=DIR         output directory (required)
-//   WWHD_GUEST_CAPTURE_STAGE=NAME      only while the current stage (dStage_startStage_c) is NAME
-//   WWHD_GUEST_CAPTURE_LR=LO[-HI]      only when the caller's LR is LO (or in LO..HI)
-//   WWHD_GUEST_CAPTURE_IF=rN=VAL       only when register rN == VAL (hex)
-//   WWHD_GUEST_CAPTURE_SKIP=N          skip the first N matching calls (default 0: the first one)
-//   WWHD_GUEST_CAPTURE_LOG=N           log the first N matching calls (default 64)
-//   WWHD_GUEST_CAPTURE_DRY=1           log only, never capture
-//   WWHD_GUEST_CAPTURE_NOMEM=1         no mem file (a write-watch run: its report holds the window bytes)
-//   WWHD_GUEST_CAPTURE_J3DLIGHT=1      027F53CC only: log the model's lighting count, light slots 0/1 and fog kind, and
+//   PMCS_GUEST_CAPTURE=FUNC            hex guest address of the function (canonical USA address)
+//   PMCS_GUEST_CAPTURE_DIR=DIR         output directory (required)
+//   PMCS_GUEST_CAPTURE_STAGE=NAME      only while the current stage (dStage_startStage_c) is NAME
+//   PMCS_GUEST_CAPTURE_LR=LO[-HI]      only when the caller's LR is LO (or in LO..HI)
+//   PMCS_GUEST_CAPTURE_IF=rN=VAL       only when register rN == VAL (hex)
+//   PMCS_GUEST_CAPTURE_SKIP=N          skip the first N matching calls (default 0: the first one)
+//   PMCS_GUEST_CAPTURE_LOG=N           log the first N matching calls (default 64)
+//   PMCS_GUEST_CAPTURE_DRY=1           log only, never capture
+//   PMCS_GUEST_CAPTURE_NOMEM=1         no mem file (a write-watch run: its report holds the window bytes)
+//   PMCS_GUEST_CAPTURE_J3DLIGHT=1      027F53CC only: log the model's lighting count, light slots 0/1 and fog kind, and
 //                                      match only calls with count >= 2 (or r5 >= 2), a nonnull slot 0 or 1 and fog kind 2
-//   WWHD_GUEST_CAPTURE_LIGHTS=nearfar  with J3DLIGHT: count >= 1, and the fog's far == near (the far == near arm)
-//   WWHD_GUEST_CAPTURE_LIGHTS=scales   with J3DLIGHT: count >= 1, and a light in slot 0/1 with signed scale != colour scale
-//   WWHD_GUEST_CAPTURE_LIGHTS=any      with J3DLIGHT: count >= 1 (a survey; the log shows the values)
+//   PMCS_GUEST_CAPTURE_LIGHTS=nearfar  with J3DLIGHT: count >= 1, and the fog's far == near (the far == near arm)
+//   PMCS_GUEST_CAPTURE_LIGHTS=scales   with J3DLIGHT: count >= 1, and a light in slot 0/1 with signed scale != colour scale
+//   PMCS_GUEST_CAPTURE_LIGHTS=any      with J3DLIGHT: count >= 1 (a survey; the log shows the values)
 #ifndef _WIN32
 #include <atomic>
 #include <cstdio>
@@ -95,9 +95,9 @@ void capture(Cpu* c, uint32_t addr, const std::string& stage, long nth) {
     std::string d = g_cfg.dir;
     FILE* meta = fopen((d + "/capture.txt").c_str(), "w");
     FILE* cpu = fopen((d + "/cpu.bin").c_str(), "wb");
-    // mem.bin.zst through the zstd tool (captures are ~0.5 GB raw, ~0.2 GB compressed); WWHD_GUEST_CAPTURE_RAW=1: mem.bin
-    const bool nomem = getenv("WWHD_GUEST_CAPTURE_NOMEM") != nullptr;
-    const bool raw = nomem || getenv("WWHD_GUEST_CAPTURE_RAW") != nullptr;
+    // mem.bin.zst through the zstd tool (captures are ~0.5 GB raw, ~0.2 GB compressed); PMCS_GUEST_CAPTURE_RAW=1: mem.bin
+    const bool nomem = getenv("PMCS_GUEST_CAPTURE_NOMEM") != nullptr;
+    const bool raw = nomem || getenv("PMCS_GUEST_CAPTURE_RAW") != nullptr;
     FILE* m = nomem ? fopen("/dev/null", "wb") : raw ? fopen((d + "/mem.bin").c_str(), "wb") : popen(("zstd -q -3 -T4 -o '" + d + "/mem.bin.zst'").c_str(), "w");
     if (!meta || !cpu || !m) { LOG("[capture] cannot write to %s", d.c_str()); log_flush(); _exit(3); }
     char tn[64] = {};
@@ -197,29 +197,29 @@ void guest_capture_enter(uint32_t addr) {
 }
 
 __attribute__((constructor)) static void guest_capture_init() {
-    const char* f = getenv("WWHD_GUEST_CAPTURE");
+    const char* f = getenv("PMCS_GUEST_CAPTURE");
     if (!f) return;
     g_cfg.func = (uint32_t)strtoul(f, nullptr, 16);
-    if (const char* e = getenv("WWHD_GUEST_CAPTURE_DIR")) g_cfg.dir = e;
-    if (const char* e = getenv("WWHD_GUEST_CAPTURE_STAGE")) g_cfg.stage = e;
-    if (const char* e = getenv("WWHD_GUEST_CAPTURE_LR")) {
+    if (const char* e = getenv("PMCS_GUEST_CAPTURE_DIR")) g_cfg.dir = e;
+    if (const char* e = getenv("PMCS_GUEST_CAPTURE_STAGE")) g_cfg.stage = e;
+    if (const char* e = getenv("PMCS_GUEST_CAPTURE_LR")) {
         unsigned lo = 0, hi = 0;
         int k = sscanf(e, "%x-%x", &lo, &hi);
         g_cfg.lr_lo = lo;
         g_cfg.lr_hi = k == 2 ? hi : lo;
     }
-    if (const char* e = getenv("WWHD_GUEST_CAPTURE_IF")) {
+    if (const char* e = getenv("PMCS_GUEST_CAPTURE_IF")) {
         unsigned reg = 0;
         char val[32];
         if (sscanf(e, "r%u=%31s", &reg, val) == 2 && reg < 32) { g_cfg.if_reg = (int)reg; g_cfg.if_val = (uint32_t)strtoul(val, nullptr, 16); }
     }
-    if (const char* e = getenv("WWHD_GUEST_CAPTURE_SKIP")) g_cfg.skip = atol(e);
-    if (const char* e = getenv("WWHD_GUEST_CAPTURE_LOG")) g_cfg.log = atol(e);
-    g_cfg.dry = getenv("WWHD_GUEST_CAPTURE_DRY") != nullptr;
-    g_cfg.j3dlight = getenv("WWHD_GUEST_CAPTURE_J3DLIGHT") != nullptr;
-    if (const char* e = getenv("WWHD_GUEST_CAPTURE_LIGHTS")) g_cfg.lights = e;
+    if (const char* e = getenv("PMCS_GUEST_CAPTURE_SKIP")) g_cfg.skip = atol(e);
+    if (const char* e = getenv("PMCS_GUEST_CAPTURE_LOG")) g_cfg.log = atol(e);
+    g_cfg.dry = getenv("PMCS_GUEST_CAPTURE_DRY") != nullptr;
+    g_cfg.j3dlight = getenv("PMCS_GUEST_CAPTURE_J3DLIGHT") != nullptr;
+    if (const char* e = getenv("PMCS_GUEST_CAPTURE_LIGHTS")) g_cfg.lights = e;
     if (g_cfg.dir.empty() && !g_cfg.dry) {
-        fprintf(stderr, "[capture] WWHD_GUEST_CAPTURE needs WWHD_GUEST_CAPTURE_DIR\n");
+        fprintf(stderr, "[capture] PMCS_GUEST_CAPTURE needs PMCS_GUEST_CAPTURE_DIR\n");
         _exit(2);
     }
     g_ppc_trace = 1;

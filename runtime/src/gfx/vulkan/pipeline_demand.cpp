@@ -349,7 +349,7 @@ PipelineBuildResult build_pipeline_async(const GraphicsPipelineState& state,
 bool pipeline_demand_active() { return compiler().active.load(std::memory_order_acquire) != 0; }
 bool async_pipeline_enabled() {
   static const bool enabled = [] {
-    const char* value = std::getenv("WWHD_VK_ASYNC_PIPELINES");
+    const char* value = std::getenv("PMCS_VK_ASYNC_PIPELINES");
     return !value || std::strcmp(value, "0");
   }();
   return enabled;

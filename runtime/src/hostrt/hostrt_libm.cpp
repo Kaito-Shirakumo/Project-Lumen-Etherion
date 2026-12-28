@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Decomp build, fast mode only (cmake WWHD_DECOMP_FAST_LIBM; OFF: nothing here is compiled): native ports of GHS libm
+// Decomp build, fast mode only (cmake PMCS_DECOMP_FAST_LIBM; OFF: nothing here is compiled): native ports of GHS libm
 // functions, called from gmem_call through hostrt_fast_direct (hostrt_fast.cpp) instead of their recompiled originals.
 //
 // A port is the original's instruction sequence with its out-of-line helpers inlined (GHS's f31/LR save and restore

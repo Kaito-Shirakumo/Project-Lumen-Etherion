@@ -32,7 +32,7 @@ std::string utf8(const std::u16string& s) {  // (names: no surrogate pairs in th
     return o;
 }
 bool log_on() {
-    static const bool on = getenv("WWHD_LONG_NAME_LOG") != nullptr;
+    static const bool on = getenv("PMCS_LONG_NAME_LOG") != nullptr;
     return on;
 }
 uint32_t entries() {

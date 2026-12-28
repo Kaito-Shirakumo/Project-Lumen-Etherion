@@ -11,7 +11,7 @@
 // and draw it) times the in-between of its frame ends' transforms relative to that hand (the carried
 // actor keeps to the hand as interpolation between the frame ends shows it; the place only, its turn the frame ends'
 // blend). Only while carried (actor_status 0x102000 at both ends and between). Frame ends: drawn as they are.
-// NC: WWHD_T60_LINK_CARRYPIC_NEGCTRL=1 (drawn as before).
+// NC: PMCS_T60_LINK_CARRYPIC_NEGCTRL=1 (drawn as before).
 #pragma once
 #include <cmath>
 #include <cstdint>
@@ -31,7 +31,7 @@ namespace interp { void blend_world_matrix(const float* a, const float* b, float
 
 namespace t60::draw::carrypic {
 inline const bool g_nc = [] {
-    const char* e = getenv("WWHD_T60_LINK_CARRYPIC_NEGCTRL");
+    const char* e = getenv("PMCS_T60_LINK_CARRYPIC_NEGCTRL");
     return e && atoi(e) != 0;
 }();
 constexpr uint32_t kGrabActor = 0x65A0 + 4, kCLModel = 0x448, kHand = 8, kStatus = 0x2E0, kCarryNow = 0x102000;

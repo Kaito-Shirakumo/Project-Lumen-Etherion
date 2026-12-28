@@ -2,6 +2,8 @@
 #include "pmcs_pacing.h"
 #endif
 #include "../pmcs_controls.h"
+#include "../pmcs_restart.h"
+#include "../pmcs_touch.h"
 #include "render_objects.h"
 #include "tooltip.h"
 #include "controls_options.h"
@@ -63,6 +65,9 @@
 #include <vector>
 
 #include "imgui.h"
+#ifdef __SWITCH__
+#include "../../../switch/browser.hpp"
+#endif
 #include "trace.h"
 #include "hostui.h"
 #include "../mods/menu_sounds_port.h"
@@ -180,12 +185,12 @@ std::atomic<float> g_density{1.0f};
 std::atomic<float> g_android_dpi{160.0f};
 std::atomic<int> g_ui_size{0};
 std::atomic<double> g_last_frame{0};      // frame() ran (alive(): the game's text prompt can show)
-const bool g_no_host = getenv("WWHD_NO_HOST_INPUT") != nullptr;  // test runs ignore the user's input
-// ... except keys a test posts itself (WWHD_TEST_POST_KEYS, gfx/input.mm; the hidden test window never
+const bool g_no_host = getenv("PMCS_NO_HOST_INPUT") != nullptr;  // test runs ignore the user's input
+// ... except keys a test posts itself (PMCS_TEST_POST_KEYS, gfx/input.mm; the hidden test window never
 // has the user's keyboard)
-const bool g_no_host_keys = g_no_host && !getenv("WWHD_TEST_POST_KEYS");
-// ... and the mouse events a test posts (WWHD_TEST_POST_MOUSE, gfx/overlay_appkit.mm: only those reach here then)
-const bool g_no_host_mouse = g_no_host && !getenv("WWHD_TEST_POST_MOUSE");
+const bool g_no_host_keys = g_no_host && !getenv("PMCS_TEST_POST_KEYS");
+// ... and the mouse events a test posts (PMCS_TEST_POST_MOUSE, gfx/overlay_appkit.mm: only those reach here then)
+const bool g_no_host_mouse = g_no_host && !getenv("PMCS_TEST_POST_MOUSE");
 bool g_pad_b_used = false;  // B answered a dialog this frame: it does not also close the menu
 // a dialog (or a list) is open in Settings: Esc and Android's Back close it, not the menu (popup.h)
 std::atomic<bool> g_dialog_open{false};
@@ -487,14 +492,14 @@ void init_context() {
 
 // ---------------------------------------------------------------- test switch
 struct TestSwitch {
-    bool open = false, perf = false, perf_minimal = false, quit = false;
+    bool open = false, perf = false, perf_minimal = false, quit = false, restart = false;
     int tab = -1;
     uint64_t at = 1;
     bool done = false;
 };
 TestSwitch parse_test() {
     TestSwitch t;
-    const char* e = getenv("WWHD_TEST_OVERLAY");
+    const char* e = getenv("PMCS_TEST_OVERLAY");
     if (!e || !*e) { t.done = true; return t; }
     std::string s = e;
     if (size_t at = s.find('@'); at != std::string::npos) {
@@ -503,8 +508,9 @@ TestSwitch parse_test() {
     }
     std::string what = s, tab;
     if (size_t c = s.find(':'); c != std::string::npos) { what = s.substr(0, c); tab = s.substr(c + 1); }
-    // quit: open the menu and choose Quit Game (its confirmation stays up unless WWHD_TEST_QUIT_ANSWER answers)
-    t.quit = what == "quit";
+    // quit: open the menu and choose Quit Game (its confirmation stays up unless PMCS_TEST_QUIT_ANSWER answers)
+    t.restart = what == "restart";
+    t.quit = what == "quit" || t.restart;
     t.open = what == "open" || t.quit;
     t.perf = what == "perf";
     t.perf_minimal = what == "perf-minimal";
@@ -513,14 +519,14 @@ TestSwitch parse_test() {
 }
 
 // ---------------------------------------------------------------- controller
-// debug: WWHD_TEST_PAD=320-400:B+LeftStickRight:0.8+LeftStickUp:0.4 holds host controller inputs
+// debug: PMCS_TEST_PAD=320-400:B+LeftStickRight:0.8+LeftStickUp:0.4 holds host controller inputs
 // (controls.json names, value 1 unless given) during TV frames 320..400. They reach only the
 // Controls tab's live display and the game's text prompt (not the menu navigation, capture or the game).
 void test_pad(float* v) {
     struct Hold { uint64_t from, to; int pad; float value; };
     static const std::vector<Hold> holds = [] {
         std::vector<Hold> out;
-        const char* e = getenv("WWHD_TEST_PAD");
+        const char* e = getenv("PMCS_TEST_PAD");
         while (e && *e) {
             unsigned long long a, b;
             int n;
@@ -533,7 +539,7 @@ void test_pad(float* v) {
                 if (size_t c = item.find(':'); c != std::string::npos) { id = item.substr(0, c); value = (float)atof(item.c_str() + c + 1); }
                 int p = input_map::pad_from_id(id);
                 if (p > 0) out.push_back({a, b, p, value});
-                else LOG("[overlay] WWHD_TEST_PAD: unknown controller input %s", id.c_str());
+                else LOG("[overlay] PMCS_TEST_PAD: unknown controller input %s", id.c_str());
                 e += len;
                 if (*e != '+') break;
                 e++;
@@ -553,7 +559,7 @@ void read_controller() {
     if (g_no_host) {
         std::fill(std::begin(U.values), std::end(U.values), 0.0f);
 #ifndef WWHD_SDL_HOST
-        if (getenv("WWHD_TEST_PAD")) { test_pad(U.values); poll_controller_shortcuts(U.values); }
+        if (getenv("PMCS_TEST_PAD")) { test_pad(U.values); poll_controller_shortcuts(U.values); }
 #endif
         return;
     }
@@ -619,6 +625,9 @@ void refresh_slots(bool force) {
     if (!force && U.slots_time >= 0 && t - U.slots_time < 0.5) return;
     U.slots_time = t;
     for (int i = 1; i <= ss::kSlots; i++) U.slots[i] = ss::slot_info(i);
+#ifdef PMCS_CNFP01
+    return;
+#endif
     for (int i = 1; i <= crashrec::kAutoSlots; i++) U.autos[i] = crashrec::auto_info(i);
     U.last_session = ss::slot_info(ss::convenience::kLastSessionSlot);
     for (int i = 1; i <= ss::convenience::kAutoSaves; i++) U.auto_saves[i] = ss::slot_info(ss::convenience::kAutoSaveBase + i);
@@ -633,11 +642,15 @@ void tab_saves() {
     if (!msg.empty()) note("%s", msg.c_str());
     heading("Save states");
     const bool full = ss::full_states();
-    const char* keys = ext::features().keyboard ? " Shift+F1..F5 save in game, F6 loads slot 1, F2..F5 load slots 2..5 (Esc or F1 opens this menu)." : "";
+#ifdef PMCS_CNFP01
+    note("Shift+F1 to Shift+F5 save slots 1-5. F2 to F6 load them. States contain game data. Keep them private.");
+#else
+    const char* keys = ext::features().keyboard ? " Shift+F1..F5 save in game, F2..F6 load slots 1..5 (Esc or F1 opens this menu)." : "";
     if (full)
         note("Full save states: the whole running game (large, contain game data: never share them).%s", keys);
     else
         note("Save states may be incompatible across builds.%s",keys);
+#endif
     if (ImGui::BeginTable("slots", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
         ImGui::TableSetupColumn("Slot", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Saved");
@@ -652,6 +665,10 @@ void tab_saves() {
             ImGui::TableNextColumn();
             if (!s.used) ImGui::TextDisabled("empty");
             else {
+#ifdef PMCS_CNFP01
+                ImGui::TextUnformatted(s.when.empty() ? "Invalid state" : s.when.c_str());
+                if (!s.compatible) ImGui::TextDisabled("Incompatible");
+#else
                 std::string d = s.when + (s.area.empty() ? "" : "  -  " + s.area);
                 if (!s.controller.empty()) d += "  -  " + s.controller;
                 if (!s.portable) d += "  (full)";
@@ -666,6 +683,7 @@ void tab_saves() {
                 } else if (s.older_other) {
                     ImGui::TextDisabled("also holds an older portable state (slot%d.wwstate)", i);
                 }
+#endif
             }
             ImGui::TableNextColumn();
             if (ImGui::Button("Save")) {
@@ -679,10 +697,23 @@ void tab_saves() {
                 set_open(false, OpenReason::LoadSlot);
             }
             ImGui::EndDisabled();
+#ifdef PMCS_CNFP01
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!s.used);
+            if (ImGui::Button("Delete")) {
+                ss::request_delete(i);
+                U.slots_time = -1;
+            }
+            ImGui::EndDisabled();
+#endif
             ImGui::PopID();
         }
         ImGui::EndTable();
     }
+#ifdef PMCS_CNFP01
+    note("States folder: %s", ss::states_dir().c_str());
+    return;
+#endif
     // bug reports: the portable state and the save file, never a full state
     const ext::Features& features = ext::features();
     if (features.clipboard) {
@@ -715,7 +746,7 @@ void tab_saves() {
         bool fs;
         if (check("Full save states (large, contain game data, don't share) - for debugging", full, &fs, !ss::full_states_forced()))
             ss::set_full_states(fs);
-        help(ss::full_states_forced() ? "Set by WWHD_FULL_SAVE_STATES or a test variable for this start."
+        help(ss::full_states_forced() ? "Set by PMCS_FULL_SAVE_STATES or a test variable for this start."
                                       : "Saves the whole running game instead (about 300 MB per slot), exactly as it is. "
                                         "These files contain game code and data: never attach them to a bug report.");
         int savePath=int(ss::save_path());
@@ -983,7 +1014,7 @@ void tab_graphics() {
              "their own), while the HUD stays where it is. Costs much less than frame interpolation, so it\n"
              "holds 60 where the processor cannot draw 60 frames. Moving edges can look less exact than\n"
              "real frames. Not with fast forward or stereo 3D (the real 30 frames are shown then).");
-        if (genFixed) note("Set by WWHD_FRAMEGEN for this start.");
+        if (genFixed) note("Set by PMCS_FRAMEGEN for this start.");
     }
 #if WWHD_DECOMP
     if (radio("60 fps (true logic)", tn == 2)) post_changed([] { interp::set_true_logic(2); });
@@ -996,7 +1027,7 @@ void tab_graphics() {
          "messages, menus and stage changes still run at 30 steps. 90 needs a 90 or 180 Hz display or variable\n"
          "refresh (as 90 fps above; elsewhere it runs as 60 fps true logic). 120 needs a 120 Hz display and a\n"
          "fast computer (experimental).");
-    if (t60::n_from_env()) note("Set by WWHD_T60_STEPS for this start (not saved).");
+    if (t60::n_from_env()) note("Set by PMCS_T60_STEPS for this start (not saved).");
 #endif
     // the display's refresh rate, and what the chosen rate draws on it (interp::output_fps)
     if (const int hz = interp::display_hz(); hz > 0) {
@@ -1007,7 +1038,7 @@ void tab_graphics() {
                  interp::display_vrr() ? " (VRR, below 90 Hz)" : "", tn == 3 ? " (true logic at 60 steps)" : "");
         else if (m == 1 && f == 90 && interp::display_vrr())
             note("Your display: %d Hz with variable refresh (VRR%s): 90 fps are shown evenly.", hz,
-                 interp::display_vrr_overridden() ? ", WWHD_DISPLAY_VRR" : interp::display_vrr_detected() ? ", detected" : ", as you chose");
+                 interp::display_vrr_overridden() ? ", PMCS_DISPLAY_VRR" : interp::display_vrr_detected() ? ", detected" : ", as you chose");
         else if (m == 1 && f == 40 && !interp::pacing::even_on_display(40, hz))
             note("Your display: %d Hz. 40 fps needs a 40, 80 or 120 Hz screen: here each frame stays on\n"
                  "screen for 1 or 2 refreshes in turn (uneven motion). Choose 30 or 60 fps, or set the\n"
@@ -1034,12 +1065,12 @@ void tab_graphics() {
              "are shown evenly at any refresh rate of 90 Hz or more. Without it 90 fps would be shown for\n"
              "1 and 2 refreshes in turn (uneven), so an even 60 fps is drawn instead. A Mac's ProMotion screen\n"
              "does not count: it shows the frames on its 120 Hz grid.");
-        if (interp::display_vrr_overridden()) note("Set by WWHD_DISPLAY_VRR for this start.");
+        if (interp::display_vrr_overridden()) note("Set by PMCS_DISPLAY_VRR for this start.");
     }
 #endif
     if (m == 1) {
         bool paced;
-        if (check("Keep game speed (recommended)", interp::paced_interpolation(), &paced, !getenv("WWHD_INTERP_PACED")))
+        if (check("Keep game speed (recommended)", interp::paced_interpolation(), &paced, !getenv("PMCS_INTERP_PACED")))
             post_changed([paced] { interp::set_paced_interpolation(paced); });
         help("When the computer cannot draw all frames, skip in-between frames instead of slowing the\n"
              "whole game down. The performance overlay shows how many are drawn.\n"
@@ -1061,7 +1092,7 @@ void tab_graphics() {
     // decomp build, fast mode: cheap in-between frames + c2 as one set (cheapib/render_replay.h; saved, read at start)
     {
         static bool renderReplay = cheapib::render_replay::chosen();
-        const bool fixed = getenv("WWHD_RENDER_REPLAY") != nullptr;
+        const bool fixed = getenv("PMCS_RENDER_REPLAY") != nullptr;
         bool on;
         if (check("Faster rendering (replays unchanged draws)", renderReplay, &on, !fixed)) {
             renderReplay = on;
@@ -1073,13 +1104,13 @@ void tab_graphics() {
              "phone at 120 fps about a quarter less render time, up to a tenth more frames, fewer late frames).\n"
              "Needs the Vulkan renderer and \"Record graphics on a second thread\" (Advanced; on by default\n"
              "on phones).");
-        if (fixed) note("Set by WWHD_RENDER_REPLAY for this start.");
+        if (fixed) note("Set by PMCS_RENDER_REPLAY for this start.");
         else if (renderReplay != cheapib::render_replay::chosen()) note("Restart the game to apply.");
         else if (const char* why = cheapib::render_replay::inactive_reason()) note("%s", why);
     }
 #endif
 #ifdef __ANDROID__
-    // the heat guard exists on Android only (platform/perf_hint.cpp); WWHD_HEAT_GUARD wins and is not saved
+    // the heat guard exists on Android only (platform/perf_hint.cpp); PMCS_HEAT_GUARD wins and is not saved
     {
         const int hg = heat_guard::choice.load();
         const bool editable = !heat_guard::env_override();
@@ -1095,7 +1126,7 @@ void tab_graphics() {
              "longer, but the device may slow down or get warm. Normal suits this device; Relaxed waits\n"
              "longer on any device; Off never pauses 60 fps for heat.");
     }
-    // Android only too (platform/core_choice.cpp, #810); saved as avoidFastestCores, WWHD_AVOID_FASTEST_CORES wins
+    // Android only too (platform/core_choice.cpp, #810); saved as avoidFastestCores, PMCS_AVOID_FASTEST_CORES wins
     {
         bool available = false, on = false;
         const std::string state = core_choice::device_status(available);
@@ -1291,7 +1322,7 @@ void tab_graphics() {
             }
             help(tips[i]);
         }
-        if (env) note("WWHD_BG_SHADERS=%s is set for this start and takes precedence.", bgshaders::env_override());
+        if (env) note("PMCS_BG_SHADERS=%s is set for this start and takes precedence.", bgshaders::env_override());
     }
 #if defined(WWHD_HAS_VULKAN) && !defined(__ANDROID__)
     if (render::vulkan()) {
@@ -1314,7 +1345,7 @@ void tab_graphics() {
 #ifndef _WIN32
         if (ImGui::Button("Restart now##gpu")) hostui::post([] { render::restart(); });
 #endif
-        if (env) note("WWHD_VK_DEVICE=%s takes precedence for this start.", getenv("WWHD_VK_DEVICE"));
+        if (env) note("PMCS_VK_DEVICE=%s takes precedence for this start.", getenv("PMCS_VK_DEVICE"));
         if (!gfxvk::device_fallback.empty()) note("%s", gfxvk::device_fallback.c_str());
     }
 #endif
@@ -1336,7 +1367,7 @@ void tab_graphics() {
             else help(tips[i]);
         }
         if (!vk) note("Used by the Vulkan renderer only (Metal always presents with vsync).");
-        else if (env) note("WWHD_VK_PRESENT_MODE=%s is set for this start and takes precedence.", getenv("WWHD_VK_PRESENT_MODE"));
+        else if (env) note("PMCS_VK_PRESENT_MODE=%s is set for this start and takes precedence.", getenv("PMCS_VK_PRESENT_MODE"));
         else {
             std::string missing;
             for (int i = 1; i < gfxvk::kPresentModes; i++)
@@ -1365,7 +1396,7 @@ void tab_graphics() {
         rprof::set_requested(v);  // applied at the next frame
         hostui::post([v] { hostui::set(rprof::kSettingKey, v ? "1" : "0"); });
     }
-    if (rprof::env_override()) note("WWHD_PROFILE=%s is set for this start and takes precedence.", rprof::env_override());
+    if (rprof::env_override()) note("PMCS_PROFILE=%s is set for this start and takes precedence.", rprof::env_override());
     else help("Adds timings, uploads and draw classes to Copy performance report. Takes effect at once; the first "
               "report is ready a few seconds later. Costs a little speed, so leave it off unless you send a "
               "performance report. Off by default.");
@@ -1395,7 +1426,7 @@ void tab_graphics() {
     constexpr bool recordWorkerDefault = false;  // gfx/vulkan/record_worker.h record_worker_default()
 #endif
     static bool recordWorker = [] { std::string value; return hostui::get("vkRecordWorker", value) ? value == "1" : recordWorkerDefault; }();
-    if (check("Record graphics on a second thread", recordWorker, &v, !getenv("WWHD_VK_RECORD_WORKER"))) {
+    if (check("Record graphics on a second thread", recordWorker, &v, !getenv("PMCS_VK_RECORD_WORKER"))) {
         recordWorker = v;
         hostui::post([v] { hostui::set("vkRecordWorker", v ? "1" : "0"); });
     }
@@ -1409,7 +1440,7 @@ void tab_graphics() {
     // Smooth frame pacing (gfx/vulkan/smooth_defaults.h, display_timing.h): phones and the Steam Deck
     if (gfxvk::smooth_defaults::device()) {
         static bool smoothPacing = [] { std::string value; return !hostui::get("vkSmoothPacing", value) || value != "0"; }();
-        if (check("Smooth frame pacing", smoothPacing, &v, !getenv("WWHD_VK_DISPLAY_PACING"))) {
+        if (check("Smooth frame pacing", smoothPacing, &v, !getenv("PMCS_VK_DISPLAY_PACING"))) {
             smoothPacing = v;
             hostui::post([v] { hostui::set("vkSmoothPacing", v ? "1" : "0"); });
         }
@@ -1423,7 +1454,7 @@ void tab_graphics() {
          "make frame times less even (more short hitches). Uses a little more CPU and battery. Off by default.");
 #endif
     static bool forceVertexFallback = [] { std::string value; return hostui::get("vkVertexFallback", value) && value == "1"; }();
-    if (check("Force RGB vertex fallback", forceVertexFallback, &v, !getenv("WWHD_VK_VERTEX_FALLBACK"))) {
+    if (check("Force RGB vertex fallback", forceVertexFallback, &v, !getenv("PMCS_VK_VERTEX_FALLBACK"))) {
         forceVertexFallback = v;
         hostui::post([v] { hostui::set("vkVertexFallback", v ? "1" : "0"); });
     }
@@ -1431,12 +1462,12 @@ void tab_graphics() {
     // issue #207 driver troubleshooting (gfx/vulkan/vertex_format_policy.h VertexDiagnostics)
     struct Diagnostic { const char* label; const char* key; const char* env; const char* tip; };
     static const Diagnostic diagnostics[] = {
-        {"Convert vertices on the CPU", "vkCpuVertices", "WWHD_VK_CPU_VERTICES",
+        {"Convert vertices on the CPU", "vkCpuVertices", "PMCS_VK_CPU_VERTICES",
          "Applies after restarting the game. Byte swap and format conversion of the game's vertices run on the "
          "CPU instead of the vertex shader (slower; for driver troubleshooting)."},
-        {"Full precision in shaders", "vkFullPrecision", "WWHD_VK_FULL_PRECISION",
+        {"Full precision in shaders", "vkFullPrecision", "PMCS_VK_FULL_PRECISION",
          "Applies after restarting the game. Removes reduced-precision hints from every shader (driver troubleshooting)."},
-        {"No vertex reuse", "vkNoVertexReuse", "WWHD_VK_NO_VERTEX_REUSE",
+        {"No vertex reuse", "vkNoVertexReuse", "PMCS_VK_NO_VERTEX_REUSE",
          "Applies after restarting the game. Copies and binds every vertex buffer in full for every draw "
          "(slower; for driver troubleshooting)."},
     };
@@ -1448,7 +1479,7 @@ void tab_graphics() {
     }
     static int cpuMode = [] { std::string value; hostui::get("vkCpuVertices", value);
         return value == "1" ? 1 : value == "0" ? 2 : 0; }();
-    ImGui::BeginDisabled(getenv("WWHD_VK_CPU_VERTICES") != nullptr);
+    ImGui::BeginDisabled(getenv("PMCS_VK_CPU_VERTICES") != nullptr);
     if (ImGui::Combo("Convert vertices on the CPU", &cpuMode, "Automatic\0On (all)\0Off\0")) {
         const std::string value = cpuMode == 1 ? "1" : cpuMode == 2 ? "0" : "auto";
         hostui::post([value] { hostui::set("vkCpuVertices", value); });
@@ -1460,7 +1491,7 @@ void tab_graphics() {
             const char* names[] = {"", "none", "swap16", "swap32", "snorm", "scaled", "3comp", "unaligned", "integer", "unorm", "all"};
             for (int i = 0; i < 11; ++i) if (value == names[i]) return i;
             return 0; }();
-        ImGui::BeginDisabled(cpuMode != 0 || getenv("WWHD_VK_CPU_VERTICES") || getenv("WWHD_VK_CPU_VERTEX_CLASSES"));
+        ImGui::BeginDisabled(cpuMode != 0 || getenv("PMCS_VK_CPU_VERTICES") || getenv("PMCS_VK_CPU_VERTEX_CLASSES"));
         if (ImGui::Combo("CPU conversion class", &cpuClass,
             "Driver default\0None\0Swap16\0Swap32\0SNORM\0Scaled integers\0Three components\0Unaligned offset\0Integer\0UNORM\0All\0")) {
             const char* names[] = {"", "none", "swap16", "swap32", "snorm", "scaled", "3comp", "unaligned", "integer", "unorm", "all"};
@@ -1499,7 +1530,7 @@ void tab_graphics() {
     check("Include my save files", share_saves, &share_saves);
     help("Include saves with the log to reproduce save issues.");
 #endif
-    // read once at start-up (main.cpp start_log_file); WWHD_LOG_FILE decides when set
+    // read once at start-up (main.cpp start_log_file); PMCS_LOG_FILE decides when set
 #ifdef PMCS_CNFP01
     note("Session log: latest.log");
 #else
@@ -1510,7 +1541,7 @@ void tab_graphics() {
         return hostui::get("logFile", v) && v == "1";
 #endif
     }();
-    if (check("Write a log file", logFile, &v, !getenv("WWHD_LOG_FILE"))) {
+    if (check("Write a log file", logFile, &v, !getenv("PMCS_LOG_FILE"))) {
         logFile = v;
         hostui::post([v] { hostui::set("logFile", v ? "1" : "0"); });
     }
@@ -2070,7 +2101,7 @@ void controller_setup_frame() {
 }
 
 // The first-start question (controls plan P8; touch_style.h ask_first_start): "Use the new touch controls?",
-// once, over the game's first pictures on a touch device. Test aid on the Mac: WWHD_TEST_TOUCH_QUESTION=1 asks it
+// once, over the game's first pictures on a touch device. Test aid on the Mac: PMCS_TEST_TOUCH_QUESTION=1 asks it
 // there (never answered by the test: an answer is saved) and takes a screenshot of it.
 std::atomic<bool> g_touch_question{false}, g_question_opened_menu{false};
 void touch_question_check(bool open) {
@@ -2078,11 +2109,11 @@ void touch_question_check(bool open) {
     if (decided || render::frame_count() < 120) return;  // (the game's first pictures are up)
     decided = true;
 #ifdef __ANDROID__
-    // test runs (WWHD_NO_HOST_INPUT, e.g. tools/android/bench_phone.py) read no settings.ini, so the question
+    // test runs (PMCS_NO_HOST_INPUT, e.g. tools/android/bench_phone.py) read no settings.ini, so the question
     // would open Settings over every run; they skip it unless the test asks for it
-    const bool touch = !getenv("WWHD_NO_HOST_INPUT") || getenv("WWHD_TEST_TOUCH_QUESTION");
+    const bool touch = !getenv("PMCS_NO_HOST_INPUT") || getenv("PMCS_TEST_TOUCH_QUESTION");
 #else
-    const bool touch = getenv("WWHD_TEST_TOUCH_QUESTION") != nullptr;
+    const bool touch = getenv("PMCS_TEST_TOUCH_QUESTION") != nullptr;
 #endif
     if (!touch_style::ask_first_start(touch, gfx::g_touch_controls.load(), touch_options::style_saved(), touch_options::first_start_asked()))
         return;
@@ -2099,7 +2130,7 @@ void touch_question_frame() {
     const touch_question::Answer answer = touch_question::frame(back);
     if (back) g_pad_b_used = true;
     static int test_frames = 0;
-    if (getenv("WWHD_TEST_TOUCH_QUESTION") && ++test_frames == 30) screenshot::request();
+    if (getenv("PMCS_TEST_TOUCH_QUESTION") && ++test_frames == 30) screenshot::request();
     if (answer == touch_question::kNone) return;
     const bool flexible = answer == touch_question::kNew;
     hostui::post([flexible] { touch_options::answer_first_start(flexible); });
@@ -2159,7 +2190,7 @@ void remote_pad_section() {
     help("The GamePad app on an iPhone on this Wi-Fi network shows the GamePad screen and plays its sound; "
          "the controller attached to the phone, its touch screen and its gyro (Gyro: Device gyro) play the "
          "game. The first time, the phone pairs with a code shown here.");
-    if (remote_pad::env_forced()) note("WWHD_REMOTE_PAD keeps it on.");
+    if (remote_pad::env_forced()) note("PMCS_REMOTE_PAD keeps it on.");
     const remote_pad::Status st = remote_pad::status();
     if (st.connected) {
         std::string what = st.video ? "the GamePad screen" : "no picture";
@@ -2500,6 +2531,10 @@ void controls_controller_page(input_map::Mapping& m, bool pro) {
 }
 
 void tab_controls() {
+    bool handheld=pmcs::handheld();
+    if (ImGui::Checkbox("Handheld / Touch Mode", &handheld))
+        hostui::post([handheld] { pmcs::set_handheld(handheld); });
+    help("Send touchscreen input directly to the GamePad and hide the cursor.");
     input_map::Mapping m = edit_current();
     const bool pro = input::pro_controller();
     if (ImGui::BeginTabBar("controls_sections", ImGuiTabBarFlags_FittingPolicyScroll)) {
@@ -2588,7 +2623,7 @@ void choose_language(int language, int region) {
 }
 
 void tab_about() {
-    const char* env = getenv("WWHD_LANGUAGE");
+    const char* env = getenv("PMCS_LANGUAGE");
     const bool env_set = env && *env;
     char* end = nullptr;
     const long env_value = env_set ? strtol(env, &end, 10) : 1;
@@ -2641,7 +2676,7 @@ void tab_about() {
     const bool from_source = U.language_region != game_lang::kNoRegion &&
                              game_lang::source_pack(U.language, U.language_region) != nullptr;
     if (env_set) {
-        note("WWHD_LANGUAGE=%s is set for this start and takes precedence.", env);
+        note("PMCS_LANGUAGE=%s is set for this start and takes precedence.", env);
         if (!game_lang::is_available(env_language))
             warn("%s is not on this disc: the game runs in %s.", game_lang::name(env_language),
                  game_lang::name(game_lang::usable(env_language)));
@@ -2791,8 +2826,8 @@ void tab_audio() {
     if (ImGui::Button("Default##volume")) hostui::post([] { audio::set_master_volume(1.0f); });
     help("Master volume for the game's sound and mod audio. Applies immediately and is remembered for the next start.");
     if (audio::master_volume_from_env())
-        note("WWHD_AUDIO_VOLUME=%s is set for this start and takes precedence; changes here are not saved.",
-             getenv("WWHD_AUDIO_VOLUME"));
+        note("PMCS_AUDIO_VOLUME=%s is set for this start and takes precedence; changes here are not saved.",
+             getenv("PMCS_AUDIO_VOLUME"));
     bool pad_sounds = audio::gamepad_sounds();
     if (ImGui::Checkbox("GamePad sounds through main speakers", &pad_sounds))
         hostui::post([pad_sounds] { audio::set_gamepad_sounds(pad_sounds); });
@@ -2827,15 +2862,18 @@ void tab_audio() {
 
 // The bottom row of the Settings window (every tab): Quit Game, and on Android Close Settings before it.
 // Quit Game asks first (quit_dialog.h); Quit then ends the game through the host (hostui::quit).
-bool g_test_quit = false;  // WWHD_TEST_OVERLAY=quit: choose Quit Game once the menu is up
+bool g_test_restart = false;
+bool g_test_quit = false;  // PMCS_TEST_OVERLAY=quit: choose Quit Game once the menu is up
 void quit_row(bool& open) {
+    static bool restarting = false;
+    bool restart = false;
 #ifdef __ANDROID__
     bool close = false;
-    bool ask = quit::bottom_row(true, &close);
+    bool ask = quit::bottom_row(true, &close, &restart);
     if (close) open = false;
 #else
     (void)open;
-    bool ask = quit::bottom_row(false, nullptr);
+    bool ask = quit::bottom_row(false, nullptr, &restart);
 #endif
     if (ask) LOG("[quit] Settings > Quit Game: asking");
     auto request = g_quit_shortcut.load();
@@ -2847,21 +2885,26 @@ void quit_row(bool& open) {
         }
     }
     if (g_test_quit && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
+        restart = g_test_restart;
         g_test_quit = false;
         ask = true;
         LOG("[quit] test: Settings > Quit Game chosen");
     }
-    // test runs: WWHD_TEST_QUIT_ANSWER=quit|cancel answers 1.5 s after the question shows (as on macOS)
+    // test runs: PMCS_TEST_QUIT_ANSWER=quit|cancel answers 1.5 s after the question shows (as on macOS)
     static const quitprompt::Answer test = quitprompt::test_answer([](const char* n) -> const char* { return getenv(n); });
     static double asked = -1;
-    if (ask) asked = ImGui::GetTime();
+    if (ask || restart) {
+        restarting = restart;
+        ask = true;
+        asked = ImGui::GetTime();
+    }
     quit::Answer forced = quit::Answer::None;
     if (asked >= 0 && ImGui::GetTime() - asked >= 1.5) {
         if (test == quitprompt::Answer::Quit) forced = quit::Answer::Quit;
         if (test == quitprompt::Answer::Cancel) forced = quit::Answer::Cancel;
     }
     const bool back = navigation_pressed(input_map::menu_input(input_map::kB));
-    const auto answer = quit::dialog(ask, ss::in_gameplay(), back, forced);
+    const auto answer = quit::dialog(ask, ss::in_gameplay(), back, forced, restarting);
     if (answer == quit::Answer::None) return;
     asked = -1;
     const bool return_to_game = g_quit_shortcut.exchange(QuitShortcut::None) == QuitShortcut::Game;
@@ -2871,9 +2914,9 @@ void quit_row(bool& open) {
         LOG("[quit] answer: Cancel; back to %s", return_to_game ? "game" : "Settings");
         return;
     }
-    LOG("[quit] answer: Quit");
+    LOG("[quit] answer: %s", restarting ? "Restart" : "Quit");
     // posted: the settings changes posted before (each one saved as it is made) are done first
-    hostui::post([] { hostui::quit(); });
+    hostui::post([again = restarting] { pmcs::restart_requested = again; hostui::quit(); });
 }
 
 void settings_window() {
@@ -2972,6 +3015,25 @@ void settings_window() {
                     ImGui::EndTabItem();
                 }
             }
+#ifdef __SWITCH__
+            if (ImGui::BeginTabItem("Setup")) {
+                static pmcs::sd::Browser browser;
+                ImGui::TextWrapped("Game Folder   %s", browser.current.c_str());
+                if (ImGui::Button("Up one folder")) browser.up();
+                ImGui::SameLine();
+                if (ImGui::Button("Use this Loadiine folder")) browser.select();
+                ImGui::TextWrapped("%s",browser.message.c_str());
+                ImGui::BeginChild("SD folders",ImVec2(0,-ImGui::GetFrameHeightWithSpacing()));
+                for (size_t i=0;i<browser.dirs.size();++i) {
+                    ImGui::PushID(int(i));
+                    bool enter=ImGui::Selectable(browser.dirs[i].c_str(),false,0,ImVec2(0,42));
+                    ImGui::PopID();
+                    if (enter) { browser.enter(i); ImGui::SetScrollY(0); break; }
+                }
+                ImGui::EndChild();
+                ImGui::EndTabItem();
+            }
+#endif
             U.select_tab = -1;
             ImGui::EndTabBar();
         }
@@ -3007,9 +3069,9 @@ void activate_shortcut(int action, KeyOrigin origin) {
         return;
     }
     LOG("[shortcuts] %s", shortcut_info(action).id);
+    if (action >= kSave1 && action <= kSave5) { ss::request_save(action - kSave1 + 1); return; }
+    if (action >= kLoad1 && action <= kLoad5) { ss::request_load(action - kLoad1 + 1); return; }
     hostui::post([action] {
-        if (action >= kSave1 && action <= kSave5) { ss::request_save(action - kSave1 + 1); return; }
-        if (action >= kLoad1 && action <= kLoad5) { ss::request_load(action - kLoad1 + 1); return; }
         switch (action) {
         case kFullscreen: hostui::set_fullscreen(!hostui::fullscreen()); break;
         case kPhoto: screenshot::request(); break;
@@ -3073,7 +3135,7 @@ static bool select_hold_shortcut(const input_map::Mapping& m) {
     return !g_capturing_keys.load();
 }
 void poll_controller_shortcuts(const float* values) {
-    if (g_no_host && !getenv("WWHD_TEST_PAD")) return;
+    if (g_no_host && !getenv("PMCS_TEST_PAD")) return;
     PadValues pad;
     std::copy(values, values + input_map::kPadCount, pad.begin());
     static ReleaseGate capture_gate;
@@ -3107,7 +3169,7 @@ void poll_controller_shortcuts(const float* values) {
 void hold_select_for_settings(uint64_t device, float* game) {
     static std::mutex mu;
     static std::map<uint64_t, SelectForGame> states;
-    if (g_no_host && !getenv("WWHD_TEST_PAD")) return;
+    if (g_no_host && !getenv("PMCS_TEST_PAD")) return;
     // while a Select hold could open Settings (the conditions of poll_controller_shortcuts)
     const bool active = select_hold_shortcut(input_map::current()) && !is_open() &&
         controller_may_open_settings(input::window_focused(), input::background_controllers());
@@ -3176,13 +3238,10 @@ void focus_lost() {
 
 bool key(int code, bool down, bool repeat, int mods, KeyOrigin origin) {
     if (g_no_host_keys) return false;
-#ifdef __ANDROID__
-    if (!getenv("WWHD_ANDROID_KEYBOARD") && !captures()) return false;
-#endif
-#ifdef __ANDROID__
-    const int action = getenv("WWHD_ANDROID_KEYBOARD") ? input_map::shortcut_for_key(input_map::current(), code, mods) : -1;
-#else
     const int action = input_map::shortcut_for_key(input_map::current(), code, mods);
+    const bool slotKey = action >= input_map::kSave1 && action <= input_map::kLoad5;
+#ifdef __ANDROID__
+    if (!getenv("PMCS_ANDROID_KEYBOARD") && !slotKey && code != kVK_F1 && !captures()) return false;
 #endif
     const bool escape = code == kVK_Escape;
     // Esc with a captured mouse (mouse camera) only frees the mouse, whatever it is bound to; Settings
@@ -3203,7 +3262,7 @@ bool key(int code, bool down, bool repeat, int mods, KeyOrigin origin) {
     // Inside Settings or the game's text prompt Esc keeps its own meaning (close, cancel) below,
     // also when it is the Settings key.
     const bool settings = action == input_map::kSettings && !(escape && captures());
-    if (!g_capturing_keys.load() && action >= 0 && (settings || !captures())) {
+    if (!g_capturing_keys.load() && action >= 0 && (settings || !captures() || (slotKey && is_open() && !wants_text() && !dialog_open()))) {
         static ToggleGuard settingsGuard;
         const bool activate = settings ? settingsGuard.press(down, repeat, now_s()) : down && !repeat;
         if (activate && settings && escape) set_open(!is_open(), OpenReason::Esc, origin);
@@ -3333,32 +3392,32 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
         std::string v;
         if (hostui::get("perfOverlay", v))
             g_perf = int(v == "1" ? PerfOverlay::Full : v == "2" ? PerfOverlay::Minimal : PerfOverlay::Off);
-        // the saved controller choice (WWHD_PRO_CONTROLLER wins); it also hides or shows the GamePad screen
-        if (!getenv("WWHD_PRO_CONTROLLER") && hostui::get("proController", v))
+        // the saved controller choice (PMCS_PRO_CONTROLLER wins); it also hides or shows the GamePad screen
+        if (!getenv("PMCS_PRO_CONTROLLER") && hostui::get("proController", v))
             hostui::post([pro = v == "1"] { hostui::set_pro_controller(pro); });
-        // the iPhone GamePad: its paired phones, and on if it was (WWHD_REMOTE_PAD starts it anyway)
+        // the iPhone GamePad: its paired phones, and on if it was (PMCS_REMOTE_PAD starts it anyway)
         remote_pad::load_paired(hostui::get("remotePadPhones", v) ? v : std::string());  // (also when none is saved)
         if (remote_pad::host_supported() && hostui::get("remotePad", v) && v == "1") remote_pad::set_enabled(true);
-        // the saved rumble choice (WWHD_RUMBLE wins)
+        // the saved rumble choice (PMCS_RUMBLE wins)
         if (!rumble::env_override() && hostui::get("rumble", v)) rumble::set_enabled(v != "0");
 #ifdef __ANDROID__
         if (!phone_rumble::env_override() && hostui::get("phoneRumble", v)) phone_rumble::choice = phone_rumble::parse(v.c_str());
-        // the saved "Keep off the fastest cores" (WWHD_AVOID_FASTEST_CORES wins)
+        // the saved "Keep off the fastest cores" (PMCS_AVOID_FASTEST_CORES wins)
         if (!core_choice::env_override() && hostui::get("avoidFastestCores", v)) core_choice::choose(v == "1");
 #endif
-        // the saved aspect ratio (WWHD_ASPECT wins; issue #108: it was not remembered)
-        if(!getenv("WWHD_FOV_SCALE")&&hostui::get("gameplayFovScale",v))aspect::set_fov_scale(strtof(v.c_str(),nullptr));
-        // the saved dynamic resolution (WWHD_DYNRES_MIN wins)
+        // the saved aspect ratio (PMCS_ASPECT wins; issue #108: it was not remembered)
+        if(!getenv("PMCS_FOV_SCALE")&&hostui::get("gameplayFovScale",v))aspect::set_fov_scale(strtof(v.c_str(),nullptr));
+        // the saved dynamic resolution (PMCS_DYNRES_MIN wins)
         if (!dynres::min_from_env() && hostui::get("dynResMin", v)) dynres::set_min(strtof(v.c_str(), nullptr));
-        if (!getenv("WWHD_ASPECT") && hostui::get("aspectMode", v)) {
+        if (!getenv("PMCS_ASPECT") && hostui::get("aspectMode", v)) {
             const int m = atoi(v.c_str());
             if (aspect::is_preset(m)) aspect::set_mode(m);
         }
-        if (!getenv("WWHD_HUD_ASPECT") && hostui::get("hudAspectMode", v)) {
+        if (!getenv("PMCS_HUD_ASPECT") && hostui::get("hudAspectMode", v)) {
             const int m = atoi(v.c_str());
             if (m >= 0 && m < aspect::kHudModes) aspect::set_hud_mode(m);
         }
-        // the saved gyro settings (WWHD_GYRO overrides the source)
+        // the saved gyro settings (PMCS_GYRO overrides the source)
         hostui::post([] { load_gyro(); });
     }
     if (!test.done && render::frame_count() + 1 >= test.at) {
@@ -3368,19 +3427,27 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
         if (test.quit) g_test_quit = true;
         if (test.perf) g_perf = int(PerfOverlay::Full);
         if (test.perf_minimal) g_perf = int(PerfOverlay::Minimal);
-        LOG("[overlay] test switch: %s", getenv("WWHD_TEST_OVERLAY"));
+        LOG("[overlay] test switch: %s", getenv("PMCS_TEST_OVERLAY"));
+        if (test.restart) {
+            g_test_restart = true;
+#ifdef _WIN32
+            _putenv_s("PMCS_TEST_OVERLAY", "");
+#else
+            unsetenv("PMCS_TEST_OVERLAY");
+#endif
+        }
     }
-    // WWHD_TEST_OVERLAY_CLOSE=<TV frame>: the menu closed again (a test that opened it goes on playing)
-    static uint64_t test_close = getenv("WWHD_TEST_OVERLAY_CLOSE") ? strtoull(getenv("WWHD_TEST_OVERLAY_CLOSE"), nullptr, 10) : 0;
+    // PMCS_TEST_OVERLAY_CLOSE=<TV frame>: the menu closed again (a test that opened it goes on playing)
+    static uint64_t test_close = getenv("PMCS_TEST_OVERLAY_CLOSE") ? strtoull(getenv("PMCS_TEST_OVERLAY_CLOSE"), nullptr, 10) : 0;
     if (test_close && render::frame_count() + 1 >= test_close) {
         test_close = 0;
         set_open(false);
         LOG("[overlay] test switch: closed");
     }
 #ifdef WWHD_HAS_VULKAN
-    // debug: WWHD_TEST_PRESENT_MODE=mailbox@330 picks Graphics > Presentation at TV frame 330, as the
+    // debug: PMCS_TEST_PRESENT_MODE=mailbox@330 picks Graphics > Presentation at TV frame 330, as the
     // radio button does (the swapchains are recreated)
-    static const char* tpm = getenv("WWHD_TEST_PRESENT_MODE");
+    static const char* tpm = getenv("PMCS_TEST_PRESENT_MODE");
     if (tpm) {
         const char* at = strchr(tpm, '@');
         if (render::frame_count() + 1 >= (at ? strtoull(at + 1, nullptr, 10) : 1)) {
@@ -3392,9 +3459,9 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
         }
     }
 #endif
-    // debug: WWHD_TEST_PROFILING=1@600 (or 0@N) sets Graphics > Detailed performance profiling at TV
+    // debug: PMCS_TEST_PROFILING=1@600 (or 0@N) sets Graphics > Detailed performance profiling at TV
     // frame N, as the checkbox does (saved too)
-    static const char* tprof = getenv("WWHD_TEST_PROFILING");
+    static const char* tprof = getenv("PMCS_TEST_PROFILING");
     if (tprof) {
         const char* at = strchr(tprof, '@');
         if (render::frame_count() + 1 >= (at ? strtoull(at + 1, nullptr, 10) : 1)) {
@@ -3405,9 +3472,9 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
             tprof = nullptr;
         }
     }
-    // debug: WWHD_TEST_BG_SHADERS=fast@600 (or 0@N) sets Graphics > Shader compile at TV frame N, as the
+    // debug: PMCS_TEST_BG_SHADERS=fast@600 (or 0@N) sets Graphics > Shader compile at TV frame N, as the
     // radio buttons do (saved too)
-    static const char* tbg = getenv("WWHD_TEST_BG_SHADERS");
+    static const char* tbg = getenv("PMCS_TEST_BG_SHADERS");
     if (tbg) {
         const char* at = strchr(tbg, '@');
         if (render::frame_count() + 1 >= (at ? strtoull(at + 1, nullptr, 10) : 1)) {
@@ -3459,13 +3526,13 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
     }
     perf::set_demand(perf, open && shown_builtin() == kGraphics, perfMode == PerfOverlay::Full);
     // Headless report QA uses the same formatter as the clipboard button; no clipboard mutation.
-    // WWHD_TEST_PERF_REPORT=file (at WWHD_TEST_PERF_REPORT_AT presented frames, default 300), or
+    // PMCS_TEST_PERF_REPORT=file (at PMCS_TEST_PERF_REPORT_AT presented frames, default 300), or
     // file@frames,file@frames,... for several reports in one run
     struct TestReport { std::string path; uint64_t at; bool written; };
     static std::vector<TestReport> testReports = [] {
         std::vector<TestReport> list;
-        const char* e = getenv("WWHD_TEST_PERF_REPORT");
-        const char* a = getenv("WWHD_TEST_PERF_REPORT_AT");
+        const char* e = getenv("PMCS_TEST_PERF_REPORT");
+        const char* a = getenv("PMCS_TEST_PERF_REPORT_AT");
         const uint64_t defaultAt = a ? strtoull(a, nullptr, 10) : 300;
         for (std::string rest = e ? e : ""; !rest.empty();) {
             const size_t comma = rest.find(',');
@@ -3509,7 +3576,7 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
     if (!open) gfx::g_pip_preview=false;
     float cursorX{}, cursorY{};
     bool cursorDown{};
-    const bool showCursor = !open && !text && pmcs::cursor(cursorX,cursorY,cursorDown);
+    const bool showCursor = !pmcs::handheld() && !open && !text && pmcs::cursor(cursorX,cursorY,cursorDown);
     float shopX,shopY,shopWidth,shopHeight;
     const bool showShop = !open && !text && pmcs::shop_focus(shopX,shopY,shopWidth,shopHeight);
     if (!showShop && !showCursor && !open && !perf && !text && toast.empty() && !guesthud::active() && !file_select_quit::visible() && !mods_busy && !stereoPointer && drawn_layers.empty()) {
@@ -3601,7 +3668,7 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
     if (text) {
         float pad[input_map::kPadCount];
         std::copy(std::begin(U.values), std::end(U.values), pad);
-        if (g_no_host) test_pad(pad);  // WWHD_TEST_PAD drives the on-screen keyboard in test runs
+        if (g_no_host) test_pad(pad);  // PMCS_TEST_PAD drives the on-screen keyboard in test runs
         if (text_entry::draw(pad)) {
             // answered: the button that confirmed stays from the game until released (release_gate.h)
             for (auto& k : g_held_keys) k = false;
@@ -3625,8 +3692,8 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
         ImGui::End();
     }
     g_layer_mouse = !open && layer && io.WantCaptureMouse;
-    // test aid: WWHD_TEST_LOG_HOVER=1 logs the window under the pointer when it changes, and each click
-    static const bool log_hover = getenv("WWHD_TEST_LOG_HOVER") != nullptr;
+    // test aid: PMCS_TEST_LOG_HOVER=1 logs the window under the pointer when it changes, and each click
+    static const bool log_hover = getenv("PMCS_TEST_LOG_HOVER") != nullptr;
     if (log_hover) {
         static std::string last;
         const ImGuiWindow* hw = ImGui::GetCurrentContext()->HoveredWindow;
@@ -3689,7 +3756,7 @@ void linearize_colors(ImDrawData* d,bool fresh_copy) {
         }
 }
 
-// WWHD_TEST_PAD's controller inputs now (see test_pad), for the hosts' WWHD_TEST_PAD_GAME
+// PMCS_TEST_PAD's controller inputs now (see test_pad), for the hosts' PMCS_TEST_PAD_GAME
 void test_pad_values(float* v) { test_pad(v); }
 
 }  // namespace overlay

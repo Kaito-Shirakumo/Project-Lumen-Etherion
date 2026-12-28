@@ -17,7 +17,7 @@ struct WarmPipeline {
 void set_memory_budget(uint64_t bytes);
 void start_pipeline_worker(VkDevice device, PipelineRecipeFingerprint fingerprint,
     std::string path, std::vector<uint8_t> cacheSeed, std::string headstartPath);
-// A matching pipeline the worker compiled ahead: true and its handles (WWHD_VK_WARM_HANDOVER=1 only); by default
+// A matching pipeline the worker compiled ahead: true and its handles (PMCS_VK_WARM_HANDOVER=1 only); by default
 // false after the match, and the caller builds the pipeline itself, a hit in the cache the worker compiled into
 // (warm_handover.h, issue #334)
 bool take_warm_pipeline(const std::vector<uint8_t>& key,
@@ -28,9 +28,9 @@ void remember_pipeline_recipe(std::shared_ptr<PipelineRecipe> recipe);
 // Whether the recipe database (local recipes, the head start, recipes recorded since) has this portable key: the
 // coverage counter of pipelines the game asks for (draw.cpp, "[vulkan pipelines]").
 bool pipeline_recipe_known(const std::vector<uint8_t>& key);
-// Demands that waited for the worker's running compile of their pipeline (WWHD_VK_DEMAND_PROMOTE), how many got it,
+// Demands that waited for the worker's running compile of their pipeline (PMCS_VK_DEMAND_PROMOTE), how many got it,
 // and the time they waited in all.
-// Sizing (WWHD_VK_MEMORY_LOG_FRAMES): the recipe database (packed SPIR-V and state, bytes) and the pool of compiled
+// Sizing (PMCS_VK_MEMORY_LOG_FRAMES): the recipe database (packed SPIR-V and state, bytes) and the pool of compiled
 // pipelines no draw has taken yet, its limit and how many it dropped.
 struct PipelineWorkerMemory {
   size_t recipes = 0, recipeBytes = 0, unusedWarm = 0, unusedWarmLimit = 0, evicted = 0;
@@ -59,7 +59,7 @@ PipelineWarmupResult warm_resolved_pipeline_recipes(std::vector<std::shared_ptr<
     const std::function<void(size_t)>& progress = {});
 // Offline warming only: finish the whole startup queue instead of cancelling it.
 PipelineWarmupResult finish_pipeline_warmup();
-// Offline warming only: compile every recipe of the database not compiled yet (WWHD_VK_WARM_PRUNE: the rebuilt
+// Offline warming only: compile every recipe of the database not compiled yet (PMCS_VK_WARM_PRUNE: the rebuilt
 // driver cache then holds all of them), in first-seen order.
 PipelineWarmupResult warm_all_recipes();
 // Caller serializes target access; skip active compilation unless wait is true.

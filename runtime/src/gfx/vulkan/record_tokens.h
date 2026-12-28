@@ -1,5 +1,5 @@
-// Descriptor tokens (MT recording stage 1, WWHD_VK_RECORD_MT bit 16 / WWHD_VK_RECORD_DESCRIPTORS=1; record_mt.h).
-// Every build with cmake WWHD_VK_SMOOTH (cmake/VkSmooth.cmake, on by default).
+// Descriptor tokens (MT recording stage 1, PMCS_VK_RECORD_MT bit 16 / PMCS_VK_RECORD_DESCRIPTORS=1; record_mt.h).
+// Every build with cmake PMCS_VK_SMOOTH (cmake/VkSmooth.cmake, on by default).
 //
 // stage_descriptor_set (draw.cpp) keeps its decision: the identity/hash cache and the last set per stage. Only a new
 // set's allocation and write move to the emitter: while the worker's POD stream records, the producer returns a token
@@ -10,7 +10,7 @@
 // Translation: while tokens are on, gfxvk::vkCmdBindDescriptorSets is a trampoline that replaces tagged values by the
 // emitter's sets; every bind from every path passes it (audit list: vk-levers DESIGN.md section 5, stage 1 audit).
 // On the render thread (encoder fallbacks, eye streams emitted after a drain) translation needs a drained emitter,
-// which WWHD_VK_RECORD_CHECK=1 asserts. A rejected DefineSet drains and defines on the render thread.
+// which PMCS_VK_RECORD_CHECK=1 asserts. A rejected DefineSet drains and defines on the render thread.
 #pragma once
 #ifdef WWHD_VK_SMOOTH
 #include "loader.h"

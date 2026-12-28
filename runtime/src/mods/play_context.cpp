@@ -13,7 +13,7 @@
 // - Off means identical: until a consumer wants the context (play_context_want) or the trace is on,
 //   no guest reads at all, and the pane observer returns at once.
 //
-// WWHD_PLAYCTX_LOG=1 logs the context on every change ("[playctx] ..."); =2 also logs each layout
+// PMCS_PLAYCTX_LOG=1 logs the context on every change ("[playctx] ..."); =2 also logs each layout
 // pane name the first time it is drawn while in game (to find a screen's panes).
 //
 // Idea from the GreenNaugahyde Android fork (GreenNaugahyde/ZeldaWWHDRecompAndroid, MPL-2.0),
@@ -61,7 +61,7 @@ struct GuestMem {
 
 int log_level() {
     static const int level = [] {
-        const char* e = getenv("WWHD_PLAYCTX_LOG");
+        const char* e = getenv("PMCS_PLAYCTX_LOG");
         return e && *e ? std::max(1, atoi(e)) : 0;
     }();
     return level;

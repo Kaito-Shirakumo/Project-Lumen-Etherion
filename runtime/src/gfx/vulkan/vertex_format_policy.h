@@ -67,7 +67,7 @@ struct VertexFormatPolicy {
     }
 };
 // Driver troubleshooting switches for issue #207 (Graphics > Advanced, applied at the next start;
-// WWHD_VK_CPU_VERTICES, WWHD_VK_FULL_PRECISION, WWHD_VK_NO_VERTEX_REUSE take precedence). All off
+// PMCS_VK_CPU_VERTICES, PMCS_VK_FULL_PRECISION, PMCS_VK_NO_VERTEX_REUSE take precedence). All off
 // unless a driver rule applies; explicit off restores the default shader path.
 struct VertexDiagnostics {
     uint32_t cpuClasses = 0;

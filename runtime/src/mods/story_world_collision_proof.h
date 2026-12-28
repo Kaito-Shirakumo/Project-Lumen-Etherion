@@ -14,7 +14,7 @@ namespace story_world_collision::proof {
 inline constexpr uint32_t State=0x850,Magic=0x5730434C,Matrix=State+16;
 inline bool address(uint32_t p,uint32_t bytes){return p>=mem::kMem2Start&&bytes<=mem::kMem2End-mem::kMem2Start&&p<=mem::kMem2End-bytes;}
 inline Kind selected(const std::string&mod,const story_notebook::ManifestActor&spec){
-    const char*enable=std::getenv("WWHD_WORLD_OBJECT_PROOF");
+    const char*enable=std::getenv("PMCS_WORLD_OBJECT_PROOF");
     if(!enable||std::strcmp(enable,"1")||mod!="world-objects-w0"||spec.kind!="mod"||spec.combat_enabled||spec.carry_enabled||spec.scale.x!=1||spec.scale.y!=1||spec.scale.z!=1)return Kind::None;
     if(spec.id=="platform")return Kind::Platform;if(spec.id=="buoy")return Kind::Buoy;if(spec.id=="raft")return Kind::Raft;return Kind::None;
 }

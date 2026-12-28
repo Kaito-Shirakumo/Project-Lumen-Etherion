@@ -16,8 +16,8 @@
 //    the code jumps to 023F22E4 as the randomizer's branch does (r30 is reloaded from the stack there; cr0 is volatile).
 // Off, both sites return at once: the game's own code runs, and they run only while Link conducts or a demo ends.
 // Decomp build: the decompiled procTactWait and endDemoMode ask wwhd_classic_wind_waker() at the same two points
-// (the decompilation's port_hooks.h, WWHD_PORT_HOOKS), so both stay decompiled (tools/decomp_build/port_sites.py).
-// Start-up / test switch: WWHD_MOD_CLASSIC_TACT=1. Saved as mod.classic-wind-waker.enabled (mods/manager.cpp).
+// (the decompilation's port_hooks.h, PMCS_PORT_HOOKS), so both stay decompiled (tools/decomp_build/port_sites.py).
+// Start-up / test switch: PMCS_MOD_CLASSIC_TACT=1. Saved as mod.classic-wind-waker.enabled (mods/manager.cpp).
 #include <atomic>
 #include <cstdlib>
 
@@ -30,7 +30,7 @@ bool env_on(const char* n) {
     const char* e = std::getenv(n);
     return e && std::atoi(e) != 0;
 }
-std::atomic<bool> g_classic_tact{env_on("WWHD_MOD_CLASSIC_TACT")};
+std::atomic<bool> g_classic_tact{env_on("PMCS_MOD_CLASSIC_TACT")};
 }  // namespace
 
 bool classic_wind_waker() { return g_classic_tact.load(std::memory_order_relaxed); }

@@ -93,7 +93,7 @@ constexpr double kPi = 3.14159265358979323846;
 // ---------------------------------------------------------------- enabled
 std::atomic<int> g_enabled{-1};  // -1: not read yet
 bool env_on() {
-    for (const char* name : {"WWHD_EDITOR_MODE", "WWHD_EDITOR"})
+    for (const char* name : {"PMCS_EDITOR_MODE", "PMCS_EDITOR"})
         if (const char* e = std::getenv(name); e && *e == '1') return true;
     return false;
 }
@@ -463,7 +463,7 @@ void fly_stop(Cpu* c, bool place_link, bool still_ours) {
     if (still_ours) {
         const uint32_t link = ld32(g_fly.play + kPlayer);
         if (place_link && link) {
-            // Link to the camera's place, facing its way (as WWHD_LINK_WARP moves him: the HD retained
+            // Link to the camera's place, facing its way (as PMCS_LINK_WARP moves him: the HD retained
             // copies of his position and heading, 0240D130, are moved too); he falls to the ground
             const float x = float(g_fly.eye[0]), y = float(g_fly.eye[1]), z = float(g_fly.eye[2]);
             const uint16_t angle = uint16_t(int32_t(std::lround(g_fly.yaw * 32768 / kPi)));
@@ -562,8 +562,8 @@ void fly_tick(Cpu* c, double dt) {
     }
     fly_submit(c);
     publish_view(c);
-    // test aid: WWHD_EDITOR_TRACE=1 logs the camera every logic step (frame-mode checks)
-    static const bool trace = [] { const char* e = std::getenv("WWHD_EDITOR_TRACE"); return e && *e == '1'; }();
+    // test aid: PMCS_EDITOR_TRACE=1 logs the camera every logic step (frame-mode checks)
+    static const bool trace = [] { const char* e = std::getenv("PMCS_EDITOR_TRACE"); return e && *e == '1'; }();
     if (trace)
         LOG("[editor] fly step dt %.4f frame %llu eye %.2f %.2f %.2f yaw %.4f pitch %.4f", dt, (unsigned long long)render::frame_count(),
             g_fly.eye[0], g_fly.eye[1], g_fly.eye[2], g_fly.yaw, g_fly.pitch);
@@ -1214,7 +1214,7 @@ Value check_here(const std::vector<Value>& list, const std::filesystem::path& di
 // muted, in its own folder (manager Data, save, user, states: Data/<mod>/editor-marks/background); requests in
 // requests/<job>.json, results in results/<job>.json (and results/<job>/*.png); it stays up keep_minutes after its last
 // request, then quits.
-std::filesystem::path g_bg_dir;  // the background game itself: its folder (WWHD_MARK_CHECK_DIR)
+std::filesystem::path g_bg_dir;  // the background game itself: its folder (PMCS_MARK_CHECK_DIR)
 std::atomic<bool> g_auto_check{false};  // check_marks after each live room reload / stage rebuild
 std::mutex g_claim_mu;                   // background_game: one agent at a time holds the claim (and gets the token)
 std::string g_claim;
@@ -1327,10 +1327,10 @@ bool bg_start(const std::filesystem::path& bg, std::string& why, std::vector<bg_
         steps.step("its Data (cloned)", failed == 0, windows ? detail : "copy-on-write clone");
     }
     // the shaders the player's game has (a copy: two games never write one file). Metal: shaders.bin; Vulkan: the
-    // pipeline caches beside a WWHD_SHADER_CACHE file, else in the config folder's shadercache (as shaders.bin.<name>)
+    // pipeline caches beside a PMCS_SHADER_CACHE file, else in the config folder's shadercache (as shaders.bin.<name>)
     {
         std::string cache;
-        if (const char* e = std::getenv("WWHD_SHADER_CACHE")) cache = e;
+        if (const char* e = std::getenv("PMCS_SHADER_CACHE")) cache = e;
 #if defined(__APPLE__)
         else if (const char* home = std::getenv("HOME")) cache = std::string(home) + "/Library/Caches/wwhd/shaders.bin";
 #endif
@@ -1421,33 +1421,33 @@ bool bg_start(const std::filesystem::path& bg, std::string& why, std::vector<bg_
         if (eq != std::string::npos) env[kv.substr(0, eq)] = kv.substr(eq + 1);
     }
 #endif
-    for (const char* drop : {"WWHD_TEST_EDITOR_MCP", "WWHD_TEST_EDITOR_MCP_TOKEN", "WWHD_TEST_EDITOR_MCP_ANSWER", "WWHD_EDITOR_SCRIPT", "WWHD_TEST_POST_KEYS",
-                             "WWHD_PRESS", "WWHD_EXIT_AT_FRAME", "WWHD_DUMP_FRAMES", "WWHD_PORTABLE_LOAD", "WWHD_STICK"})
+    for (const char* drop : {"PMCS_TEST_EDITOR_MCP", "PMCS_TEST_EDITOR_MCP_TOKEN", "PMCS_TEST_EDITOR_MCP_ANSWER", "PMCS_EDITOR_SCRIPT", "PMCS_TEST_POST_KEYS",
+                             "PMCS_PRESS", "PMCS_EXIT_AT_FRAME", "PMCS_DUMP_FRAMES", "PMCS_PORTABLE_LOAD", "PMCS_STICK"})
         env.erase(drop);
-    env["WWHD_MARK_CHECK_DIR"] = bg.string();
+    env["PMCS_MARK_CHECK_DIR"] = bg.string();
     // its own MCP interface (background_game): agents drive it with every editor command; a port near 47800 (or any
     // free one: status.json says which), a token of its own, the editor's Allow questions answered for the session
-    env["WWHD_TEST_EDITOR_MCP"] = "47800";
-    env["WWHD_TEST_EDITOR_MCP_TOKEN"] = g_bg_token;
-    env["WWHD_TEST_EDITOR_MCP_ANSWER"] = "session";
-    env["WWHD_MARK_CHECK_KEEP"] = std::to_string(g_bg_keep);
-    env["WWHD_EDITOR"] = "1";
-    env["WWHD_MOD_MANAGER_DIR"] = (bg / "manager").string();
-    env["WWHD_USER_DIR"] = (bg / "user").string();
-    env["WWHD_STATE_DIR"] = (bg / "states").string();
-    env["WWHD_SETTINGS"] = (bg / "settings.ini").string();
-    env["WWHD_DISPLAY_SETTINGS"] = (bg / "display.plist").string();
-    env["WWHD_LOG_FILE"] = (bg / "wwhd.log").string();
-    env["WWHD_HIDDEN"] = env["WWHD_HIDDEN_WINDOWS"] = env["WWHD_NO_AUDIO"] = env["WWHD_NO_GAMEPAD"] = env["WWHD_NO_HOST_INPUT"] = "1";
-    env["WWHD_LAST_SESSION"] = "0";
-    env["WWHD_SIM_SCREEN"] = "1280x720";
-    env["WWHD_DRC_MODE"] = "off";
-    if (fs::exists(bg / "shaders.bin", ec) || !windows) env["WWHD_SHADER_CACHE"] = (bg / "shaders.bin").string();
-    env["WWHD_UNCAPPED"] = "1";  // the boot (logos, title) as fast as the machine allows; off at its first arrival (bg_serve)
+    env["PMCS_TEST_EDITOR_MCP"] = "47800";
+    env["PMCS_TEST_EDITOR_MCP_TOKEN"] = g_bg_token;
+    env["PMCS_TEST_EDITOR_MCP_ANSWER"] = "session";
+    env["PMCS_MARK_CHECK_KEEP"] = std::to_string(g_bg_keep);
+    env["PMCS_EDITOR"] = "1";
+    env["PMCS_MOD_MANAGER_DIR"] = (bg / "manager").string();
+    env["PMCS_USER_DIR"] = (bg / "user").string();
+    env["PMCS_STATE_DIR"] = (bg / "states").string();
+    env["PMCS_SETTINGS"] = (bg / "settings.ini").string();
+    env["PMCS_DISPLAY_SETTINGS"] = (bg / "display.plist").string();
+    env["PMCS_LOG_FILE"] = (bg / "wwhd.log").string();
+    env["PMCS_HIDDEN"] = env["PMCS_HIDDEN_WINDOWS"] = env["PMCS_NO_AUDIO"] = env["PMCS_NO_GAMEPAD"] = env["PMCS_NO_HOST_INPUT"] = "1";
+    env["PMCS_LAST_SESSION"] = "0";
+    env["PMCS_SIM_SCREEN"] = "1280x720";
+    env["PMCS_DRC_MODE"] = "off";
+    if (fs::exists(bg / "shaders.bin", ec) || !windows) env["PMCS_SHADER_CACHE"] = (bg / "shaders.bin").string();
+    env["PMCS_UNCAPPED"] = "1";  // the boot (logos, title) as fast as the machine allows; off at its first arrival (bg_serve)
     // the player's progress: a portable state goes from the title straight into its place (savestate direct start, no
     // file select); without one, A through the title and file select, as the test runs do
-    if (fs::exists(bg / "start.wwstate", ec)) env["WWHD_PORTABLE_LOAD"] = (bg / "start.wwstate").string();
-    else env["WWHD_PRESS"] = "1200-1208:8000,1360-1368:8000,1420-1428:8000,1500-1508:8000";
+    if (fs::exists(bg / "start.wwstate", ec)) env["PMCS_PORTABLE_LOAD"] = (bg / "start.wwstate").string();
+    else env["PMCS_PRESS"] = "1200-1208:8000,1360-1368:8000,1420-1428:8000,1500-1508:8000";
 #ifdef _WIN32
     auto wide = [](const std::string& s) {
         const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), nullptr, 0);
@@ -1470,6 +1470,8 @@ bool bg_start(const std::filesystem::path& bg, std::string& why, std::vector<bg_
     g_bg_process = pi.hProcess;
     steps.step("start the game", true, "pid " + std::to_string(pi.dwProcessId));
     return true;
+#elif defined(__SWITCH__)
+    return why = "Background editor processes require a desktop", false;
 #else
     std::vector<std::string> envs;
     for (const auto& [k, v] : env) envs.push_back(k + "=" + v);
@@ -1502,7 +1504,7 @@ void bg_serve() {
     LOG("[editor] background check game: ready %d", int(ready()));
     std::string opened;
     auto last = std::chrono::steady_clock::now();
-    int keep_minutes = std::getenv("WWHD_MARK_CHECK_KEEP") ? std::clamp(std::atoi(std::getenv("WWHD_MARK_CHECK_KEEP")), 1, 60) : 5;
+    int keep_minutes = std::getenv("PMCS_MARK_CHECK_KEEP") ? std::clamp(std::atoi(std::getenv("PMCS_MARK_CHECK_KEEP")), 1, 60) : 5;
     for (;;) {
         std::vector<fs::path> requests;
         std::error_code ec;
@@ -1889,7 +1891,7 @@ public:
     void mod_opened(const std::string& mod) override {
         // warm start: a mod with marks on stages other than Link's gets its background game now, so its first check
         // finds it up (it waits keep_minutes for checks, then quits)
-        if (std::getenv("WWHD_MARK_CHECK_DIR") || bg_alive()) return;
+        if (std::getenv("PMCS_MARK_CHECK_DIR") || bg_alive()) return;
         const std::string dir = marks_dir(mod);
         if (dir.empty()) return;
         std::thread([dir] {
@@ -2998,8 +3000,8 @@ public:
                 return;
             }
             // the next start finds it (the environment is the new process's): return_tick() below
-            set_env("WWHD_EDITOR_RETURN", path);
-            set_env("WWHD_EDITOR_RETURN_MODE", playing ? "play" : test ? "test" : "edit");
+            set_env("PMCS_EDITOR_RETURN", path);
+            set_env("PMCS_EDITOR_RETURN_MODE", playing ? "play" : test ? "test" : "edit");
             LOG("[editor] restart and return: %s saved, starting again", path.c_str());
             hostui::post([] {
                 std::string e;
@@ -3423,7 +3425,7 @@ bool GameHost::stop(std::string& why) {
     return true;
 }
 
-// ---------------------------------------------------------------- test script (WWHD_EDITOR_SCRIPT)
+// ---------------------------------------------------------------- test script (PMCS_EDITOR_SCRIPT)
 // "frame:{json request};frame:{...}" or "@file" with one "frame {json}" per line: each request runs at
 // that TV frame; the results go to the log ([editor] script ...).
 struct Scripted {
@@ -3432,7 +3434,7 @@ struct Scripted {
 };
 std::vector<Scripted> parse_script() {
     std::vector<Scripted> out;
-    const char* e = std::getenv("WWHD_EDITOR_SCRIPT");
+    const char* e = std::getenv("PMCS_EDITOR_SCRIPT");
     if (!e || !*e) return out;
     std::string text = e;
     if (text[0] == '@') {
@@ -3716,11 +3718,11 @@ namespace {
 // editor's view is up, the saved place is loaded, then Play or test mode as before. Game thread.
 void return_tick() {
     static std::string path = [] {
-        const char* e = std::getenv("WWHD_EDITOR_RETURN");
+        const char* e = std::getenv("PMCS_EDITOR_RETURN");
         return std::string(e ? e : "");
     }();
     static const std::string mode = [] {
-        const char* e = std::getenv("WWHD_EDITOR_RETURN_MODE");
+        const char* e = std::getenv("PMCS_EDITOR_RETURN_MODE");
         return std::string(e ? e : "edit");
     }();
     static bool told = false;
@@ -3729,7 +3731,7 @@ void return_tick() {
         told = true;
         set_status("Restart and return: choose your Quest Log; the game puts Link back where he was");
         // a later restart of this process starts as usual
-        set_env("WWHD_EDITOR_RETURN", "");
+        set_env("PMCS_EDITOR_RETURN", "");
     }
     if (!ss::in_gameplay() || !g_flying || !g_free_jobs.empty()) return;
     const std::string file = path;
@@ -3811,7 +3813,7 @@ void logic_service(Cpu* c) {
     start_model_watch();
     // the background check game (marks.h): serve the player's game's requests from its folder
     static const bool background = [] {
-        const char* d = std::getenv("WWHD_MARK_CHECK_DIR");
+        const char* d = std::getenv("PMCS_MARK_CHECK_DIR");
         if (!d || !*d) return false;
         g_bg_dir = d;
         std::thread(bg_serve).detach();

@@ -15,7 +15,7 @@
 //
 // Part of "Fix original game bugs" (game_fixes.cpp; on by default), asked at each lookup so a change applies at once.
 // Hooked on the USA, EU and JP builds (hooks_link_demo_archive.txt).
-// Off, every lookup keeps the game's own answer, as the original game (crash included). WWHD_MOD_FIX_GAME_BUGS=0/1 for
+// Off, every lookup keeps the game's own answer, as the original game (crash included). PMCS_MOD_FIX_GAME_BUGS=0/1 for
 // a run.
 #include "mods/link_demo_archive.h"
 

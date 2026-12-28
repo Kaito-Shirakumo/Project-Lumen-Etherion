@@ -1,5 +1,5 @@
 // Native draw packets (gx2/native_draw.h): the decompiled sites' entry points (game thread) and the render thread's
-// packet table and dispatch. Decomp build, fast mode, WWHD_NATIVE_DRAW=ON only.
+// packet table and dispatch. Decomp build, fast mode, PMCS_NATIVE_DRAW=ON only.
 #include "../../third_party/cemu/cemu_shim.h"  // (as the gx2 sources get it: -include; for gx2_regs.h)
 #include "gx2/native_draw.h"
 #include "native_draw/j3d_depth.h"
@@ -49,15 +49,15 @@ static bool master_on() {
     static const bool on = (rprof::set_draw_site_names(kSiteNames, kSites), packets_requested());  // (the profiler's site names)
     return on;
 }
-// WWHD_NATIVE_DRAW (default 1) and WWHD_NATIVE_DRAW_<SITE> (default 1)
+// PMCS_NATIVE_DRAW (default 1) and PMCS_NATIVE_DRAW_<SITE> (default 1)
 static bool site_on(uint32_t site) {
     static const std::array<bool, kSites> on = [] {
         std::array<bool, kSites> v{};
         char line[400];
-        int k = std::snprintf(line, sizeof line, "[native-draw] packets %s:", master_on() ? "on (WWHD_NATIVE_DRAW=1)"
-                                                                                       : "off (WWHD_NATIVE_DRAW=0)");
+        int k = std::snprintf(line, sizeof line, "[native-draw] packets %s:", master_on() ? "on (PMCS_NATIVE_DRAW=1)"
+                                                                                       : "off (PMCS_NATIVE_DRAW=0)");
         for (uint32_t s = 1; s < kSites; ++s) {
-            char name[48] = "WWHD_NATIVE_DRAW_";
+            char name[48] = "PMCS_NATIVE_DRAW_";
             for (const char* c = kSiteNames[s]; *c && std::strlen(name) < sizeof name - 1; ++c) {
                 const size_t n = std::strlen(name);
                 name[n] = char(*c - 'a' + 'A');
@@ -71,25 +71,25 @@ static bool site_on(uint32_t site) {
     }();
     return site < kSites && on[site];
 }
-// shader-rewrite batches (native_draw.h): on by default in this build (cmake WWHD_NATIVE_DRAW_BATCH sets
-// WWHD_NATIVE_DRAW_BATCH_DEFAULT=1), WWHD_NATIVE_DRAW_BATCH=0/1 overrides
+// shader-rewrite batches (native_draw.h): on by default in this build (cmake PMCS_NATIVE_DRAW_BATCH sets
+// PMCS_NATIVE_DRAW_BATCH_DEFAULT=1), PMCS_NATIVE_DRAW_BATCH=0/1 overrides
 #ifndef WWHD_NATIVE_DRAW_BATCH_DEFAULT
 #define WWHD_NATIVE_DRAW_BATCH_DEFAULT 0
 #endif
 bool batch_on() {
     static const bool on = [] {
-        const bool v = master_on() && env_int("WWHD_NATIVE_DRAW_BATCH", WWHD_NATIVE_DRAW_BATCH_DEFAULT) != 0;
-        if (master_on()) LOG("[native-draw] shader-rewrite batches %s (WWHD_NATIVE_DRAW_BATCH=%d)", v ? "on" : "off", v ? 1 : 0);
+        const bool v = master_on() && env_int("PMCS_NATIVE_DRAW_BATCH", WWHD_NATIVE_DRAW_BATCH_DEFAULT) != 0;
+        if (master_on()) LOG("[native-draw] shader-rewrite batches %s (PMCS_NATIVE_DRAW_BATCH=%d)", v ? "on" : "off", v ? 1 : 0);
         return v;
     }();
     return on;
 }
-// the sites whose kinds have the LOD-0 proof (native_draw.h): WWHD_NATIVE_DRAW_BATCH_SITES, a comma list of site
+// the sites whose kinds have the LOD-0 proof (native_draw.h): PMCS_NATIVE_DRAW_BATCH_SITES, a comma list of site
 // names (default "grass,tree,wood,flower,magma,housi,wave,moya,vrkumo,jpa"; any case)
 bool batch_site_on(uint32_t site) {
     static const std::array<bool, kSites> on = [] {
         std::array<bool, kSites> v{};
-        const char* e = std::getenv("WWHD_NATIVE_DRAW_BATCH_SITES");
+        const char* e = std::getenv("PMCS_NATIVE_DRAW_BATCH_SITES");
         std::string list = e ? e : "grass,tree,wood,flower,magma,housi,wave,moya,vrkumo,jpa";
         for (auto& c : list) c = char(std::tolower(uint8_t(c)));
         std::string names;
@@ -107,22 +107,22 @@ bool batch_site_on(uint32_t site) {
 }
 bool j3d_on() {
     static const bool on = [] {
-        const bool v = master_on() && env_int("WWHD_NATIVE_DRAW_J3D", 0) != 0;
-        if (master_on()) LOG("[native-draw] J3D material cache %s (WWHD_NATIVE_DRAW_J3D=%d)", v ? "on" : "off", v ? 1 : 0);
+        const bool v = master_on() && env_int("PMCS_NATIVE_DRAW_J3D", 0) != 0;
+        if (master_on()) LOG("[native-draw] J3D material cache %s (PMCS_NATIVE_DRAW_J3D=%d)", v ? "on" : "off", v ? 1 : 0);
         return v;
     }();
     return on;
 }
 bool gather_on() {
     static const bool on = [] {
-        const bool v = master_on() && env_int("WWHD_NATIVE_DRAW_GATHER", 1) != 0;
-        if (master_on()) LOG("[native-draw] gather-grid packets %s (WWHD_NATIVE_DRAW_GATHER=%d)", v ? "on" : "off", v ? 1 : 0);
+        const bool v = master_on() && env_int("PMCS_NATIVE_DRAW_GATHER", 1) != 0;
+        if (master_on()) LOG("[native-draw] gather-grid packets %s (PMCS_NATIVE_DRAW_GATHER=%d)", v ? "on" : "off", v ? 1 : 0);
         return v;
     }();
     return on;
 }
 uint32_t verify_every() {
-    static const uint32_t n = uint32_t(std::max(0, env_int("WWHD_NATIVE_DRAW_VERIFY", 0)));
+    static const uint32_t n = uint32_t(std::max(0, env_int("PMCS_NATIVE_DRAW_VERIFY", 0)));
     return n;
 }
 
@@ -479,12 +479,12 @@ extern "C" unsigned wwhd_native_draw_range(unsigned site, unsigned kind, unsigne
     emit_instance(*s, kind, range);
     return 1;
 }
-// a site's experiment switch: option 1 = WWHD_NATIVE_DRAW_<SITE>_SPLIT (draws regrouped by mesh kind; 0 unless set)
+// a site's experiment switch: option 1 = PMCS_NATIVE_DRAW_<SITE>_SPLIT (draws regrouped by mesh kind; 0 unless set)
 extern "C" unsigned wwhd_native_option(unsigned site, unsigned option) {
     static std::array<int, kSites> split = [] {
         std::array<int, kSites> v{};
         for (uint32_t s = 1; s < kSites; ++s) {
-            char name[64] = "WWHD_NATIVE_DRAW_";
+            char name[64] = "PMCS_NATIVE_DRAW_";
             size_t n = std::strlen(name);
             for (const char* c = kSiteNames[s]; *c && n < 40; ++c) name[n++] = char(*c - 'a' + 'A');
             std::memcpy(name + n, "_SPLIT", 7);
@@ -503,7 +503,7 @@ extern "C" unsigned wwhd_native_j3d(unsigned shape, unsigned binding, unsigned p
     gx2::emit(gx2::OP_J3D_SHAPE, w, 5);
     return 1;
 }
-// gather-grid packets on (WWHD_NATIVE_DRAW_GATHER): a site may declare the blocks of a pass whose pixel program has
+// gather-grid packets on (PMCS_NATIVE_DRAW_GATHER): a site may declare the blocks of a pass whose pixel program has
 // gather units (the 3D lines' pass 2)
 extern "C" unsigned wwhd_native_gather_on() { return gather_on() ? 1 : 0; }
 // 0: no packet; 1: begun, its mesh and commit still to come (a callee completes it); 2: defined
@@ -541,7 +541,7 @@ static uint64_t g_counts[kSites][kReasons], g_instances[kSites], g_mismatches = 
 bool mdi_on() {
     static const bool on = [] {
         const bool v = mdi_requested();
-        if (master_on()) LOG("[native-draw] multi-draw batches %s (WWHD_NATIVE_DRAW_MDI=%d)", v ? "on" : "off", v ? 1 : 0);
+        if (master_on()) LOG("[native-draw] multi-draw batches %s (PMCS_NATIVE_DRAW_MDI=%d)", v ? "on" : "off", v ? 1 : 0);
         return v;
     }();
     return on;
@@ -614,16 +614,16 @@ static void note_run(uint32_t site, const Packet& pk, uint32_t kind) {
 static uint32_t g_drawnId = ~0u;  // the packet whose instance was drawn last
 static bool check_on() {
     static const bool on = [] {
-        const bool v = master_on() && env_int("WWHD_NATIVE_DRAW_CHECK", 1) != 0;
-        if (master_on()) LOG("[native-draw] checked registers %s (WWHD_NATIVE_DRAW_CHECK=%d)", v ? "on" : "off", v ? 1 : 0);
+        const bool v = master_on() && env_int("PMCS_NATIVE_DRAW_CHECK", 1) != 0;
+        if (master_on()) LOG("[native-draw] checked registers %s (PMCS_NATIVE_DRAW_CHECK=%d)", v ? "on" : "off", v ? 1 : 0);
         return v;
     }();
     return on;
 }
 bool projection_as_regs() {
     static const bool on = [] {
-        const bool v = master_on() && env_int("WWHD_NATIVE_DRAW_PROJ", 1) != 0;
-        if (master_on()) LOG("[native-draw] layout projections as register writes %s (WWHD_NATIVE_DRAW_PROJ=%d)",
+        const bool v = master_on() && env_int("PMCS_NATIVE_DRAW_PROJ", 1) != 0;
+        if (master_on()) LOG("[native-draw] layout projections as register writes %s (PMCS_NATIVE_DRAW_PROJ=%d)",
                              v ? "on" : "off", v ? 1 : 0);
         return v;
     }();

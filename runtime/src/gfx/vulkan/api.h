@@ -6,9 +6,10 @@
 #include <string>
 #include <functional>
 
+namespace ss { struct Writer; struct Reader; }
 namespace native_draw { struct Packet; struct Mesh; }
 namespace gfxvk {
-// native draw packets (gx2/native_draw.h; defined only in WWHD_NATIVE_DRAW=ON builds), render thread: the instance
+// native draw packets (gx2/native_draw.h; defined only in PMCS_NATIVE_DRAW=ON builds), render thread: the instance
 // replayed through the packet's lowered state, or drawn the full way (which lowers the packet)
 void packet_draw(const uint32_t* regs, const native_draw::Packet& pk, uint32_t kind, const native_draw::Mesh* range);
 void packet_mdi_flush();  // the collected multi-draw batch (native_draw::flush_mdi)
@@ -48,6 +49,15 @@ uint64_t frame_count();
 void request_tv_dump(const std::string& path, int frames_ahead);
 void request_capture();
 void ss_reset_surfaces();
+#ifdef PMCS_CNFP01
+void shutdown_depth_transfer();
+void save_guest_textures(ss::Writer&);
+bool check_guest_textures(ss::Reader);
+void load_guest_textures(ss::Reader);
+void save_paper_masks(ss::Writer&);
+bool check_paper_masks(ss::Reader);
+void load_paper_masks(ss::Reader);
+#endif
 void save_renderer_caches();
 // Opt-in endpoint, called under the GX2 execution mutex after render_sync.
 void flush_present_observer();

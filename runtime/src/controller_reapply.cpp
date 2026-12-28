@@ -87,9 +87,9 @@ void restore(Cpu* c, const Cpu& saved) {
     c->thread = th;
 }
 
-// debug: WWHD_TEST_CONTROLLER_TRACE logs the in-game UI state (StateID key) for 20 s after a load
+// debug: PMCS_TEST_CONTROLLER_TRACE logs the in-game UI state (StateID key) for 20 s after a load
 void trace_ui(Cpu* c) {
-    static const bool on = getenv("WWHD_TEST_CONTROLLER_TRACE") != nullptr;
+    static const bool on = getenv("PMCS_TEST_CONTROLLER_TRACE") != nullptr;
     static uint32_t last = ~0u;
     if (!on || g_trace <= 0) return;
     --g_trace;
@@ -133,7 +133,7 @@ void wait_play(Cpu* c, uint32_t ui) {
     if (g_stable < kSettleFrames) return;
     // the exchange's own steps for play, directly (see the top of this file)
     const uint32_t mgr = ld32(kInputManager);
-    static const bool menu_path = getenv("WWHD_TEST_CONTROLLER_MENU") != nullptr;  // test aid: the fallback
+    static const bool menu_path = getenv("PMCS_TEST_CONTROLLER_MENU") != nullptr;  // test aid: the fallback
     if (!menu_path && !g_direct_refused) {
         if (guest_call(c, fn_setMode, {mgr, (uint32_t)category}) && game_mode() == category) {
             if (category == 1) st8(mgr + kPointerEnabled, 1);  // the GamePad's touch, as the exchange does

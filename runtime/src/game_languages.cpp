@@ -67,6 +67,16 @@ const Found& found() {
     static const Found f = [] {
         Found out;
         std::error_code ec;
+#if defined(PMCS_CNFP01) && defined(__ANDROID__)
+        const auto messages = fs::path(config::game_dir) / "content/messages";
+        for (int i = 0; i < kLanguages; ++i) {
+            if (fs::is_directory(messages / (std::string("EU_") + kNames[i]), ec))
+                out.languages.push_back(i);
+        }
+        out.region = region_name(kEurope);
+        LOG("[config] CNFP01: %zu languages in %s", out.languages.size(), messages.c_str());
+        return out;
+#else
         const fs::path at = pack_dir(fs::path(config::game_dir));
         if (at.empty()) {
             LOG("[config] no content/Common/Pack in %s: the game's languages are unknown, all are offered",
@@ -92,6 +102,7 @@ const Found& found() {
         if (out.languages.empty()) LOG("[config] no language pack in %s: all languages are offered", at.string().c_str());
         else LOG("[config] game languages (%s): %s", out.region.c_str(), list.c_str());
         return out;
+#endif
     }();
     return f;
 }
@@ -143,7 +154,7 @@ int usable(int language) {
 }
 
 std::string sources_dir() {
-    if (const char* e = getenv("WWHD_LANG_DIR"); e && *e) return e;
+    if (const char* e = getenv("PMCS_LANG_DIR"); e && *e) return e;
     fs::path game = fs::path(config::game_dir);
     if (game.filename().empty()) game = game.parent_path();  // "data/game/"
     const fs::path beside = game.parent_path() / "game-lang";

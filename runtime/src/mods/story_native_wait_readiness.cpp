@@ -77,7 +77,7 @@ Status Controller::inspect(Cpu*c){
   const Cpu saved=*c;bool frame_restored=false;std::array<uint32_t,2>addresses{};
   auto restore=[&](){*c=saved;try{frame_restored=sources_.restore_frame(sp-0x40,frame);}catch(...){frame_restored=false;}};
   try{for(unsigned n=0;n<2;++n)addresses[n]=story_actors::query_resident_event_address(c,request_.mod,request_.residents[n]);}catch(...){restore();return status_=Status::Quarantined;}restore();if(!frame_restored)return status_=Status::Quarantined;
-  if(const char*probe=std::getenv("WWHD_TEST_NATIVE_WAIT");probe&&std::strcmp(probe,"1")==0){
+  if(const char*probe=std::getenv("PMCS_TEST_NATIVE_WAIT");probe&&std::strcmp(probe,"1")==0){
    static thread_local std::array<uint32_t,2>last{~0u,~0u};static thread_local unsigned reports=0;
    if(addresses!=last&&reports<16){LOG("[native_wait] resident query addresses=%08X/%08X",addresses[0],addresses[1]);last=addresses;++reports;}
   }

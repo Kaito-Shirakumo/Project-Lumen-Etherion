@@ -20,10 +20,10 @@ unsigned env(const char* name, unsigned fallback) {
     unsigned long n = std::strtoul(s, &end, 0);
     return *end || n > UINT32_MAX ? fallback : unsigned(n);
 }
-std::atomic<bool> enabled{env("WWHD_MOD_FAST_FORWARD", 0) != 0};
-std::atomic<unsigned> speed{[] { auto n = env("WWHD_MOD_FF_RATE", 2); return n >= 2 && n <= 4 ? n : 2; }()};
-std::atomic<uint32_t> button{[] { auto n = env("WWHD_MOD_FF_BUTTON", 0x40); return valid_fast_forward_button(n) ? n : 0x40; }()};
-std::atomic<bool> mute{env("WWHD_MOD_FF_MUTE", 1) != 0};
+std::atomic<bool> enabled{env("PMCS_MOD_FAST_FORWARD", 0) != 0};
+std::atomic<unsigned> speed{[] { auto n = env("PMCS_MOD_FF_RATE", 2); return n >= 2 && n <= 4 ? n : 2; }()};
+std::atomic<uint32_t> button{[] { auto n = env("PMCS_MOD_FF_BUTTON", 0x40); return valid_fast_forward_button(n) ? n : 0x40; }()};
+std::atomic<bool> mute{env("PMCS_MOD_FF_MUTE", 1) != 0};
 std::atomic<bool> active{false}, release_required{false};
 std::atomic<uint32_t> held{0};
 std::atomic<bool> hold_request{false};  // fast_forward_hold

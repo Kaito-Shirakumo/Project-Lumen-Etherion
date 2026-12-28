@@ -37,21 +37,21 @@ constexpr uint32_t kProfName = 0xE, kProcId = 0x4;
 constexpr float kCut = 400.0f;  // a joint that moved further between two kept steps: drawn at the later one (teleport)
 
 const bool g_switch = [] {
-    const char* e = getenv("WWHD_T60_DRAW_ALIGN");
+    const char* e = getenv("PMCS_T60_DRAW_ALIGN");
     return !e || atoi(e) != 0;
 }();
-// Whole-form actors: their picture steps stay out of its draw history (WWHD_T60_WHOLE_BLEND=0: stamped as steps)
+// Whole-form actors: their picture steps stay out of its draw history (PMCS_T60_WHOLE_BLEND=0: stamped as steps)
 const bool g_whole_blend = [] {
-    const char* e = getenv("WWHD_T60_WHOLE_BLEND");
+    const char* e = getenv("PMCS_T60_WHOLE_BLEND");
     return !e || atoi(e) != 0;
 }();
 const bool g_whole_keep = [] {
-    const char* e = getenv("WWHD_T60_WHOLE_KEEP");
+    const char* e = getenv("PMCS_T60_WHOLE_KEEP");
     return !e || atoi(e) != 0;
 }();
-FILE* g_log = getenv("WWHD_T60_DRAWLOG") ? fopen(getenv("WWHD_T60_DRAWLOG"), "w") : nullptr;
-// debug: WWHD_T60_DRAWLOG_JOINT=j adds joint j's drawn translation (and its offset from the root) to the model lines
-const int g_log_joint = getenv("WWHD_T60_DRAWLOG_JOINT") ? atoi(getenv("WWHD_T60_DRAWLOG_JOINT")) : -1;
+FILE* g_log = getenv("PMCS_T60_DRAWLOG") ? fopen(getenv("PMCS_T60_DRAWLOG"), "w") : nullptr;
+// debug: PMCS_T60_DRAWLOG_JOINT=j adds joint j's drawn translation (and its offset from the root) to the model lines
+const int g_log_joint = getenv("PMCS_T60_DRAWLOG_JOINT") ? atoi(getenv("PMCS_T60_DRAWLOG_JOINT")) : -1;
 
 uint64_t g_pass = 0;
 uint32_t g_drawing = 0;
@@ -66,9 +66,9 @@ std::unordered_map<uint32_t, Picture> g_picture;
 // Link (riding: MoveBgCrrPos; pushing / pulling: setPushPullKeepData), each stamped with the step time it happened at. The
 // carrier moves once a 30 Hz frame and is drawn between its frame ends; Link, drawn at his steps, would show the carry as
 // a 30 Hz staircase. His models are drawn with the frame's carry spread over the frame instead (carry_at). Draw only (no
-// logic). WWHD_T60_LINK_CARRY=0: off (drawn as before).
+// logic). PMCS_T60_LINK_CARRY=0: off (drawn as before).
 const bool g_carry_on = [] {
-    const char* e = getenv("WWHD_T60_LINK_CARRY");
+    const char* e = getenv("PMCS_T60_LINK_CARRY");
     return !e || atoi(e) != 0;
 }();
 struct CarryEv { double time; float d[3]; int da; };
@@ -82,9 +82,9 @@ std::unordered_map<uint32_t, CarryHist> g_carry;
 // behind (stair sweep majE15: 3.0 units every other pass). The step's models of that actor are kept in their draw history
 // moved rigidly from the held base to the step's base (C = B_step * inv(B_held), B_step = the published model's base
 // matrix at the draw); a follower placed from the holder's hand words (the Moblin's lantern) takes the holder's C of the
-// same pass. Draw only (host copies; guest words untouched). WWHD_T60_BASEHOLD_DRAW_NEGCTRL=1: as before.
+// same pass. Draw only (host copies; guest words untouched). PMCS_T60_BASEHOLD_DRAW_NEGCTRL=1: as before.
 const bool g_basehold_on = [] {
-    const char* e = getenv("WWHD_T60_BASEHOLD_DRAW_NEGCTRL");
+    const char* e = getenv("PMCS_T60_BASEHOLD_DRAW_NEGCTRL");
     return !(e && e[0] == '1');
 }();
 struct BaseHold { uint64_t pass = ~0ull; uint32_t model = 0; float held[12]; };
@@ -214,9 +214,9 @@ std::unordered_map<uint32_t, ModelHist> g_models;  // by joint block
 // the frame ends, frame interpolation), and that in-between skeleton is moved rigidly from the frame ends' blended base matrix to the
 // held base at the draw's world time (C = B_w x inv(B_blend); B_w: the model's base matrices of every step, the held
 // picture steps' included, i.e. Link's placement of each step, blended at the draw's time as the skeleton is). Draw only
-// (host copies, guest words untouched). WWHD_T60_HELDRIGID_DRAW_NEGCTRL=1: no move (the plain frame interpolation blend).
+// (host copies, guest words untouched). PMCS_T60_HELDRIGID_DRAW_NEGCTRL=1: no move (the plain frame interpolation blend).
 const bool g_heldrigid_on = [] {
-    const char* e = getenv("WWHD_T60_HELDRIGID_DRAW_NEGCTRL");
+    const char* e = getenv("PMCS_T60_HELDRIGID_DRAW_NEGCTRL");
     return !(e && e[0] == '1');
 }();
 struct HeldRigid { uint64_t pass = ~0ull; uint32_t id = 0; };
@@ -254,7 +254,7 @@ void sweep() {
     for (auto it = g_picture.begin(); it != g_picture.end();) it = it->second.pass + 64 < g_pass ? g_picture.erase(it) : std::next(it);
     for (auto it = g_carry.begin(); it != g_carry.end();) it = it->second.pass + 64 < g_pass ? g_carry.erase(it) : std::next(it);
 }
-// Camera draw alignment: WWHD_T60_CAM_ROT_NEWEST=1 draws the aligned
+// Camera draw alignment: PMCS_T60_CAM_ROT_NEWEST=1 draws the aligned
 // camera (at the world time W, as above) with the eye's direction around the centre taken from the camera's NEWEST step
 // while a manual-yaw episode runs: the right stick the game read on that step (wwhd_t60_pad) is off-centre and no event
 // or message runs (player-controlled modes). Centre, distance, fovy, up, bank and shake stay at W, so Link and the world
@@ -263,9 +263,9 @@ void sweep() {
 // step whole. Draw only: the camera's logic words are put back after its draw (interp.cpp t60_camera), so cam.txt and
 // compare60 (logic camera at execute, game_hooks.cpp trace_camera) are unchanged. Default 1 (
 // after the latency test on a camera scenario: walkcam and campan both beat interp with rot on, latency 41.7 / 62.5 ms vs rot off 58.3 / 75.0);
-// WWHD_T60_CAM_ROT_NEWEST=0 draws the blended orbit angle as before.
+// PMCS_T60_CAM_ROT_NEWEST=0 draws the blended orbit angle as before.
 const bool g_rot_newest = [] {
-    const char* e = getenv("WWHD_T60_CAM_ROT_NEWEST");
+    const char* e = getenv("PMCS_T60_CAM_ROT_NEWEST");
     return !e || atoi(e) != 0;
 }();
 constexpr float kRotStick = 0.1f;  // right-stick magnitude that counts as manual input (the raw -1..1 value)
@@ -309,7 +309,7 @@ void rot_from_newest(interp::camera::CamState& out, const interp::camera::CamSta
 // camera is drawn between its frame ends like the interpolated world (as at N 1). And the history's blend takes frame
 // interpolation's relative cut rule (interp_camera.h cam_snap: a step far larger than the camera's previous kept step,
 // scaled to the same time) besides the absolute one, so the talk camera's cut is a cut, not a two-pass smear (EVENTS60=0
-// frames at N 1 had it too). Draw only. NC: WWHD_T60_CAM_HELD_NEGCTRL=1 (both off, as before).
+// frames at N 1 had it too). Draw only. NC: PMCS_T60_CAM_HELD_NEGCTRL=1 (both off, as before).
 // Part 2 (seen in play after part 1: the start is fixed, the swing back after the talk still stutters). The follow
 // / lock-on / ride / hung cameras run their frames whole on the tick30 step (d_camera_follow_whole_t60.h); an earlier
 // step's camera is a picture only (the previous frame's change extrapolated, the eye half-way to the per-step run:
@@ -320,18 +320,18 @@ void rot_from_newest(interp::camera::CamState& out, const interp::camera::CamSta
 // is an earlier step's time: every step before the tick30 step is now left out of the draw history and the camera is
 // drawn between its exact frame ends (interpolated, not extrapolated). rot_newest still turns the orbit toward the
 // newest step as executed (`newest`, picture steps included), so a right-stick orbit keeps its lead. NC of part 2
-// alone: WWHD_T60_CAM_FRAMEEND_NEGCTRL=1 (only the held steps are left out, the part 1 form).
+// alone: PMCS_T60_CAM_FRAMEEND_NEGCTRL=1 (only the held steps are left out, the part 1 form).
 // Part 3 (seen in play after part 2: turning the camera is shaky): while the player turns the camera (the right stick
 // as rot_newest counts it, or mods::camera_turned_by_player: the stick's manual camera, the mouse or a swipe in the last
 // steps) the earlier steps are kept as before part 2 (the picture the camera draw tuning judged: its blends, rot_newest),
 // so a turned camera is drawn exactly as before part 2; part 2's frame-end form applies while nobody turns it (the talk
 // camera's swing back, the settles). Part of part 2's NC.
 const bool g_cam_frameend_nc = [] {
-    const char* e = getenv("WWHD_T60_CAM_FRAMEEND_NEGCTRL");
+    const char* e = getenv("PMCS_T60_CAM_FRAMEEND_NEGCTRL");
     return e && atoi(e) != 0;
 }();
 const bool g_cam_held_nc = [] {
-    const char* e = getenv("WWHD_T60_CAM_HELD_NEGCTRL");
+    const char* e = getenv("PMCS_T60_CAM_HELD_NEGCTRL");
     return e && atoi(e) != 0;
 }();
 bool same_cam(const interp::camera::CamState& a, const interp::camera::CamState& b) {
@@ -353,9 +353,9 @@ bool same_cam(const interp::camera::CamState& a, const interp::camera::CamState&
 // after the LMOMI / RMOMI joints' animated rotation (q = anim x Euler(0, y, 0) x Euler(0, 0, z)); the animation runs per
 // step, the lean holds. Their lean is drawn blended between the frame ends' words likewise (the words kept with each
 // step: the joint's drawn rotation x lean(held)^-1 x lean(blend)); the head's front angles only feed HATA. Draw only
-// (no logic). NC: WWHD_T60_HAT_FRAMEEND_NEGCTRL=1 (drawn as before).
+// (no logic). NC: PMCS_T60_HAT_FRAMEEND_NEGCTRL=1 (drawn as before).
 const bool g_hat_nc = [] {
-    const char* e = getenv("WWHD_T60_HAT_FRAMEEND_NEGCTRL");
+    const char* e = getenv("PMCS_T60_HAT_FRAMEEND_NEGCTRL");
     return e && atoi(e) != 0;
 }();
 const uint32_t kPlayerPtr = GI(0x5B34);  // play + GI(0x5B34): the player actor (interp.cpp passlog)
@@ -501,12 +501,12 @@ void pass_start(uint64_t pass) {
 
 void note_execute(uint32_t proc) {
     if (selected_n() <= 1 || !converted(proc)) return;
-    // test aid WWHD_T60_WHOLE_TEST=profile[,profile]: a whole-form actor's earlier-step execute counts as a picture step
+    // test aid PMCS_T60_WHOLE_TEST=profile[,profile]: a whole-form actor's earlier-step execute counts as a picture step
     // without the decomp's report (a binary whose decomp predates b641341e6; only for profiles whose earlier steps are
     // all picture steps, e.g. an actor never held). Never set without the variable
     static int test[8] = {0};
     static const bool test_on = [] {
-        const char* e = getenv("WWHD_T60_WHOLE_TEST");
+        const char* e = getenv("PMCS_T60_WHOLE_TEST");
         return e && t60_parse_convert_list(e, test, 7) != 0;
     }();
     if (test_on && sub_step()) {
@@ -537,7 +537,7 @@ bool stepped_this_pass(uint32_t proc) {
     if (!sub_step()) return false;
     // (a whole-form actor's picture step is no step of its own: its draw on that pass is an in-between draw,
     // kept and put back like an unconverted actor's (interp.cpp actor_keep: the actor's memory and the models its draw
-    // calcs), so its tick30 execute sees what the one draw of the 30 Hz frame left. WWHD_T60_WHOLE_KEEP=0: as before)
+    // calcs), so its tick30 execute sees what the one draw of the 30 Hz frame left. PMCS_T60_WHOLE_KEEP=0: as before)
     if (g_whole_keep && picture_step(proc)) return false;
     auto it = g_exec.find(proc);
     return it != g_exec.end() && it->second.pass == g_pass && it->second.id == ld32(proc + kProcId);
@@ -560,10 +560,10 @@ uint32_t drawing() { return g_drawing; }
 // the sky dome (Vrbox 0x1B5, Vrbox2 0x1B6) places its model at the view's eye on every draw (daVrbox_Draw: transS(the inverse
 // view matrix's translation)), so the matrices in place are already the drawn camera's. The model blend then mixed them
 // with the record pass's placement (the eye of another pass): the dome lagged the camera by (1 - t) of the eye's move since
-// the record pass, a staircase against the scene. Its models are drawn as placed. WWHD_T60_SKY_PLACED=0: blended as before.
+// the record pass, a staircase against the scene. Its models are drawn as placed. PMCS_T60_SKY_PLACED=0: blended as before.
 bool sky_placed() {
     static const bool on = [] {
-        const char* e = getenv("WWHD_T60_SKY_PLACED");
+        const char* e = getenv("PMCS_T60_SKY_PLACED");
         return !e || atoi(e) != 0;
     }();
     if (!on || !g_drawing) return false;
@@ -583,12 +583,12 @@ namespace {
 // start + frac x (the frame end - the frame start) (the words kept with each step, angle space, the short way): each
 // joint's matrix turned by Rz(blend - drawn) about its own z after its parent's change, the toe following. Frame-end
 // passes, or a frame end not kept: drawn as they are. Draw only (no logic), Link's CL model only.
-// NC: WWHD_T60_LEGPIC_NEGCTRL=1 (drawn as before). Debug: WWHD_T60_LEGPIC_LOG=path (one line per earlier pass).
+// NC: PMCS_T60_LEGPIC_NEGCTRL=1 (drawn as before). Debug: PMCS_T60_LEGPIC_LOG=path (one line per earlier pass).
 const bool g_legpic_nc = [] {
-    const char* e = getenv("WWHD_T60_LEGPIC_NEGCTRL");
+    const char* e = getenv("PMCS_T60_LEGPIC_NEGCTRL");
     return e && atoi(e) != 0;
 }();
-FILE* const g_legpic_log = getenv("WWHD_T60_LEGPIC_LOG") ? fopen(getenv("WWHD_T60_LEGPIC_LOG"), "w") : nullptr;
+FILE* const g_legpic_log = getenv("PMCS_T60_LEGPIC_LOG") ? fopen(getenv("PMCS_T60_LEGPIC_LOG"), "w") : nullptr;
 const uint32_t kLegPlayer = GI(0x5B34);   // play + GI(0x5B34): the player actor
 constexpr uint32_t kLegCLModel = 0x448;   // daPy_lk_c::mpCLModel
 constexpr uint32_t kFootData = 0x73F0, kFootStride = 0x118;  // daPy_lk_c::mFootData[2]
@@ -651,9 +651,9 @@ void leg_compose(const float* P, const float* L, float* O) {
 // 3 = foot 39 / 34). They are drawn from their own kept steps, i.e. with the step's own IK: on an earlier pass the boots
 // would stand off the blended foot. The CL draw of the pass leaves each leg joint's change (drawn after x drawn before
 // ^-1, world space) here; a boots model drawn on the same pass at the same time takes it on its copied joints. NC:
-// WWHD_T60_LEGPIC_BOOTS_NEGCTRL=1 (boots as before). Debug: the LEGPIC log's B lines (boots foot vs CL foot per pass).
+// PMCS_T60_LEGPIC_BOOTS_NEGCTRL=1 (boots as before). Debug: the LEGPIC log's B lines (boots foot vs CL foot per pass).
 const bool g_legboots_nc = [] {
-    const char* e = getenv("WWHD_T60_LEGPIC_BOOTS_NEGCTRL");
+    const char* e = getenv("PMCS_T60_LEGPIC_BOOTS_NEGCTRL");
     return e && atoi(e) != 0;
 }();
 constexpr uint32_t kHboots = 0x442C;
@@ -998,16 +998,16 @@ bool camera(uint32_t cam, const interp::camera::CamState& cur, const interp::cam
 // models are drawn at world time W (one step back at N 2): a constant 1/60 s lead. The decomp brackets such a draw with
 // wwhd_t60_draw_words_begin / _end on a block of guest words; begin keeps the words per step of the owner (stamped with
 // its newest step's time, as model() does), puts the words of the step at W in their place, and end puts the live words
-// back (the draw's own writes outside the block stay). Draw only. WWHD_T60_DRAW_WORDS=0: off (drawn at the newest step).
+// back (the draw's own writes outside the block stay). Draw only. PMCS_T60_DRAW_WORDS=0: off (drawn at the newest step).
 namespace t60::draw {
 namespace {
 double w_now() { return interp::t60_world_time(); }
 const bool g_words_on = [] {
-    const char* e = getenv("WWHD_T60_DRAW_WORDS");
+    const char* e = getenv("PMCS_T60_DRAW_WORDS");
     return !e || atoi(e) != 0;
 }();
 const bool g_words_frameend = [] {  // (kind 3: the frame-end blend below; 0: as kind 1)
-    const char* e = getenv("WWHD_T60_WORDS_FRAMEEND");
+    const char* e = getenv("PMCS_T60_WORDS_FRAMEEND");
     return !e || atoi(e) != 0;
 }();
 struct WordsHist {
@@ -1087,7 +1087,7 @@ bool words_begin(uint32_t owner, uint32_t ea, uint32_t n, int kind_log) {
     // the block is drawn as the frame start + frac x (the frame end - the frame start); with kind bit 0x80 the first third
     // are positions and the last two thirds unit vectors (the sail: mPos, mNrm, mBackNrm), renormalized. A position jump
     // between the two ends beyond kCut: the later end. A frame end not kept: drawn as kind 1 (the step pick above).
-    // Port switch WWHD_T60_WORDS_FRAMEEND=0: as kind 1.
+    // Port switch PMCS_T60_WORDS_FRAMEEND=0: as kind 1.
     if (kind == 3 && g_words_frameend) {
         const double td = h.steps[p.a].first + f * (h.steps[p.b].first - h.steps[p.a].first);
         const double F1 = std::floor(td + hist::kEps), frac = td - F1;
@@ -1140,10 +1140,10 @@ bool words_owns(uint32_t proc) { return g_words_on && proc && align_on() && conv
 // pass (a staircase: ~8-11 units on sub-step passes, ~2.8 on tick30 passes against the target's even 2.7). follow_begin
 // puts the target's position of W in place (the words history) and has the models drawn until follow_end drawn as placed
 // (no interpolation: the place is W already). Only for a converted target (an unconverted one is interpolated as before).
-// WWHD_T60_ATTN_FOLLOW=0: off.
+// PMCS_T60_ATTN_FOLLOW=0: off.
 namespace {
 const bool g_follow_on = [] {
-    const char* e = getenv("WWHD_T60_ATTN_FOLLOW");
+    const char* e = getenv("PMCS_T60_ATTN_FOLLOW");
     return !e || atoi(e) != 0;
 }();
 int g_follow_exact = 0;

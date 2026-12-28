@@ -1,6 +1,6 @@
 // cheapib b2: secondary command buffers for replayed rendering instances (decomp build, fast mode; cheapib/DESIGN.md
 // §2.2 b2). Included by cheapib_b1.h inside namespace cheapib::b1 (render part) and at its end (the emitter part).
-// Switch WWHD_CHEAPIB_B2=1, with WWHD_CHEAPIB_B1=1 (and what that needs); otherwise off.
+// Switch PMCS_CHEAPIB_B2=1, with PMCS_CHEAPIB_B1=1 (and what that needs); otherwise off.
 //
 // b1 re-appends a replayed segment's commands to the frame's primary, so the emitter ("Vulkan record") replays every
 // command again on every in-between. b2 lets the emitter record each rendering instance once per step:
@@ -34,10 +34,10 @@
 // ---------------------------------------------------------------------------------------------- render thread part
 bool b2_requested() {
     static const bool on = [] {
-        const char* e = getenv("WWHD_CHEAPIB_B2");
+        const char* e = getenv("PMCS_CHEAPIB_B2");
         if (!e || !atoi(e)) return false;
         if (!requested()) {
-            LOG("[cheapib] WWHD_CHEAPIB_B2=1 needs WWHD_CHEAPIB_B1=1: off");
+            LOG("[cheapib] PMCS_CHEAPIB_B2=1 needs PMCS_CHEAPIB_B1=1: off");
             return false;
         }
         LOG("[cheapib] b2: replayed rendering instances run as secondary command buffers recorded once per step; "

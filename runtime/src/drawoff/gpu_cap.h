@@ -6,10 +6,10 @@
 // and the next logic frame waited ~10 ms for a submission fence and came a vsync or two late (phone r1/r2: 45 % / 22 %
 // of the long frames; the s2c2 tail, cheapib/stage2/HANDOVER.md "s2c2 tail").
 //
-// WWHD_DRAWOFF_GPU_CAP=1 (c2 only; default 0 = nothing changes, no timing added): every command buffer gets two GPU
+// PMCS_DRAWOFF_GPU_CAP=1 (c2 only; default 0 = nothing changes, no timing added): every command buffer gets two GPU
 // timestamps (the dynamic-resolution timing path), the render thread keeps the GPU's busy time per drawn frame, and a
 // step plans at most as many in-betweens as the GPU can draw with its logic frame in the step:
-// (n + 1) x GPU frame <= fill x step, WWHD_DRAWOFF_GPU_FILL (percent, default 100). The even-pacing rule comes after it.
+// (n + 1) x GPU frame <= fill x step, PMCS_DRAWOFF_GPU_FILL (percent, default 100). The even-pacing rule comes after it.
 #pragma once
 #include <cstdint>
 

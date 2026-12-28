@@ -1,4 +1,4 @@
-# Project-Lumen-Etherion — Paper Mario: Color Splash Recompiled (One-Screen Widescreen 16:9 4K 240Hz Edition)
+# Project-Lumen-Etherion — Paper Mario: Color Splash Recompiled (One-Screen Widescreen 16:9 4K 240Hz Edition v1.0.0)
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
@@ -24,6 +24,12 @@ https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp
 2. Launch **`Paper Mario Color Splash Recompiled.exe`**.
 3. In the setup wizard, select your own extracted Loadiine folder of **Paper Mario: Color Splash** (containing `code`, `content`, and `meta`).
 4. Press **`F1`** anytime in-game to open the settings overlay (Graphics, Audio, Controls, Save States).
+
+## Save states and graphics
+
+Open **F1 > Saves** to see five slots and their timestamps. **Shift+F1** through **Shift+F5** save slots 1 through 5. **F2** through **F6** load them in order. The portable installation stores them in `data-pmcs/states/slot_1.state` through `slot_5.state`. These files contain game data. Keep them private and continue using regular in-game saves. If a load is refused because the current threads are incompatible, retry from a similar point in the game.
+
+Windows checks for NVIDIA adapters before Vulkan startup. On systems with an NVIDIA adapter, the runtime applies the conservative Vulkan settings automatically. Explicit environment variables take priority for each setting. Runtime variables use the `PMCS_` and `PMCS_VK_` prefixes.
 
 ## RecompLauncher and the command line
 `recomplauncher.json` lets [RecompLauncher](https://recomplauncher.com) set up and start the game. Put it at the top of every release zip, next to `Paper Mario Color Splash Recompiled.exe`. It uses two arguments, which also work without the launcher:

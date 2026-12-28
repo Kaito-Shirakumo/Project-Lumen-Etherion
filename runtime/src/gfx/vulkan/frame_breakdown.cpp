@@ -20,12 +20,12 @@ Hold pendingHold;  // render thread
 }
 bool enabled() {
     static const bool on = [] {
-        const char* e = std::getenv("WWHD_VK_FRAME_BREAKDOWN");
+        const char* e = std::getenv("PMCS_VK_FRAME_BREAKDOWN");
         const bool requested = e && !std::strcmp(e, "1");
         const bool value = requested && stutter::trace().enabled();
         if (requested)
             LOG("[vulkan frame breakdown] %s: per-frame render-thread parts, even-pacing presents, game flips%s",
-                value ? "on" : "off (needs WWHD_VK_STUTTER_TRACE)",
+                value ? "on" : "off (needs PMCS_VK_STUTTER_TRACE)",
 #ifdef __ANDROID__
                 " and display times (VK_GOOGLE_display_timing) in the stutter trace"
 #else

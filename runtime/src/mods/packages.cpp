@@ -434,10 +434,10 @@ void convert_player_model_async(const std::string& id){
         push_player_models();
     }).detach();
 }
-// Test aid: WWHD_TEST_TRUST_NATIVE_MODS=id[,id...] pre-confirms packages, only in isolated test runs
-// (WWHD_NO_HOST_INPUT plus an explicit WWHD_MOD_MANAGER_DIR). Nothing is written to profiles.json.
+// Test aid: PMCS_TEST_TRUST_NATIVE_MODS=id[,id...] pre-confirms packages, only in isolated test runs
+// (PMCS_NO_HOST_INPUT plus an explicit PMCS_MOD_MANAGER_DIR). Nothing is written to profiles.json.
 bool test_trusted(const std::string& id){
-    const char* list=std::getenv("WWHD_TEST_TRUST_NATIVE_MODS");if(!list||!std::getenv("WWHD_NO_HOST_INPUT")||!std::getenv("WWHD_MOD_MANAGER_DIR"))return false;
+    const char* list=std::getenv("PMCS_TEST_TRUST_NATIVE_MODS");if(!list||!std::getenv("PMCS_NO_HOST_INPUT")||!std::getenv("PMCS_MOD_MANAGER_DIR"))return false;
     for(std::string_view rest=list;!rest.empty();){auto comma=rest.find(',');if(rest.substr(0,comma)==id)return true;if(comma==std::string_view::npos)break;rest.remove_prefix(comma+1);}
     return false;
 }
@@ -500,7 +500,7 @@ void save_letterbox_options(Value& options) {
     options["target-letterbox.mode"] = double(targeting_letterbox_mode());
 }
 void load_letterbox_options(const Value& options) {
-    if (std::getenv("WWHD_TARGET_LETTERBOX") || std::getenv("WWHD_TARGET_LETTERBOX_MODE")) return;
+    if (std::getenv("PMCS_TARGET_LETTERBOX") || std::getenv("PMCS_TARGET_LETTERBOX_MODE")) return;
     const auto& value = options.get("target-letterbox.mode");
     // The legacy boolean remains authoritative for old profiles and settings presets.
     if (!letterbox_while_targeting() && value.type == Value::Number &&
@@ -513,16 +513,16 @@ void save_fast_forward_options(Value& options) {
 }
 void load_fast_forward_options(const Value& options) {
     const auto& rate = options.get("fast-forward.rate");
-    if (!std::getenv("WWHD_MOD_FF_RATE"))
+    if (!std::getenv("PMCS_MOD_FF_RATE"))
         set_fast_forward_rate(rate.type == Value::Number && rate.number >= 2 && rate.number <= 4 && std::floor(rate.number) == rate.number ? unsigned(rate.number) : 2);
     const auto& button = options.get("fast-forward.button");
-    if (!std::getenv("WWHD_MOD_FF_BUTTON")) {
+    if (!std::getenv("PMCS_MOD_FF_BUTTON")) {
         set_fast_forward_button(0x40);
         if (button.type == Value::Number && button.number >= 0 && button.number <= UINT32_MAX && std::floor(button.number) == button.number)
             set_fast_forward_button(uint32_t(button.number));
     }
     const auto& mute = options.get("fast-forward.mute");
-    if (!std::getenv("WWHD_MOD_FF_MUTE")) set_fast_forward_mute(mute.type == Value::Bool ? mute.boolean : mute.type == Value::Number ? mute.number != 0 : true);
+    if (!std::getenv("PMCS_MOD_FF_MUTE")) set_fast_forward_mute(mute.type == Value::Bool ? mute.boolean : mute.type == Value::Number ? mute.number != 0 : true);
 }
 void save_lock_on_options(Value& options) {
     options["lock-on.range"] = double(lock_on_range());
@@ -531,11 +531,11 @@ void save_lock_on_options(Value& options) {
 void load_lock_on_options(const Value& options, bool startup = false) {
     const auto& range = options.get("lock-on.range");
     // Older profiles inherit host preferences at startup; switching profiles restores defaults.
-    if (!std::getenv("WWHD_MOD_LOCK_ON_RANGE") && !(startup && range.type == Value::Null))
+    if (!std::getenv("PMCS_MOD_LOCK_ON_RANGE") && !(startup && range.type == Value::Null))
         set_lock_on_range(range.type == Value::Number && std::isfinite(range.number) &&
                           range.number >= 1 && range.number <= 3 ? float(range.number) : 1.f);
     const auto& cycling = options.get("lock-on.cycling");
-    if (!std::getenv("WWHD_MOD_LOCK_ON_CYCLING") && !(startup && cycling.type == Value::Null)) {
+    if (!std::getenv("PMCS_MOD_LOCK_ON_CYCLING") && !(startup && cycling.type == Value::Null)) {
         bool on = true;
         if (cycling.type == Value::Bool) on = cycling.boolean;
         // remember_option stores checkbox values as numeric 0/1.
@@ -545,7 +545,7 @@ void load_lock_on_options(const Value& options, bool startup = false) {
     }
 }
 void load_quick_use_speed(const Value& options, bool startup = false) {
-    if (std::getenv("WWHD_MOD_QUICK_USE_SPEED")) return;
+    if (std::getenv("PMCS_MOD_QUICK_USE_SPEED")) return;
     const auto& speed = options.get("quick-use.speed");
     // Older profiles inherit settings.ini at startup, but switching profiles resets to vanilla.
     if (startup && speed.type == Value::Null) return;
@@ -571,25 +571,25 @@ void load_move_speed_options(const Value& options, bool startup = false) {
     // a profiles.json from before the split stored one factor, which applied to both states
     const auto& old = options.get("move-speed.factor");
     const bool legacy = old.type == Value::Number && old.number >= 1.0 && old.number <= 4.0;
-    number("move-speed.land", "WWHD_MOD_MOVE_FACTOR", 1.0, 4.0, legacy ? float(old.number) : kDefaultLandFactor, set_move_speed_land_factor);
-    number("move-speed.swim", "WWHD_MOD_MOVE_SWIM", 1.0, 4.0, legacy ? float(old.number) : kDefaultSwimFactor, set_move_speed_swim_factor);
-    number("move-speed.stamina", "WWHD_MOD_MOVE_STAMINA", 0.0, 60.0, kDefaultStaminaSeconds, set_move_speed_stamina_seconds);
-    number("move-speed.cooldown", "WWHD_MOD_MOVE_COOLDOWN", 0.0, 60.0, kDefaultCooldownSeconds, set_move_speed_cooldown_seconds);
+    number("move-speed.land", "PMCS_MOD_MOVE_FACTOR", 1.0, 4.0, legacy ? float(old.number) : kDefaultLandFactor, set_move_speed_land_factor);
+    number("move-speed.swim", "PMCS_MOD_MOVE_SWIM", 1.0, 4.0, legacy ? float(old.number) : kDefaultSwimFactor, set_move_speed_swim_factor);
+    number("move-speed.stamina", "PMCS_MOD_MOVE_STAMINA", 0.0, 60.0, kDefaultStaminaSeconds, set_move_speed_stamina_seconds);
+    number("move-speed.cooldown", "PMCS_MOD_MOVE_COOLDOWN", 0.0, 60.0, kDefaultCooldownSeconds, set_move_speed_cooldown_seconds);
     const auto& mode = options.get("move-speed.mode");
     set_move_speed_mode(mode.type == Value::Number && mode.number != 0 ? MoveMode::kToggle : MoveMode::kHold);
     const auto& anim = options.get("move-speed.anim");
     // Before the animation UI updated profiles, only settings.ini held this choice. On startup an
     // old profile with no animation key inherits that loaded setting; profile switches use defaults.
-    if (!std::getenv("WWHD_MOD_MOVE_ANIM") && !(startup && anim.type == Value::Null))
+    if (!std::getenv("PMCS_MOD_MOVE_ANIM") && !(startup && anim.type == Value::Null))
         set_move_speed_anim(move_anim_from_id(anim.string("native")));
     const auto& button = options.get("move-speed.button");
-    if (!std::getenv("WWHD_MOD_MOVE_BUTTON") && button.type == Value::Number && button.number >= 0 &&
+    if (!std::getenv("PMCS_MOD_MOVE_BUTTON") && button.type == Value::Number && button.number >= 0 &&
         button.number <= UINT32_MAX && std::floor(button.number) == button.number)
         set_move_speed_button(uint32_t(button.number));
     // "Show boost bar". Older profiles have no key: at startup they keep the loaded setting,
     // profile switches show the bar (the default).
     const auto& bar = options.get("move-speed.bar");
-    if (!std::getenv("WWHD_MOD_MOVE_BAR") && !(startup && bar.type == Value::Null)) {
+    if (!std::getenv("PMCS_MOD_MOVE_BAR") && !(startup && bar.type == Value::Null)) {
         bool on = true;
         if (bar.type == Value::Bool) on = bar.boolean;
         // remember_option stores checkbox values as numeric 0/1.
@@ -616,14 +616,14 @@ void load_traversal_options(const Value& options) {
         const auto& v = options.get(key);
         apply(v.type == Value::Bool ? v.boolean : v.type == Value::Number && v.number != 0);
     };
-    flag("jump-anywhere.double", "WWHD_MOD_JUMP_DOUBLE", set_double_jump);
-    flag("jump-anywhere.no-auto", "WWHD_MOD_JUMP_NO_AUTO", set_no_auto_jump);
-    flag("quick-doors.by-a", "WWHD_MOD_WALK_DOORS_A", set_walk_doors_by_a);
-    if (!std::getenv("WWHD_MOD_DOOR_MODE")) {
+    flag("jump-anywhere.double", "PMCS_MOD_JUMP_DOUBLE", set_double_jump);
+    flag("jump-anywhere.no-auto", "PMCS_MOD_JUMP_NO_AUTO", set_no_auto_jump);
+    flag("quick-doors.by-a", "PMCS_MOD_WALK_DOORS_A", set_walk_doors_by_a);
+    if (!std::getenv("PMCS_MOD_DOOR_MODE")) {
         const auto& m = options.get("quick-doors.mode");
         set_door_mode(m.type == Value::Number && m.number == 1 ? kDoorWalk : kDoorFaster);
     }
-    if (!std::getenv("WWHD_MOD_JUMP_BUTTON")) {
+    if (!std::getenv("PMCS_MOD_JUMP_BUTTON")) {
         const auto& b = options.get("jump-anywhere.button");
         set_jump_button(b.type == Value::Number && b.number >= 0 && b.number <= UINT32_MAX && std::floor(b.number) == b.number &&
                                 valid_jump_button(uint32_t(b.number)) ? uint32_t(b.number) : 0x20);
@@ -940,8 +940,8 @@ namespace {
 void prepare_metadata_unlocked() {
     if (metadata_ready)
         return;
-    const char *override = std::getenv("WWHD_MOD_MANAGER_DIR");
-    if (std::getenv("WWHD_NO_HOST_INPUT") && !override)
+    const char *override = std::getenv("PMCS_MOD_MANAGER_DIR");
+    if (std::getenv("PMCS_NO_HOST_INPUT") && !override)
         return;
     root = override ? fs::path(override) : fs::path(host::config_dir()) / "ModManager";
     // Defaults are only a candidate until existing profile data has been read
@@ -1031,7 +1031,7 @@ void prepare_metadata_unlocked() {
         const auto &saved = builtins.get(entry.id);
         const bool env_owned = std::getenv(entry.startup_env) ||
                                (std::string_view(entry.id) == "target-letterbox" &&
-                                std::getenv("WWHD_TARGET_LETTERBOX_MODE"));
+                                std::getenv("PMCS_TARGET_LETTERBOX_MODE"));
         builtins[entry.id] = env_owned                    ? entry.enabled()
                              : saved.type == Value::Bool    ? saved.boolean
                                                             : entry.enabled();
@@ -1044,7 +1044,7 @@ void apply_saved_builtin_preferences() {
             const auto &v = profile().get("builtins").get(e.id);
             if (!std::getenv(e.startup_env) &&
                 !(std::string_view(e.id) == "target-letterbox" &&
-                  std::getenv("WWHD_TARGET_LETTERBOX_MODE")) &&
+                  std::getenv("PMCS_TARGET_LETTERBOX_MODE")) &&
                 v.type == Value::Bool)
                 e.apply(v.boolean);
         }
@@ -1058,13 +1058,13 @@ void apply_saved_builtin_preferences() {
         auto speed = options.get("direct-camera.speed"),
              sens = options.get("mouse-camera.sensitivity"),
              fp = options.get("mouse-camera.first-person");
-        if (!std::getenv("WWHD_MOD_CAMERA_SPEED") && speed.type == Value::Number &&
+        if (!std::getenv("PMCS_MOD_CAMERA_SPEED") && speed.type == Value::Number &&
             speed.number >= .5 && speed.number <= 2)
             set_camera_speed(speed.number);
-        if (!std::getenv("WWHD_MOD_MOUSE_SENS") && sens.type == Value::Number &&
+        if (!std::getenv("PMCS_MOD_MOUSE_SENS") && sens.type == Value::Number &&
             camera_mouse::valid_sensitivity(sens.number))
             set_mouse_sensitivity(sens.number);
-        if (!std::getenv("WWHD_MOD_MOUSE_FP") && fp.type == Value::Number && camera_mouse::valid_first_person(fp.number))
+        if (!std::getenv("PMCS_MOD_MOUSE_FP") && fp.type == Value::Number && camera_mouse::valid_first_person(fp.number))
             set_mouse_first_person_scale(fp.number);
 }
 void verify_save_profile_inventory() {
@@ -1179,14 +1179,14 @@ save_profile::Selection startup_save_profile() {
     std::lock_guard guard(mutex);
     if (save_profile_frozen)
         return frozen_save_profile;
-    const char *override = std::getenv("WWHD_MOD_MANAGER_DIR");
+    const char *override = std::getenv("PMCS_MOD_MANAGER_DIR");
     const auto directory =
         override ? fs::path(override) : fs::path(host::config_dir()) / "ModManager";
     // No saved enable choices means no eligible claimant. Leave fresh-profile
     // defaults to ordinary initialize(), after host preferences have loaded.
     std::error_code metadata_error;
     const bool have_choices=fs::exists(directory / "profiles.json",metadata_error);
-    if (!(std::getenv("WWHD_NO_HOST_INPUT") && !override) && !metadata_error && have_choices) {
+    if (!(std::getenv("PMCS_NO_HOST_INPUT") && !override) && !metadata_error && have_choices) {
         try {
             prepare_metadata_unlocked();
         } catch (const std::exception &e) {

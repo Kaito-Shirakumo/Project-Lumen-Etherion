@@ -15,10 +15,10 @@ extern "C" void f_024FBF9C_orig(Cpu*);
 
 namespace {
 std::atomic<int> mode{[]{
-    if (const char* e = std::getenv("WWHD_TARGET_LETTERBOX_MODE")) {
+    if (const char* e = std::getenv("PMCS_TARGET_LETTERBOX_MODE")) {
         if (e[0] >= '0' && e[0] <= '2' && e[1] == 0) return int(e[0] - '0');
     }
-    const char* e = std::getenv("WWHD_TARGET_LETTERBOX");
+    const char* e = std::getenv("PMCS_TARGET_LETTERBOX");
     return e && std::atoi(e) == 0 ? 1 : 0; // Preserve the original boolean override.
 }()};
 uint32_t normal_camera = 0;
@@ -62,7 +62,7 @@ void test_toggle() {
     struct Toggle { double at; bool on; };
     static const auto toggles = [] {
         std::vector<Toggle> result;
-        const char* e = std::getenv("WWHD_TEST_TARGET_LETTERBOX");
+        const char* e = std::getenv("PMCS_TEST_TARGET_LETTERBOX");
         while (e && *e) {
             double at; int on, n = 0;
             if (std::sscanf(e, "%lf:%d%n", &at, &on, &n) != 2 || (on != 0 && on != 1)) break;

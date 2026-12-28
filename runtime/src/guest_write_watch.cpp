@@ -1,8 +1,8 @@
-// Local diagnostic (CMake -DWWHD_WRITE_WATCH=ON, never in releases): which code wrote each byte of a few guest memory
+// Local diagnostic (CMake -DPMCS_WRITE_WATCH=ON, never in releases): which code wrote each byte of a few guest memory
 // windows, from the first guest function entry to the guest capture (guest_capture.cpp): is a byte in such a window the game's
 // own output, or the port's? Output holds bytes of guest memory: never share or commit it.
 //
-//   WWHD_WW_WINDOWS=FILE   lines "ADDR SIZE" (hex), any byte ranges
+//   PMCS_WW_WINDOWS=FILE   lines "ADDR SIZE" (hex), any byte ranges
 //
 // Two sources, both exact about the value:
 //  - every st8/16/32/64, stfs/stfd (through them), psq store, dcbz and successful stwcx. in generated code AND in host code
@@ -90,11 +90,11 @@ uint32_t writer_for_pc(void* pc) {
 // the [ea, ea+n) bytes that are in a window now hold what memory holds: writer w owns them
 void take(uint32_t ea, unsigned n, uint32_t w) {
     g_writers[w].count++;
-    // WWHD_WW_TRACE=ADDR:LEN (hex): every store into that range, in order, with the render frame and the writer
+    // PMCS_WW_TRACE=ADDR:LEN (hex): every store into that range, in order, with the render frame and the writer
     static uint32_t tlo = 0, thi = 0;
     static FILE* tf = [] {
-        const char* e = getenv("WWHD_WW_TRACE");
-        const char* d = getenv("WWHD_GUEST_CAPTURE_DIR");
+        const char* e = getenv("PMCS_WW_TRACE");
+        const char* d = getenv("PMCS_GUEST_CAPTURE_DIR");
         unsigned a = 0, l = 0;
         if (!e || !d || sscanf(e, "%x:%x", &a, &l) != 2) return (FILE*)nullptr;
         tlo = a; thi = a + l;
@@ -128,7 +128,7 @@ void take(uint32_t ea, unsigned n, uint32_t w) {
                  t_last_entry, c ? c->lr : 0, g_last_entry[0].load(), g_last_entry[1].load(), g_last_entry[2].load());
         uint32_t w = writer_for_note(note, true);
         g_writers[w].count++;
-        static FILE* rawlog = [] { const char* d = getenv("WWHD_GUEST_CAPTURE_DIR"); return d ? fopen((std::string(d) + ".rawlog.txt").c_str(), "w") : nullptr; }();
+        static FILE* rawlog = [] { const char* d = getenv("PMCS_GUEST_CAPTURE_DIR"); return d ? fopen((std::string(d) + ".rawlog.txt").c_str(), "w") : nullptr; }();
         for (uint32_t i = 0; i < x.n; i++)
             if (m[i] != x.shadow[i]) {
                 if (rawlog) fprintf(rawlog, "%08X %02X->%02X W%u %s\n", x.lo + i, x.shadow[i], m[i], w, note);
@@ -149,7 +149,7 @@ std::string sym(void* pc) {
 }
 
 __attribute__((constructor)) void ww_init() {
-    const char* f = getenv("WWHD_WW_WINDOWS");
+    const char* f = getenv("PMCS_WW_WINDOWS");
     FILE* fp = f ? fopen(f, "r") : nullptr;
     if (f && !fp) { fprintf(stderr, "[ww] cannot read %s\n", f); _exit(2); }
     g_writers.emplace_back();
@@ -195,9 +195,9 @@ void wwhd_ww_block(const char* name, uint32_t lr, uint32_t dst, uint32_t n, cons
 
 // every HLE import's return: what it (or another thread's host code, in the same instant) wrote without the primitives
 void wwhd_ww_after_import(const char* name, uint32_t lr, uint32_t r3, uint32_t a0, uint32_t a1) {
-    // WWHD_WW_RETLOG=FILE: what OSSendMessage answered at the call site 0276035C
+    // PMCS_WW_RETLOG=FILE: what OSSendMessage answered at the call site 0276035C
     if (lr == GC(0x0276035C) && !strcmp(name, "OSSendMessage")) {
-        static FILE* rl = [] { const char* e = getenv("WWHD_WW_RETLOG"); return e ? fopen(e, "w") : nullptr; }();
+        static FILE* rl = [] { const char* e = getenv("PMCS_WW_RETLOG"); return e ? fopen(e, "w") : nullptr; }();
         if (rl) {
             char tn[32] = {};
             host::get_thread_name(tn, sizeof tn);

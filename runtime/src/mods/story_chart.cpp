@@ -163,7 +163,7 @@ bool g_heal_grids = false, g_heal_balloons = false;  // a state was loaded: circ
 std::vector<uint32_t> g_healed;                      // grids and balloons healed since
 
 bool trace() {
-    static const bool on = [] { const char* e = getenv("WWHD_CHART_TRACE"); return e && *e == '1'; }();
+    static const bool on = [] { const char* e = getenv("PMCS_CHART_TRACE"); return e && *e == '1'; }();
     return on;
 }
 

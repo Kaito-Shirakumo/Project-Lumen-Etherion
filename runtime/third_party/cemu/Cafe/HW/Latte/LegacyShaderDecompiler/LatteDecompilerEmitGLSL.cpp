@@ -2602,7 +2602,19 @@ void _emitTEXSampleTextureCode(LatteDecompilerShaderContext* shaderContext, Latt
 			src->add(",");
 			_emitTEXSampleCoordInputComponent(shaderContext, texInstruction, 1, LATTE_DECOMPILER_DTYPE_FLOAT);
 			src->add(")");
-			// avoid truncate to effectively round downwards on texel edges
+			#ifdef PMCS_CNFP01
+            // textureOffset already moves by one physical texel per tap. Add only
+            // the remaining distance to a guest texel on enlarged 2D targets.
+            if (hasOffset && texDim == Latte::E_DIM::DIM_2D &&
+                (texOpcode == GPU7_TEX_INST_SAMPLE || texOpcode == GPU7_TEX_INST_SAMPLE_L ||
+                 texOpcode == GPU7_TEX_INST_SAMPLE_LZ)) {
+                const auto unit = texInstruction->textureFetch.textureIndex;
+                src->addFmt(" + vec2({}, {}) * (abs(uf_tex{}Scale) - vec2(1.0)) / vec2(textureSize({}{}, 0))",
+                    texInstruction->textureFetch.offsetX / 2, texInstruction->textureFetch.offsetY / 2,
+                    unit, _getTextureUnitVariablePrefixName(shaderContext->shader->shaderType), unit);
+            }
+#endif
+            // avoid truncate to effectively round downwards on texel edges
 			if (ActiveSettings::ForceSamplerRoundToPrecision())
 				src->addFmt("+ vec2(1.0)/vec2(textureSize({}{}, 0))/512.0", _getTextureUnitVariablePrefixName(shaderContext->shader->shaderType), texInstruction->textureFetch.textureIndex);
 		}
@@ -2776,6 +2788,13 @@ void _emitTEXGetTextureResInfoCode(LatteDecompilerShaderContext* shaderContext, 
 		src->addFmt("ivec4 info = ivec4(textureSize({}, mip).xy, 0, levels);" _CRLF, texture);
 	else
 		src->addFmt("ivec4 info = ivec4(textureSize({}, mip), levels);" _CRLF, texture);
+#ifdef PMCS_CNFP01
+    // GET_FRAGCOORD already reports guest pixels. Use the sampled surface's
+    // actual X/Y scale (including rounded half-size passes) for UV denominators.
+    if (dim == Latte::E_DIM::DIM_2D || dim == Latte::E_DIM::DIM_2D_ARRAY)
+        src->addFmt("info.xy = ivec2(round(vec2(info.xy) / abs(uf_tex{}Scale)));" _CRLF,
+                    texInstruction->textureFetch.textureIndex);
+#endif
 
 	for (sint32 i = 0; i < 4; ++i)
 	{

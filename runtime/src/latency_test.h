@@ -1,8 +1,8 @@
-// Input-to-screen latency test (tools/gametest/latency/README.md). Off unless WWHD_LATENCY_TEST is set; every build.
+// Input-to-screen latency test (tools/gametest/latency/README.md). Off unless PMCS_LATENCY_TEST is set; every build.
 //
-// WWHD_LATENCY_TEST=bits:period_ms:hold_ms:count (e.g. 4000:1500:80:40, B on the GamePad): from
-// WWHD_LATENCY_START_STEPS (default 150) of Link's executes after the last full state load on (or from logic step
-// WWHD_LATENCY_START_AT since boot: portable-state runs), the button bits are pressed
+// PMCS_LATENCY_TEST=bits:period_ms:hold_ms:count (e.g. 4000:1500:80:40, B on the GamePad): from
+// PMCS_LATENCY_START_STEPS (default 150) of Link's executes after the last full state load on (or from logic step
+// PMCS_LATENCY_START_AT since boot: portable-state runs), the button bits are pressed
 // at host times t0 + k * period + jitter (jitter 0..40 ms, fixed sequence, so presses fall on every phase of the frame
 // rhythm) and held hold_ms; a press waits (counted "busy") while Link is not in the procedure he was in before the
 // previous press. Per press it records, on the host's steady clock:
@@ -15,17 +15,17 @@
 //   present  the TV present call of that frame returned (Vulkan vkQueuePresentKHR; a frame held for even delivery
 //            counts when its present is issued); with hidden windows (no present at all) the end of the renderer's
 //            swap on the render thread (the log's first line says which)
-// WWHD_LATENCY_LOG=file: one line per press ("press k press_ns read_ns read_step react_ns react_step swap swap_ns
+// PMCS_LATENCY_LOG=file: one line per press ("press k press_ns read_ns read_step react_ns react_step swap swap_ns
 // present_ns proc_from proc_to"), a "miss" line when Link did not react within 45 logic steps; the log gets
 // "[latency]" summary lines every 10 presses and "[latency] done" after `count` presses.
 #pragma once
 #include <cstdint>
 
 namespace latency_test {
-extern bool g_on;  // WWHD_LATENCY_TEST given (read once at start)
+extern bool g_on;  // PMCS_LATENCY_TEST given (read once at start)
 inline bool on() { return g_on; }
 // VPADRead / KPADReadEx (game thread), a fresh sample: adds the press bits while a press is held, notes the first read of a press
-void pad(uint32_t& buttons, float& ly);  // (WWHD_LATENCY_STICK=1: the left stick held up during a press too)
+void pad(uint32_t& buttons, float& ly);  // (PMCS_LATENCY_STICK=1: the left stick held up during a press too)
 // Link's execute (game thread): his procedure before and after it
 void link_execute(uint32_t proc_before, uint32_t proc_after);
 // GX2SwapScanBuffers (game thread): the swap's number (1-based count of swaps)

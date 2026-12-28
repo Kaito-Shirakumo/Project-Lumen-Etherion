@@ -54,7 +54,7 @@ void after_link(Cpu* c, uint32_t link) {
         std::lock_guard lock(g_mu);
         g_current[kBoomerang] = now = 0;
     }
-    static const bool trace = std::getenv("WWHD_ITEM_MODES_TRACE") != nullptr;  // debug: Link's upper pose and procedure on a change
+    static const bool trace = std::getenv("PMCS_ITEM_MODES_TRACE") != nullptr;  // debug: Link's upper pose and procedure on a change
     if (trace && link) {
         static uint32_t last = ~0u;
         const uint32_t now_state = uint32_t(ld16(link + kUpperAnime)) << 16 | ld16(link + 0x65F0 + 0x0C) ;
@@ -94,7 +94,7 @@ int frame_for(uint32_t game_item) {
     if (game_item > 0xFF) return -1;
     const uint16_t key = current(uint8_t(game_item));
     const int f = key ? story_items::frame(key) : -1;
-    static const bool trace = std::getenv("WWHD_ITEM_MODES_TRACE") != nullptr;
+    static const bool trace = std::getenv("PMCS_ITEM_MODES_TRACE") != nullptr;
     if (trace && game_item == kBoomerang) LOG("[items] modes trace: icon of the Boomerang asked: frame %d", f);
     return f;
 }

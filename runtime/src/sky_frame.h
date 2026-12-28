@@ -55,8 +55,8 @@ inline void frame(const Inputs& in, float aspect, float hazeReduction, SkyFrame&
     g.params[2] = std::clamp(hazeReduction, 0.0f, 1.0f);
 }
 
-// the Horizon haze setting from the environment: WWHD_HORIZON_HAZE (1 = original, 0 = removed), else
-// the research name WWHD_SKY_HAZE (the amount removed); null/garbage: the original
+// the Horizon haze setting from the environment: PMCS_HORIZON_HAZE (1 = original, 0 = removed), else
+// the research name PMCS_SKY_HAZE (the amount removed); null/garbage: the original
 inline float haze_from_env(const char* haze, const char* removed) {
     float v = 1.0f;
     if (haze) v = std::strtof(haze, nullptr);

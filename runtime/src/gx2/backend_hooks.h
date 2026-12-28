@@ -14,12 +14,12 @@ namespace gx2 {
 using ShaderKeyMask = bool (*)(uint32_t reg, uint32_t& mask);
 
 // The mask for a register change: the backend's own (Backend::shader_key_mask), else Vulkan's with
-// WWHD_VK_SHADER_KEY_DIRTY=1; null: every change of a shader-relevant register counts. gx2_core.cpp
+// PMCS_VK_SHADER_KEY_DIRTY=1; null: every change of a shader-relevant register counts. gx2_core.cpp
 // picks it once, when the renderer runs.
 inline ShaderKeyMask pick_shader_key_mask(const render::Backend* backend) {
     if (!backend) return nullptr;
     if (backend->shader_key_mask) return backend->shader_key_mask;
-    const char* e = getenv("WWHD_VK_SHADER_KEY_DIRTY");
+    const char* e = getenv("PMCS_VK_SHADER_KEY_DIRTY");
     return backend->api == render::Api::Vulkan && e && !strcmp(e, "1") ? vulkan_shader_key_mask : nullptr;
 }
 

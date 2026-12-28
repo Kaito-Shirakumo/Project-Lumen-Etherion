@@ -1,5 +1,5 @@
-// Native renderer coverage counter (gx2/native_coverage.h). Decomp build, fast mode, WWHD_NATIVE_DRAW=ON only; debug,
-// off unless WWHD_NATIVE_COVERAGE is set.
+// Native renderer coverage counter (gx2/native_coverage.h). Decomp build, fast mode, PMCS_NATIVE_DRAW=ON only; debug,
+// off unless PMCS_NATIVE_COVERAGE is set.
 #include "gx2/native_coverage.h"
 #include "runtime.h"
 #include "fixed_seed.h"
@@ -35,7 +35,7 @@ uint64_t g_prevKey = 0, g_targetEpoch = 0, g_from = 3600, g_to = 3900, g_swap = 
 std::mutex g_mu;  // (operations come from more than one guest thread)
 FILE* g_out = nullptr;
 bool g_done = false;
-// WWHD_NATIVE_COVERAGE_WINDOWS=<from>-<to>,... (script frames, the clock of WWHD_TEST_WARP_AT): one file per window
+// PMCS_NATIVE_COVERAGE_WINDOWS=<from>-<to>,... (script frames, the clock of PMCS_TEST_WARP_AT): one file per window
 std::vector<std::pair<uint64_t, uint64_t>> g_win;
 size_t g_wi = 0;
 bool g_counting = false;
@@ -44,7 +44,7 @@ std::string g_base, g_place0;
 const char* const kOpNames[kOps] = {"draw", "list", "packet", "copy", "clear", "expand", "target", "calllist"};
 
 bool init() {
-    const char* e = std::getenv("WWHD_NATIVE_COVERAGE");
+    const char* e = std::getenv("PMCS_NATIVE_COVERAGE");
     if (!e || !*e) return false;
 #ifdef __APPLE__
     std::string s(e);
@@ -54,7 +54,7 @@ bool init() {
         std::sscanf(s.c_str() + k + 1, "%llu:%llu", &a, &b);
         s.resize(k);
     }
-    if (const char* w = std::getenv("WWHD_NATIVE_COVERAGE_WINDOWS")) {
+    if (const char* w = std::getenv("PMCS_NATIVE_COVERAGE_WINDOWS")) {
         for (const char* q = w; *q;) {
             char* end;
             const unsigned long long f = std::strtoull(q, &end, 10);

@@ -52,7 +52,7 @@ static float parse_scale(const char* e) {
     float f = e ? (float)atof(e) : 1.0f;
     return std::clamp(f > 0 ? f : 1.0f, 1.0f, 4.0f);
 }
-static std::atomic<float> g_res_requested{parse_scale(getenv("WWHD_RES_SCALE"))};
+static std::atomic<float> g_res_requested{parse_scale(getenv("PMCS_RES_SCALE"))};
 static float g_res_frame = g_res_requested.load();
 static void latch_aspect();  // render thread: the factor for this frame
 // dynamic resolution (dynres.h): render thread, the factor of the internal resolution for this frame.
@@ -72,10 +72,10 @@ void set_res_scale(float f) {
     LOG("[gfx] internal resolution %gx", g_res_requested.load());
 }
 void latch_res_scale() {
-    // test aid: WWHD_RES_SCALE_AT=frame:factor,... switches the factor at those frames
+    // test aid: PMCS_RES_SCALE_AT=frame:factor,... switches the factor at those frames
     static std::vector<std::pair<uint64_t, float>> at = [] {
         std::vector<std::pair<uint64_t, float>> v;
-        if (const char* e = getenv("WWHD_RES_SCALE_AT"))
+        if (const char* e = getenv("PMCS_RES_SCALE_AT"))
             for (char* p = (char*)e; *p;) {
                 uint64_t f = strtoull(p, &p, 10);
                 if (*p++ != ':') break;
@@ -119,7 +119,7 @@ static bool screen_shaped(const Surface* s) {
 }
 
 // the factor a render target gets. Shadow maps (depth arrays: the game's cascades) scale with the
-// internal resolution by default. WWHD_SHADOW_SCALE=n gives them their own factor; =1 keeps the
+// internal resolution by default. PMCS_SHADOW_SCALE=n gives them their own factor; =1 keeps the
 // console's 1024x1024, which uses far less GPU memory at 2x/3x. Issue #67: the hard, crawling
 // shadow edges at 2x in v0.2.6-v0.2.8 came mainly from the missing mip chains the game's
 // shadow-mask softening samples (restored in v0.2.9); since then both sizes give practically the
@@ -134,9 +134,9 @@ static float target_scale(const Surface* s) {
     // the half-size point-light buffer and its depth copy with Full-size torchlight: as many pixels as the
     // screen, so every pixel gets its own light instead of a neighbour's along silhouettes (gfx/area_sample.h)
     const float light = s->sizeClaim.size == gfx::TargetSize::Light && render::full_light() ? 2.0f : 1.0f;
-    static const float shadow = getenv("WWHD_SHADOW_SCALE") ? parse_scale(getenv("WWHD_SHADOW_SCALE")) : 0.0f;
+    static const float shadow = getenv("PMCS_SHADOW_SCALE") ? parse_scale(getenv("PMCS_SHADOW_SCALE")) : 0.0f;
     static const bool shadow_logged = [] {  // issue #67: show that the switch was picked up
-        if (shadow) LOG("[gfx] WWHD_SHADOW_SCALE=%g: shadow maps at %gx the console's 1024x1024", shadow, shadow);
+        if (shadow) LOG("[gfx] PMCS_SHADOW_SCALE=%g: shadow maps at %gx the console's 1024x1024", shadow, shadow);
         return true;
     }();
     (void)shadow_logged;
@@ -250,7 +250,7 @@ static Surface* rescale(Surface* s) {
         while (s->spares.size() > size_t(2)) { s->spares.pop_back(); g_spare_textures--; }
     }
     forget_texture_views();
-    if (getenv("WWHD_LOG_RESCALE"))
+    if (getenv("PMCS_LOG_RESCALE"))
         LOG("[gfx] rescaled %08X %ux%u fmt %X to %lux%lu (%s)", s->addr, s->width, s->height, s->format, (unsigned long)t.width,
             (unsigned long)t.height, reused ? "kept texture" : "new texture");
     return s;
@@ -473,7 +473,7 @@ Surface* find_or_create_surface(const SurfaceDesc& d, bool forRendering) {
             (unsigned long)s->fmt.pixel);
         return nullptr;
     }
-    if (forRendering && getenv("WWHD_LOG_RESCALE"))
+    if (forRendering && getenv("PMCS_LOG_RESCALE"))
         LOG("[gfx] render target %08X %ux%ux%u fmt %X%s -> %lux%lu", s->addr, s->width, s->height, s->slices, s->format,
             s->isDepth ? " depth" : "", (unsigned long)s->tex.width, (unsigned long)s->tex.height);
     Surface* raw = s.get();
@@ -592,7 +592,7 @@ uint64_t g_stat_full_checks, g_stat_uploads, g_stat_invalidates, g_stat_invalida
 // Companion mip chains: preserve AGL's own blurred levels instead of sampling only level 0.
 // Based on GreenNaugahyde/ZeldaWWHDRecompAndroid commit 73b54e1, adapted to Metal.
 static Surface* with_mip_chain(Surface* s, const SurfaceDesc& d) {
-    static const bool off = getenv("WWHD_NO_RT_MIPS") != nullptr;
+    static const bool off = getenv("PMCS_NO_RT_MIPS") != nullptr;
     if (off || !s || !s->tex || s->mips != 1 || d.mips <= 1 || s->fmt.depth || s->fmt.compressed ||
         s->fmt.kind != FormatInfo::FLOAT || s->tex.textureType != MTLTextureType2D || s->slices != 1) return s;
     uint32_t w = (uint32_t)s->tex.width, h = (uint32_t)s->tex.height, full = 1;
@@ -752,8 +752,8 @@ static void check_texture(Surface* s) {
             for (auto& [a, n] : ranges)
                 if (wwatch::written_since(a, n, s->watchStamp)) {
                     full = true;
-                    // debug: WWHD_LOG_TEXCHECK=1 logs textures re-checked because their pages were written
-                    static const bool log = getenv("WWHD_LOG_TEXCHECK") != nullptr;
+                    // debug: PMCS_LOG_TEXCHECK=1 logs textures re-checked because their pages were written
+                    static const bool log = getenv("PMCS_LOG_TEXCHECK") != nullptr;
                     static int logged = 0;
                     if (log && logged++ < 400)
                         LOG("[texcheck] frame %llu %08X %ux%u fmt %X mips %u: write at %08X+%X", (unsigned long long)R.frame, s->addr,
@@ -903,7 +903,7 @@ void upload_surface(Surface* s) {
             [&](uint32_t n, const uint8_t*& p, size_t& size) {
                 if (n >= levelsForCheck.size()) return false;
                 p = levelsForCheck[n].data(); size = levelsForCheck[n].size(); return true; });
-        static const bool logAll = getenv("WWHD_ARTISTIC_MIPS_LOG") && !strcmp(getenv("WWHD_ARTISTIC_MIPS_LOG"), "2");
+        static const bool logAll = getenv("PMCS_ARTISTIC_MIPS_LOG") && !strcmp(getenv("PMCS_ARTISTIC_MIPS_LOG"), "2");
         if (gfx::artistic_mips::log_enabled() && v.compared && (logAll || v.artistic || v.artistic != s->artisticMips)) {
             char diffs[160]; int n = 0;
             for (uint32_t l = v.firstLevel + 1; l < v.firstLevel + 1 + v.compared && n < (int)sizeof diffs - 8; ++l)
@@ -1078,8 +1078,8 @@ void copy_surface_impl(uint32_t srcAddr, uint32_t srcMip, uint32_t srcSlice, uin
         LatteAddrLib::SetupCachedSurfaceAddrInfo(&sci, srcSlice, 0, bpp, si.pitch, si.height, si.depth, 1, stm, false, (sswz >> 8) & 1, (sswz >> 9) & 3);
     if (Latte::TM_IsMacroTiled(dtm))
         LatteAddrLib::SetupCachedSurfaceAddrInfo(&dci, dstSlice, 0, bpp, di.pitch, di.height, di.depth, 1, dtm, false, (dswz >> 8) & 1, (dswz >> 9) & 3);
-    // debug: WWHD_COPYDBG=1 logs each CPU-path copy (destination range, time); see GX2CopySurface
-    static const bool dbg = getenv("WWHD_COPYDBG") != nullptr;
+    // debug: PMCS_COPYDBG=1 logs each CPU-path copy (destination range, time); see GX2CopySurface
+    static const bool dbg = getenv("PMCS_COPYDBG") != nullptr;
     if (dbg)
         LOG("[copydbg] exec cpu copy t=%.3f src %08X dst %08X..%08X (%ux%u fmt %X tm %u->%u)", timebase::now() / (double)timebase::kTicksPerSec,
             sbase, dbase, dbase + (uint32_t)di.surfSize, w, h, (uint32_t)s->format.value(), (uint32_t)stm, (uint32_t)dtm);

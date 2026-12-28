@@ -1,5 +1,6 @@
 #ifdef PMCS_CNFP01
 #include "pmcs_pacing.h"
+#include "savestate.h"
 #endif
 #include "vulkan_error.h"
 #include "gx2/gx2_cmd.h"
@@ -129,7 +130,7 @@ static float parse_scale(const char* e) {
     float f = e ? (float)atof(e) : 1.0f;
     return std::clamp(f > 0 ? f : 1.0f, 1.0f, 4.0f);
 }
-static std::atomic<float> g_res_requested{parse_scale(getenv("WWHD_RES_SCALE"))};
+static std::atomic<float> g_res_requested{parse_scale(getenv("PMCS_RES_SCALE"))};
 static float g_res_frame = g_res_requested.load();  // render thread: the factor for this frame
 static void latch_aspect();
 // dynamic resolution (dynres.h): render thread, the factor of the internal resolution for this frame.
@@ -137,9 +138,9 @@ static void latch_aspect();
 static float g_dyn_frame = 1.0f;
 static uint64_t g_spare_images = 0;  // images kept in Surface::spares (all surfaces)
 static void release_spares(Surface* s);
-static bool g_in_precreate=false;  // views made by precreate_levels (debug log WWHD_DYNRES_LOG_VIEWS: the others)
+static bool g_in_precreate=false;  // views made by precreate_levels (debug log PMCS_DYNRES_LOG_VIEWS: the others)
 static void log_view(const Surface* s,const char* kind) {
-    static const bool on=getenv("WWHD_DYNRES_LOG_VIEWS")!=nullptr;
+    static const bool on=getenv("PMCS_DYNRES_LOG_VIEWS")!=nullptr;
     if(on&&!g_in_precreate&&dynres::on())
         LOG("[dynres] view created at use: %s %08X %ux%u fmt %X image %ux%u",kind,s->addr,s->width,s->height,s->format,s->extent.width,s->extent.height);
 }
@@ -160,10 +161,10 @@ void set_res_scale(float f) {
     LOG("[gfx] internal resolution %gx", g_res_requested.load());
 }
 void latch_res_scale() {
-    // test aid: WWHD_RES_SCALE_AT=frame:factor,... switches the factor at those frames
+    // test aid: PMCS_RES_SCALE_AT=frame:factor,... switches the factor at those frames
     static std::vector<std::pair<uint64_t, float>> at = [] {
         std::vector<std::pair<uint64_t, float>> v;
-        if (const char* e = getenv("WWHD_RES_SCALE_AT"))
+        if (const char* e = getenv("PMCS_RES_SCALE_AT"))
             for (char* p = (char*)e; *p;) {
                 uint64_t f = strtoull(p, &p, 10);
                 if (*p++ != ':') break;
@@ -246,7 +247,7 @@ void stereo_target_halves(const Surface* s, bool& halfWidth, bool& halfHeight) {
 }
 
 // the factor a render target gets. Shadow maps (depth arrays: the game's cascades) scale with the
-// internal resolution by default. WWHD_SHADOW_SCALE=n gives them their own factor; =1 keeps the
+// internal resolution by default. PMCS_SHADOW_SCALE=n gives them their own factor; =1 keeps the
 // console's 1024x1024, which uses far less GPU memory at 2x/3x. Issue #67: the hard, crawling
 // shadow edges at 2x in v0.2.6-v0.2.8 came mainly from the missing mip chains the game's
 // shadow-mask softening samples (restored in v0.2.9); since then both sizes give practically the
@@ -261,9 +262,9 @@ static float target_scale(const Surface* s) {
     // the half-size point-light buffer and its depth copy with Full-size torchlight: as many pixels as the
     // screen, so every pixel gets its own light instead of a neighbour's along silhouettes (gfx/area_sample.h)
     const float light = s->sizeClaim.size == gfx::TargetSize::Light && render::full_light() ? 2.0f : 1.0f;
-    static const float shadow = getenv("WWHD_SHADOW_SCALE") ? parse_scale(getenv("WWHD_SHADOW_SCALE")) : 0.0f;
+    static const float shadow = getenv("PMCS_SHADOW_SCALE") ? parse_scale(getenv("PMCS_SHADOW_SCALE")) : 0.0f;
     static const bool shadow_logged = [] {  // issue #67: show that the switch was picked up
-        if (shadow) LOG("[gfx] WWHD_SHADOW_SCALE=%g: shadow maps at %gx the console's 1024x1024", shadow, shadow);
+        if (shadow) LOG("[gfx] PMCS_SHADOW_SCALE=%g: shadow maps at %gx the console's 1024x1024", shadow, shadow);
         return true;
     }();
     (void)shadow_logged;
@@ -399,7 +400,7 @@ uint64_t g_surface_struct_gen = 1;  // backend.h
 // sampler-reach limit and the per-level rebuild are from its v0.9.5 (b1993cf).
 static Surface* with_mip_chain(Surface* s, const SurfaceDesc& d, uint32_t maxLevels) {
   draw_locks::Guard locked(draw_locks::kSurfaces);  // (draw threads: a shared cache)
-    static const bool off = getenv("WWHD_NO_RT_MIPS") != nullptr;
+    static const bool off = getenv("PMCS_NO_RT_MIPS") != nullptr;
     uint32_t mips = d.mips;
     if (off || mips <= 1 || s->fmt.depth || s->fmt.compressed || s->fmt.kind != FormatInfo::FLOAT || s->imageType != VK_IMAGE_TYPE_2D || s->arrayLayers != 1 ||
         s->mips != 1 || !s->image)
@@ -412,8 +413,8 @@ static Surface* with_mip_chain(Surface* s, const SurfaceDesc& d, uint32_t maxLev
     // Only the levels the sampler reaches are built (its MAX_LOD plus one: linear mip filtering at a
     // whole LOD may still fetch the next level at weight 0). Each level is a blit and a barrier; tiled
     // GPUs drain on every one. The chain image keeps all levels (another sampler may reach further).
-    // WWHD_RT_MIPS_ALL=1: every level, as before.
-    static const bool allLevels = getenv("WWHD_RT_MIPS_ALL") != nullptr;
+    // PMCS_RT_MIPS_ALL=1: every level, as before.
+    static const bool allLevels = getenv("PMCS_RT_MIPS_ALL") != nullptr;
     const uint32_t need = allLevels ? mips : std::min(mips, std::max(maxLevels, 1u));
     static std::unordered_map<VkFormat, bool> blittable;
     auto bl = blittable.find(s->fmt.pixel);
@@ -428,7 +429,7 @@ static Surface* with_mip_chain(Surface* s, const SurfaceDesc& d, uint32_t maxLev
     // the game's own levels, and per level a key of what it is built from: the picture (level 0),
     // the game's own level, or the level below. The game renders its own downsampling chain a level
     // at a time and samples after each: only the levels from the first changed one on are built again.
-    // WWHD_RT_MIPS_WHOLE=1: every chain from level 0, as before.
+    // PMCS_RT_MIPS_WHOLE=1: every chain from level 0, as before.
     Surface* levels[16] = {};
     uint64_t keys[16] = {};
     keys[0] = s->writeSeq * 0x9E3779B97F4A7C15ull + 1;
@@ -453,7 +454,7 @@ static Surface* with_mip_chain(Surface* s, const SurfaceDesc& d, uint32_t maxLev
         s->mipChain = std::move(chain);
         s->mipChainLevels = 0;
     }
-    static const bool whole = getenv("WWHD_RT_MIPS_WHOLE") != nullptr;
+    static const bool whole = getenv("PMCS_RT_MIPS_WHOLE") != nullptr;
     uint32_t from = 0;  // the first level to build
     while (from < need && from < s->mipChainLevels && s->mipChainKey[from] == keys[from]) from++;
     if (from >= need) return c;
@@ -694,10 +695,10 @@ static SparseHashStats sparseStats;
 SparseHashStats sparse_hash_stats() { return sparseStats; }
 static uint64_t sparse_hash(Surface* s) {
     static const bool enabled = [] {
-        const char* value = getenv("WWHD_VK_SPARSE_HASH_MEMO");
+        const char* value = getenv("PMCS_VK_SPARSE_HASH_MEMO");
         return value && !strcmp(value,"1");
     }();
-    static const bool collectStats = getenv("WWHD_VK_STATS") != nullptr;
+    static const bool collectStats = getenv("PMCS_VK_STATS") != nullptr;
     if(!enabled && !collectStats) {
         // Keep the default path's original streaming loop, without diagnostics.
         uint64_t h = 0xcbf29ce484222325ull;
@@ -735,7 +736,7 @@ static uint64_t sparse_hash(Surface* s) {
         return hash;
     }
     static const bool largerMemo = [] {
-        const char* value = getenv("WWHD_VK_SPARSE_HASH_ENTRIES");
+        const char* value = getenv("PMCS_VK_SPARSE_HASH_ENTRIES");
         return value && !strcmp(value,"256");
     }();
     auto runMemo = [&](auto& memo) {
@@ -793,8 +794,13 @@ void create_surface_image(Surface* s, bool forRendering, VkExtent3D explicitExte
     bool cube=dim==Latte::E_DIM::DIM_CUBEMAP;
     s->imageType=oneD?VK_IMAGE_TYPE_1D:threeD?VK_IMAGE_TYPE_3D:VK_IMAGE_TYPE_2D;
     s->arrayLayers=threeD?1:s->slices;
+#ifdef PMCS_CNFP01
+    const bool cubeArray=R.enabledFeatures.imageCubeArray;
+#else
+    const bool cubeArray=s->slices>6;
+#endif
     s->viewType=threeD?VK_IMAGE_VIEW_TYPE_3D:oneD?(s->slices>1?VK_IMAGE_VIEW_TYPE_1D_ARRAY:VK_IMAGE_VIEW_TYPE_1D):
-        cube?(s->slices>6?VK_IMAGE_VIEW_TYPE_CUBE_ARRAY:VK_IMAGE_VIEW_TYPE_CUBE):
+        cube?(cubeArray?VK_IMAGE_VIEW_TYPE_CUBE_ARRAY:VK_IMAGE_VIEW_TYPE_CUBE):
         (s->slices>1?VK_IMAGE_VIEW_TYPE_2D_ARRAY:VK_IMAGE_VIEW_TYPE_2D);
     s->scale=forRendering&&!oneD&&!threeD&&!cube?target_scale(s):1.0f;
     s->dyn=forRendering&&!oneD&&!threeD&&!cube?target_dyn(s):1.0f;
@@ -855,7 +861,8 @@ void create_surface_image(Surface* s, bool forRendering, VkExtent3D explicitExte
         check_vk(vkBindImageMemory(R.device,s->image,s->memory,0),"bind image memory");
         VkImageViewCreateInfo viewInfo{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};viewInfo.image=s->image;
         viewInfo.viewType=s->viewType;viewInfo.format=s->fmt.pixel;
-        viewInfo.subresourceRange={VkImageAspectFlags(s->fmt.depth?VK_IMAGE_ASPECT_DEPTH_BIT:VK_IMAGE_ASPECT_COLOR_BIT),0,s->mips,0,s->arrayLayers};
+        viewInfo.subresourceRange={VkImageAspectFlags(s->fmt.depth?VK_IMAGE_ASPECT_DEPTH_BIT:VK_IMAGE_ASPECT_COLOR_BIT),0,s->mips,0,
+                                   s->viewType==VK_IMAGE_VIEW_TYPE_CUBE?6u:s->arrayLayers};
         check_vk(vkCreateImageView(R.device,&viewInfo,nullptr,&s->view),"create sampling image view");
         s->layout=VK_IMAGE_LAYOUT_UNDEFINED;s->use={};
         if(dynres::on()) { dynres::note_image();log_view(s,"IMAGE"); }
@@ -912,7 +919,14 @@ VkImageView sampled_texture_view(Surface* s,const uint32_t* texWords) {
     case Latte::E_DIM::DIM_2D:type=VK_IMAGE_VIEW_TYPE_2D;break;
     case Latte::E_DIM::DIM_2D_ARRAY:type=VK_IMAGE_VIEW_TYPE_2D_ARRAY;break;
     case Latte::E_DIM::DIM_3D:type=VK_IMAGE_VIEW_TYPE_3D;break;
-    case Latte::E_DIM::DIM_CUBEMAP:type=s->arrayLayers>6?VK_IMAGE_VIEW_TYPE_CUBE_ARRAY:VK_IMAGE_VIEW_TYPE_CUBE;break;
+    case Latte::E_DIM::DIM_CUBEMAP:
+#ifdef PMCS_CNFP01
+        // Match the decompiler's sampler type even for one cube.
+        type=R.enabledFeatures.imageCubeArray?VK_IMAGE_VIEW_TYPE_CUBE_ARRAY:VK_IMAGE_VIEW_TYPE_CUBE;
+#else
+        type=s->arrayLayers>6?VK_IMAGE_VIEW_TYPE_CUBE_ARRAY:VK_IMAGE_VIEW_TYPE_CUBE;
+#endif
+        break;
     default:exception_report::raise("Unsupported Vulkan sampled texture dimension");
     }
     bool oneD=type==VK_IMAGE_VIEW_TYPE_1D||type==VK_IMAGE_VIEW_TYPE_1D_ARRAY;
@@ -954,11 +968,11 @@ VkImageView make_sampled_view(Surface* s,uint32_t key) {
 // VK_FILTER_NEAREST would take, written with gl_FragDepth; stencil is copied one bit per pass (the
 // pass writes its bit where the source has it, the depth pass zeroes all bits), so no
 // VK_EXT_shader_stencil_export is needed. Devices that can blit keep the blit.
-// Test aid: WWHD_VK_DEPTH_COPY=draw draws scaled depth copies on every device (the renderer smoke test
-// forces it too); WWHD_VK_DEPTH_COPY=none takes neither the blit nor the draw for depth, which shows
+// Test aid: PMCS_VK_DEPTH_COPY=draw draws scaled depth copies on every device (the renderer smoke test
+// forces it too); PMCS_VK_DEPTH_COPY=none takes neither the blit nor the draw for depth, which shows
 // the last resort (clear_unscalable).
 DepthCopyOverride g_depthCopyOverride=[]{
-    const char* e=getenv("WWHD_VK_DEPTH_COPY");
+    const char* e=getenv("PMCS_VK_DEPTH_COPY");
     return !e?DepthCopyOverride::None:!strcmp(e,"draw")?DepthCopyOverride::Draw:!strcmp(e,"none")?DepthCopyOverride::Unsupported:DepthCopyOverride::None;
 }();
 enum class ScaledCopy { Blit, Draw, Unsupported };
@@ -977,7 +991,7 @@ static ScaledCopy scaled_copy_mode(const FormatInfo& fmt) {
         static std::vector<VkFormat> logged;
         if(std::find(logged.begin(),logged.end(),fmt.pixel)==logged.end()) {
             logged.push_back(fmt.pixel);
-            const char* why=blit?" (WWHD_VK_DEPTH_COPY)":"";
+            const char* why=blit?" (PMCS_VK_DEPTH_COPY)":"";
             if(mode==ScaledCopy::Draw)LOG("[gfx] Vulkan: format %d: scaled depth copies are drawn, not blitted%s",int(fmt.pixel),why);
             else LOG("[gfx] Vulkan: format %d can be neither blitted nor drawn%s; scaled copies of it are cleared or skipped",int(fmt.pixel),why);
         }
@@ -1000,6 +1014,9 @@ static bool eye_sized(const FormatInfo& fmt) {
 namespace {
 struct DepthCopyParams { float scaleX,scaleY;int32_t lastX,lastY;uint32_t bit; };
 struct DepthCopyResources {
+#ifdef PMCS_CNFP01
+    Buffer depthTransfer{};
+#endif
     VkDevice device=VK_NULL_HANDLE;
     VkDescriptorSetLayout descriptors=VK_NULL_HANDLE;
     VkPipelineLayout layout=VK_NULL_HANDLE;
@@ -1138,6 +1155,45 @@ static void draw_depth_copy(Surface* src,uint32_t srcLevel,uint32_t srcLayer,uin
     if(srcLevel>=src->mips||srcLayer+layers>src->arrayLayers||dstLayer+layers>dst->arrayLayers||!srcW||!srcH||!dstW||!dstH||
        dstW>dst->extent.width||dstH>dst->extent.height)
         exception_report::raise("Invalid Vulkan depth copy region");
+#ifdef PMCS_CNFP01
+    // A one-to-one D32 depth aspect and R32_SFLOAT have identical
+    // texel bits. Route through a device buffer to avoid sampling the
+    // depth attachment or using a second fragment pass on tile GPUs.
+    static const bool exact=[] {
+        const char* e=getenv("PMCS_VK_DEPTH_TRANSFER");
+        return e && !strcmp(e,"1");
+    }();
+    if (exact && toTexture && srcW==dstW && srcH==dstH && layers==1 &&
+        (src->fmt.pixel==VK_FORMAT_D32_SFLOAT_S8_UINT || src->fmt.pixel==VK_FORMAT_D32_SFLOAT) &&
+        (src->usage&VK_IMAGE_USAGE_TRANSFER_SRC_BIT) && (dst->usage&VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
+        end_encoder();
+        if (depthCopy.device && depthCopy.device!=R.device) depthCopy={};
+        depthCopy.device=R.device;
+        auto& scratch=depthCopy.depthTransfer;
+        const VkDeviceSize bytes=VkDeviceSize(srcW)*srcH*4;
+        if (scratch.size<bytes) {
+            auto replacement=create_buffer(bytes,VK_BUFFER_USAGE_TRANSFER_SRC_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                  VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            if (scratch.buffer) defer_buffer(scratch);
+            scratch=replacement;
+            LOG("[vulkan] exact D32 to R32 transfer %ux%u (frame %llu)",srcW,srcH,(unsigned long long)R.frame);
+        }
+        transition_image(src,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_READ_BIT);
+        transition_image(dst,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
+        transition_buffer(scratch,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
+        VkBufferImageCopy copy{};
+        copy.imageSubresource={VK_IMAGE_ASPECT_DEPTH_BIT,srcLevel,srcLayer,1};
+        copy.imageExtent={srcW,srcH,1};
+        auto cmd=command_buffer();
+        record::vkCmdCopyImageToBuffer(cmd,src->image,src->layout,scratch.buffer,1,&copy);
+        transition_buffer(scratch,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_READ_BIT);
+        copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,dstLayer,1};
+        record::vkCmdCopyBufferToImage(cmd,scratch.buffer,dst->image,dst->layout,1,&copy);
+        transition_image(src,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        transition_image(dst,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        return;
+    }
+#endif
     const FormatInfo& fmt=dst->fmt;
     VkPipeline depthPass=depth_copy_pipeline(fmt,false),bitPass=fmt.stencil?depth_copy_pipeline(fmt,true):VK_NULL_HANDLE;
     end_encoder();
@@ -2674,7 +2730,7 @@ static Surface* rescale(Surface* s) {
     s->layerViews=std::move(replacement.layerViews);s->sampledViews=std::move(replacement.sampledViews);
     s->mipChain=std::move(replacement.mipChain);s->mipChainLevels=0;
     s->extent=replacement.extent;s->layout=replacement.layout;s->use=replacement.use;s->usage=replacement.usage;s->createFlags=replacement.createFlags;s->scale=replacement.scale;s->dyn=replacement.dyn;s->ax=replacement.ax;s->ay=replacement.ay;s->sx=replacement.sx;s->sy=replacement.sy;
-    if(getenv("WWHD_LOG_RESCALE"))
+    if(getenv("PMCS_LOG_RESCALE"))
         LOG("[gfx] rescaled %08X %ux%u to %ux%u (%s)",s->addr,s->width,s->height,s->extent.width,s->extent.height,reused?"kept image":"new image");
     forget_texture_views();return s;
 }
@@ -2829,23 +2885,23 @@ static const CachedGuestLevel& level_in_guest(Surface* s,uint32_t level) {
     return cached;
 }
 static uint32_t mip_base(Surface* s,uint32_t level) { return level_in_guest(s,level).address; }
-// Texture staging (WWHD_VK_TEXTURE_STAGING): "ring" copies each level through the recording submission's
+// Texture staging (PMCS_VK_TEXTURE_STAGING): "ring" copies each level through the recording submission's
 // upload arena (backend.cpp allocate_upload; reused once that submission's fence completes) when it fits in
 // a block the arena already has and the submission's texture staging stays within
-// WWHD_VK_TEXTURE_STAGING_MB (default 16); anything else, and "buffer" (the default), gets its own staging
+// PMCS_VK_TEXTURE_STAGING_MB (default 16); anything else, and "buffer" (the default), gets its own staging
 // buffer, freed after the submission. Idea after aurora's per-frame staging (MIT; lib/gfx/texture.cpp,
 // recording.cpp); no code taken.
 int g_texture_staging_override=-1;
 uint64_t g_stat_staging_ring, g_stat_staging_ring_bytes, g_stat_staging_buffers, g_stat_staging_buffer_bytes;
 static UploadSlice texture_staging_slice(const Surface* s,size_t size) {
-    static const bool ring=[]{const char* e=getenv("WWHD_VK_TEXTURE_STAGING");
-        if(e&&*e)LOG("[vulkan] texture staging: %s (WWHD_VK_TEXTURE_STAGING=%s)",strcmp(e,"ring")?"own buffers":"upload arena",e);
+    static const bool ring=[]{const char* e=getenv("PMCS_VK_TEXTURE_STAGING");
+        if(e&&*e)LOG("[vulkan] texture staging: %s (PMCS_VK_TEXTURE_STAGING=%s)",strcmp(e,"ring")?"own buffers":"upload arena",e);
 #ifdef PMCS_CNFP01
         return !e || !*e || !strcmp(e,"ring");}();
 #else
         return e&&!strcmp(e,"ring");}();
 #endif
-    static const VkDeviceSize budget=[]{const char* e=getenv("WWHD_VK_TEXTURE_STAGING_MB");
+    static const VkDeviceSize budget=[]{const char* e=getenv("PMCS_VK_TEXTURE_STAGING_MB");
         return VkDeviceSize(e&&*e?std::max(0,atoi(e)):16)<<20;}();
     if(!(g_texture_staging_override<0?ring:g_texture_staging_override==1)||R.textureStagingBytes+size>budget)return UploadSlice{};
     // copy offsets: a multiple of the texel block size and of 4 (Vulkan's bufferOffset rules)
@@ -2856,10 +2912,10 @@ static UploadSlice texture_staging_slice(const Surface* s,size_t size) {
     return slice;
 }
 // ---------------------------------------------------------------- texture budget
-// WWHD_VK_TEXTURE_BUDGET=1: the images of textures the CPU wrote at the guest size (never of surfaces the GPU wrote:
+// PMCS_VK_TEXTURE_BUDGET=1: the images of textures the CPU wrote at the guest size (never of surfaces the GPU wrote:
 // their only copy is the image) are released, least recently looked up first, while their bytes exceed the budget
-// (WWHD_VK_TEXTURE_BUDGET_MB, default a quarter of the device's memory budget, VK_EXT_memory_budget), and with
-// WWHD_VK_TEXTURE_IDLE_FRAMES=n also once unused for n frames. Textures looked up in the last WWHD_VK_TEXTURE_PIN_FRAMES
+// (PMCS_VK_TEXTURE_BUDGET_MB, default a quarter of the device's memory budget, VK_EXT_memory_budget), and with
+// PMCS_VK_TEXTURE_IDLE_FRAMES=n also once unused for n frames. Textures looked up in the last PMCS_VK_TEXTURE_PIN_FRAMES
 // (default 3) frames are pinned. A released texture keeps its Surface (every pointer to it stays valid); its next
 // lookup makes the image again and uploads it from guest memory. Release goes through destroy_surface_image (the
 // image is freed when the submissions using it have finished). Idea after aurora's byte-budget LRU with pinning and
@@ -2909,14 +2965,14 @@ uint64_t trim_textures(uint64_t idle, uint64_t& released) {
     return bytes;
 }
 void texture_budget_step() {
-    // the policy (texture_budget.h): off on the desktop unless WWHD_VK_TEXTURE_BUDGET=1, on by default on Android
+    // the policy (texture_budget.h): off on the desktop unless PMCS_VK_TEXTURE_BUDGET=1, on by default on Android
 #ifdef __ANDROID__
     constexpr bool android = true;
 #else
     constexpr bool android = false;
 #endif
     extern uint64_t vulkan_device_memory_budget();
-    static const char* envOn = getenv("WWHD_VK_TEXTURE_BUDGET");
+    static const char* envOn = getenv("PMCS_VK_TEXTURE_BUDGET");
     static const uint64_t ram = [] {  // (the Android policy's budget only)
 #ifdef __ANDROID__
         const long pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGESIZE);
@@ -2929,16 +2985,16 @@ void texture_budget_step() {
     const texture_budget::Policy p = texture_budget::policy(android, envOn, deviceBudget, ram, memory_trim::headroom_mb());
     if (!p.on || R.frame % p.every) return;
     static const uint64_t budget = [&] {
-        const char* e = getenv("WWHD_VK_TEXTURE_BUDGET_MB");
+        const char* e = getenv("PMCS_VK_TEXTURE_BUDGET_MB");
         const uint64_t bytes = e && *e ? uint64_t(std::max(0, atoi(e))) << 20 : p.budget;
-        LOG("[vulkan] texture budget: %.0f MiB (WWHD_VK_TEXTURE_BUDGET_MB=%s), unused for %llu frames released%s",
+        LOG("[vulkan] texture budget: %.0f MiB (PMCS_VK_TEXTURE_BUDGET_MB=%s), unused for %llu frames released%s",
             bytes / 1048576.0, e && *e ? e : (android ? "max(RAM / 10, 384 MiB)" : "a quarter of the device budget"),
-            (unsigned long long)p.idle, android ? " (Android default; WWHD_VK_TEXTURE_BUDGET=0 off)" : "");
+            (unsigned long long)p.idle, android ? " (Android default; PMCS_VK_TEXTURE_BUDGET=0 off)" : "");
         return bytes;
     }();
-    static const char* idleEnv = getenv("WWHD_VK_TEXTURE_IDLE_FRAMES");
+    static const char* idleEnv = getenv("PMCS_VK_TEXTURE_IDLE_FRAMES");
     const uint64_t idle = idleEnv && *idleEnv ? uint64_t(std::max(0, atoi(idleEnv))) : p.idle;
-    static const uint64_t pin = [&] { const char* e = getenv("WWHD_VK_TEXTURE_PIN_FRAMES"); return e && *e ? uint64_t(std::max(1, atoi(e))) : p.pin; }();
+    static const uint64_t pin = [&] { const char* e = getenv("PMCS_VK_TEXTURE_PIN_FRAMES"); return e && *e ? uint64_t(std::max(1, atoi(e))) : p.pin; }();
     static bool wasTight = false;
     if (const bool tight = android && idle == texture_budget::kAndroidPin && !(idleEnv && *idleEnv); tight != wasTight) {
         wasTight = tight;
@@ -3529,8 +3585,8 @@ void invalidate_surface_cache(decltype(Renderer::surfaces)& surfaces,
 #endif
         s->dirty=true;s->lastCheckedFrame=~0ull;++g_stat_invalidated_surfaces;
     };
-    // WWHD_VK_INVALIDATE_INDEX=0: walk every surface (the previous way)
-    static const bool indexed=[]{const char* e=getenv("WWHD_VK_INVALIDATE_INDEX");return !e||strcmp(e,"0")!=0;}();
+    // PMCS_VK_INVALIDATE_INDEX=0: walk every surface (the previous way)
+    static const bool indexed=[]{const char* e=getenv("PMCS_VK_INVALIDATE_INDEX");return !e||strcmp(e,"0")!=0;}();
     if(!indexed) {
         for(auto& [base,s]:surfaces) if(invalidation_hits(s.get(),base,addr,end)) mark(s.get());
         return;
@@ -3551,9 +3607,9 @@ void invalidate_surface_cache(decltype(Renderer::surfaces)& surfaces,
         x->index.build(std::move(entries));
         x->gen=g_surface_set_gen;x->size=surfaces.size();
     }
-    // WWHD_VK_INVALIDATE_VERIFY=1 (diagnostics): every surface the full walk would reset must be in the
+    // PMCS_VK_INVALIDATE_VERIFY=1 (diagnostics): every surface the full walk would reset must be in the
     // index's answer
-    static const bool verify=getenv("WWHD_VK_INVALIDATE_VERIFY")!=nullptr;
+    static const bool verify=getenv("PMCS_VK_INVALIDATE_VERIFY")!=nullptr;
     if(verify) {
         static uint64_t checks=0,misses=0;
         std::vector<Surface*> found;
@@ -3573,12 +3629,233 @@ void invalidate_surface_cache(decltype(Renderer::surfaces)& surfaces,
         if(invalidation_hits(p.first,p.second,addr,end)) mark(p.first);
     });
 }
+#ifdef PMCS_CNFP01
+void shutdown_depth_transfer() {
+    auto& b=depthCopy.depthTransfer;
+    if (b.buffer && depthCopy.device==R.device) {
+        vkDestroyBuffer(R.device,b.buffer,nullptr);
+        vkFreeMemory(R.device,b.memory,nullptr);
+    }
+    b={};
+}
+#endif
+#ifdef PMCS_CNFP01
+// TEX1 records layout only. Pixel data comes from restored MEM2, including
+// the original tiled mip levels. Never serialize host image/view handles.
+namespace {
+constexpr unsigned textureWords=9;
+bool warmable(const SurfaceDesc& d, uint64_t& budget) {
+    if (d.dim!=1 || d.slices!=1 || d.isDepth || !d.width || !d.height ||
+        d.width>4096 || d.height>4096 || !d.pitch || d.pitch>8192 ||
+        !d.mips || d.mips>13 || d.tileMode>15 || (d.swizzle&~0x700u) ||
+        (d.format&~0xfffu) || format_info(d.format,false).pixel==VK_FORMAT_UNDEFINED ||
+        (d.addr&255) || (d.mips>1 && (!d.mipAddr || (d.mipAddr&255)))) return false;
+    Surface probe;
+    probe.addr=d.addr; probe.mipAddr=d.mipAddr; probe.format=d.format;
+    probe.width=d.width; probe.height=d.height; probe.pitch=d.pitch;
+    probe.mips=d.mips; probe.tileMode=d.tileMode; probe.swizzle=d.swizzle;
+    uint64_t bytes=0;
+    for (unsigned i=0;i<d.mips;++i) {
+        if (i && (std::max(d.width,d.height)>>i)==0) return false;
+        uint64_t base=mip_base(&probe,i), size=guest_info(&probe,i).surfSize;
+        if (!size || base<mem::kMem2Start || base+size>mem::kMem2End) return false;
+        bytes+=size;
+    }
+    if (bytes>budget) return false;
+    budget-=bytes;
+    return true;
+}
+SurfaceDesc read_layout(ss::Reader& r) {
+    SurfaceDesc d{};
+    d.addr=r.u32(); d.mipAddr=r.u32(); d.width=r.u32(); d.height=r.u32();
+    d.pitch=r.u32(); d.mips=r.u32(); d.format=r.u32(); d.tileMode=r.u32(); d.swizzle=r.u32();
+    return d;
+}
+constexpr uint64_t warmBudget=384ull<<20;
+}
+void save_guest_textures(ss::Writer& w) {
+    uint64_t budget=warmBudget;
+    for (auto& [addr,s]:R.surfaces) {
+        if (!s->image || s->gpuWritten || !s->watched || s->evicted || s->isDepth ||
+            s->dim!=1 || s->slices!=1 || R.frame-s->lastUsedFrame>120) continue;
+        SurfaceDesc d{};
+        d.addr=addr; d.mipAddr=s->mipAddr; d.width=s->width; d.height=s->height;
+        d.pitch=s->pitch; d.mips=s->mips; d.format=s->format; d.tileMode=s->tileMode; d.swizzle=s->swizzle;
+        if (!warmable(d,budget)) continue;
+        for (auto v:{d.addr,d.mipAddr,d.width,d.height,d.pitch,d.mips,d.format,d.tileMode,d.swizzle}) w.u32(v);
+        if (w.b.size()>=16384*textureWords*4) break;
+    }
+    LOG("[savestate] saved %zu guest texture layouts",w.b.size()/(textureWords*4));
+}
+bool check_guest_textures(ss::Reader r) {
+    uint64_t budget=warmBudget;
+    if (!r.ok || (r.e-r.p)%(textureWords*4) || r.e-r.p>16384*textureWords*4) return false;
+    while (r.p<r.e) if (!warmable(read_layout(r),budget)) return false;
+    return r.ok;
+}
+void load_guest_textures(ss::Reader r) {
+    unsigned count=0;
+    uint64_t batch=0;
+    while (r.p<r.e) {
+        auto d=read_layout(r);
+        auto* s=find_or_create_surface(d,false);
+        if (!s || s->gpuWritten || (s->watched && !s->dirty && !s->evicted)) continue;
+        upload_surface(s);
+        ++count;
+        batch+=s->dataSize;
+        if (batch>=(32ull<<20)) { flush(); batch=0; }
+    }
+    if (batch) flush();
+    LOG("[savestate] preloaded %u additional guest textures",count);
+}
+// CNFP01 keeps small tiled R8 paint masks in MEM2. Only the GPU has
+// their current pixels. Serialize at guest size, independently of scale.
+// The MSK1 body is a sorted address table followed by 4096 bytes per mask.
+namespace {
+constexpr uint32_t maskBytes=64*64;
+bool paper_mask(const Surface& s) {
+    return s.addr>=mem::kMem2Start && s.addr<=mem::kMem2End-maskBytes &&
+        s.format==1 && s.tileMode==4 && s.dim==1 && s.width==64 && s.height==64 &&
+        s.slices==1 && s.mips==1 && !s.isDepth;
+}
+VkBufferImageCopy mask_copy(uint32_t i) {
+    VkBufferImageCopy c{};
+    c.bufferOffset=VkDeviceSize(i)*maskBytes;
+    c.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+    c.imageExtent={64,64,1};
+    return c;
+}
+Surface* mask_size(Surface* s,Surface& scratch) {
+    if (s->extent.width==64 && s->extent.height==64) return s;
+    if (!scratch.image) {
+        scratch.width=scratch.height=scratch.pitch=64;
+        scratch.format=1;
+        scratch.fmt=s->fmt;
+        create_surface_image(&scratch,false);
+    }
+    return &scratch;
+}
+}
+void save_paper_masks(ss::Writer& w) {
+    std::vector<Surface*> masks;
+    for (auto& [addr,s]:R.surfaces)
+        if (s->gpuWritten && s->image && paper_mask(*s)) masks.push_back(s.get());
+    std::sort(masks.begin(),masks.end(),[](auto* a,auto* b){return a->addr<b->addr;});
+    w.u32(uint32_t(masks.size()));
+    if (masks.empty()) return;
+    for (auto* s:masks) w.u32(s->addr);
+    end_encoder();
+    Surface scratch;
+    auto b=create_readback_buffer(masks.size()*maskBytes);
+    try {
+        for (uint32_t i=0;i<masks.size();++i) {
+            auto* src=mask_size(masks[i],scratch);
+            if (src==&scratch) resample(masks[i],src,1);
+            transition_image(src,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_READ_BIT);
+            auto copy=mask_copy(i);
+            record::vkCmdCopyImageToBuffer(command_buffer(),src->image,src->layout,b.buffer,1,&copy);
+            transition_image(src,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        }
+        derive_dependency(b.use,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
+        transition_buffer(b,VK_PIPELINE_STAGE_HOST_BIT,VK_ACCESS_HOST_READ_BIT);
+        flush();
+        w.bytes(b.mapped,masks.size()*maskBytes);
+        LOG("[savestate] saved %zu GPU paint masks",masks.size());
+    } catch (...) { defer_buffer(b); destroy_surface_image(&scratch); throw; }
+    defer_buffer(b);
+    destroy_surface_image(&scratch);
+}
+bool check_paper_masks(ss::Reader r) {
+    auto n=r.u32();
+    if (!r.ok || n>16384 || size_t(r.e-r.p)!=size_t(n)*(4+maskBytes)) return false;
+    uint32_t last=0;
+    for (uint32_t i=0;i<n;++i) {
+        const auto addr=r.u32();
+        if (addr<mem::kMem2Start || addr>mem::kMem2End-maskBytes || addr<=last || (addr&255)) return false;
+        last=addr;
+    }
+    return r.ok;
+}
+void load_paper_masks(ss::Reader r) {
+    // Already bounded and checked before any guest memory was changed.
+    const auto n=r.u32();
+    if (!n) return;
+    // The address-only form is synthesized internally for legacy saves.
+    // 0xff is the fully colored mask observed at zone initialization.
+    const bool legacy=size_t(r.e-r.p)==4u*n;
+    end_encoder();
+    auto b=create_buffer(VkDeviceSize(n)*maskBytes,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (legacy) memset(b.mapped,255,n*maskBytes);
+    else memcpy(b.mapped,r.p+4*n,n*maskBytes);
+    unsigned restored=0;
+    Surface scratch;
+    try {
+        for (uint32_t i=0;i<n;++i) {
+            SurfaceDesc d{};
+            d.addr=r.u32(); d.width=d.height=64; d.pitch=128; d.tileMode=4; d.format=1;
+            auto* s=find_or_create_surface(d,true);
+            if (legacy && s->gpuWritten) continue;
+            ++restored;
+            auto* dst=mask_size(s,scratch);
+            transition_image(dst,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
+            auto copy=mask_copy(i);
+            record::vkCmdCopyBufferToImage(command_buffer(),b.buffer,dst->image,dst->layout,1,&copy);
+            if (dst==&scratch) resample(dst,s,1);
+            transition_image(s,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            mark_gpu_written(s);
+            s->dirty=false;
+        }
+        LOG("[savestate] %s %u GPU paint masks",legacy?"initialized legacy":"restored",restored);
+    } catch (...) { defer_buffer(b); destroy_surface_image(&scratch); throw; }
+    defer_buffer(b);
+    destroy_surface_image(&scratch);
+}
+#endif
 void ss_reset_surfaces() {
     gamepad_backdrop_reset();
     R.mainDepthAddr = 0;
     bgshaders::tracker().forget();
     ++g_surface_epoch;J3D_STRUCT
     reset_ao_private_cache();
-    for(auto& [addr,s]:R.surfaces){s->guestLayout.reset();s->dirty=true;s->lastCheckedFrame=~0ull;}
+#ifdef PMCS_CNFP01
+    end_encoder();
+    pendingUploads.clear();
+    { std::lock_guard lock(archiveLock); readyArchives.clear(); }
+    { std::lock_guard lock(vertexLock); vertexRanges.clear(); }
+    unsigned refreshed=0;
+    uint64_t batch=0;
+#endif
+    for(auto& [addr,s]:R.surfaces) {
+#ifdef PMCS_CNFP01
+        // Legacy states have no GPU section. Leave live targets owned by
+        // Vulkan. A new snapshot replaces the persistent masks below.
+        s->mipChainLevels=0;
+        s->passReadyFor=0;
+        if (s->gpuWritten) continue;
+        const bool resident=s->image && !s->evicted && s->watched;
+#endif
+        s->guestLayout.reset();
+        s->dirty=true;
+        s->lastCheckedFrame=~0ull;
+#ifdef PMCS_CNFP01
+        s->writeSeq=s->writtenBackSeq=0;
+        s->watched=false;
+        s->watchStamp=0;
+        s->contentHash=s->sparseHash=0;
+        // Refill in place while the guest is stopped. Keep image views valid
+        // and bound staging memory even when a whole zone is resident.
+        if (resident) {
+            upload_surface(s.get());
+            ++refreshed;
+            batch+=s->dataSize;
+            if (batch>=(32ull<<20)) { flush(); batch=0; }
+        }
+#endif
+    }
+#ifdef PMCS_CNFP01
+    if (batch) flush();
+    if (refreshed) LOG("[savestate] Vulkan: reuploaded %u resident guest textures, retained GPU targets",refreshed);
+#endif
 }
 } // namespace gfxvk

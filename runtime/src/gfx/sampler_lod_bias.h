@@ -35,7 +35,7 @@ inline float levels(uint32_t word1) { return static_cast<float>(raw(word1)) / 64
 constexpr float kHostMin = -16.0f, kHostMax = 15.984375f;
 inline float host(uint32_t word1) { return std::clamp(levels(word1), kHostMin, kHostMax); }
 
-// WWHD_LOD_BIAS=off drops it on Apple, as before (for comparisons); the shaders still declare it.
+// PMCS_LOD_BIAS=off drops it on Apple, as before (for comparisons); the shaders still declare it.
 // Native Vulkan always uses mipLodBias.
 enum class Mode { Shader, Off };
 inline Mode parse_mode(const char* value) {
@@ -45,7 +45,7 @@ inline Mode parse_mode(const char* value) {
     return Mode::Shader;
 }
 inline Mode mode() {
-    static const Mode m = parse_mode(std::getenv("WWHD_LOD_BIAS"));
+    static const Mode m = parse_mode(std::getenv("PMCS_LOD_BIAS"));
     return m;
 }
 

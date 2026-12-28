@@ -18,7 +18,7 @@
 // runtime/src/vk/vk_draw.cpp "compile journal", main.cpp), MPL-2.0; here at the Vulkan entry points (loader.cpp) and
 // glslang (shader_compiler.cpp), so every compile path of this renderer is covered.
 //
-// Test only: WWHD_TEST_COMPILE_CRASH=<type>:<hex id> aborts while compiling that one (as a driver would); id 0: the
+// Test only: PMCS_TEST_COMPILE_CRASH=<type>:<hex id> aborts while compiling that one (as a driver would); id 0: the
 // first one of that type not left out already. Types: 1 shader module, 2 pipeline, 3 glslang.
 #pragma once
 #include <cstddef>

@@ -1,4 +1,4 @@
-// Cloud research prototype (off by default; WWHD_CLOUDS_PROTO=sdf|volume|hide).
+// Cloud research prototype (off by default; PMCS_CLOUDS_PROTO=sdf|volume|hide).
 //
 // The game's sky clouds (vrkumo) are drawn by drawVrkumo (02575B6C): 3 layers x up to 100 camera-facing
 // textured quads on a sphere at the far plane, one draw each, positions from g_env_light.mpVrkumoPacket
@@ -30,10 +30,10 @@ void (*g_on_end)() = nullptr;
 static Snapshot g_ring[kRing];
 static std::atomic<uint32_t> g_seq{0};
 
-// research override: WWHD_CLOUDS_PROTO=sdf|volume|combo|hide|mark (-1: none, the Cloud style setting decides)
+// research override: PMCS_CLOUDS_PROTO=sdf|volume|combo|hide|mark (-1: none, the Cloud style setting decides)
 static int env_mode() {
     static const int m = [] {
-        const char* e = getenv("WWHD_CLOUDS_PROTO");
+        const char* e = getenv("PMCS_CLOUDS_PROTO");
         if (!e || !*e) return -1;
         if (!strcmp(e, "0") || !strcmp(e, "off")) return (int)kOff;
         if (!strcmp(e, "volume")) return (int)kVolume;
@@ -88,7 +88,7 @@ static bool take(Snapshot& s) {
     s.count = (int32_t)ld32(kEnvLight + 0xA90 - 4);  // mVrkumoCount (+0xA8C)
     s.curTime = ldf(kEnvLight + 0x1020);
     s.phase = ldf(packet + 0x11D4);
-    if (getenv("WWHD_CLOUDS_STORMPOINT")) {  // research: the sea storm point and radius (room 9 rule)
+    if (getenv("PMCS_CLOUDS_STORMPOINT")) {  // research: the sea storm point and radius (room 9 rule)
         static int n = 0;
         if (n++ % 600 == 0)
             LOG("[clouds] storm point %.0f %.0f %.0f radius %.0f, eye %.0f %.0f %.0f", ldf(GD(0x104775B0)), ldf(GD(0x104775B4)),
@@ -118,7 +118,7 @@ static bool take(Snapshot& s) {
         if (!valid[i]) continue;
         // a world size per cloud slot (the game's card sizes are angular, meant for the far sky): 1200..2500
         // units, a little larger in stronger weather
-        static const float sizeK = getenv("WWHD_CLOUD_SHADOW_SIZE") ? (float)atof(getenv("WWHD_CLOUD_SHADOW_SIZE")) : 0.55f;
+        static const float sizeK = getenv("PMCS_CLOUD_SHADOW_SIZE") ? (float)atof(getenv("PMCS_CLOUD_SHADOW_SIZE")) : 0.55f;
         uint32_t h = (uint32_t)i * 2654435761u;
         h ^= h >> 13;
         float r = (1200.0f + 1300.0f * (float)(h & 0xFFFF) / 65535.0f) * (1.0f + 0.4f * s.strength) * sizeK;
@@ -143,11 +143,11 @@ static bool take(Snapshot& s) {
 
 using namespace cloud_proto;
 
-// research / parity gate: WWHD_CLOUDS_STATELOG=1 logs a digest of the game's sky-cloud state (read-only)
+// research / parity gate: PMCS_CLOUDS_STATELOG=1 logs a digest of the game's sky-cloud state (read-only)
 // every 30 logic steps counted from the last full save-state load (so two runs line up even when the
 // load lands at a different frame), and every 30 calls before any load
 static void state_log() {
-    static const bool on = getenv("WWHD_CLOUDS_STATELOG") != nullptr;
+    static const bool on = getenv("PMCS_CLOUDS_STATELOG") != nullptr;
     if (!on) return;
     static uint64_t calls = 0, lastStep = ~0ull;
     calls++;

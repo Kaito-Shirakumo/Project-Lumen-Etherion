@@ -29,13 +29,13 @@ void loaded(const uint8_t* payload) {
         g_fresh_seen[f] = false;
         if (!g_saved[f].empty()) LOG("[appearance] save file %zu: %s", f + 1, to_text(g_saved[f]).c_str());
     }
-    if (const char* env = getenv("WWHD_LINK_APPEARANCE")) {  // test aid: as if every file had it saved
+    if (const char* env = getenv("PMCS_LINK_APPEARANCE")) {  // test aid: as if every file had it saved
         Look l;
         if (from_text(env, l)) {
             for (size_t f = 0; f < 3; f++) g_saved[f] = g_live[f] = l;
             LOG("[appearance] test look for every save file: %s", to_text(l).c_str());
         } else {
-            LOG("[appearance] WWHD_LINK_APPEARANCE: not a look (\"hair=FFEF10,tunic=E52B36\")");
+            LOG("[appearance] PMCS_LINK_APPEARANCE: not a look (\"hair=FFEF10,tunic=E52B36\")");
         }
     }
 }

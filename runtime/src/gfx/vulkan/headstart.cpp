@@ -1,7 +1,7 @@
 #include "atomic_temporary.h"
 // Offline replay of backend-neutral GX2 shader records from shaderprep.py.
 // Metal pipeline recipes (type 2) are guest-level (the two shaders by the Metal renderer's keys, target formats,
-// blend, write mask, vertex strides): with WWHD_VK_METAL_RECIPES=1 the draw state they describe is rebuilt from
+// blend, write mask, vertex strides): with PMCS_VK_METAL_RECIPES=1 the draw state they describe is rebuilt from
 // their shaders' recorded register states and turned into Vulkan pipelines by the live derivation (draw.cpp
 // derive_guest_pipeline_recipe), in the head start's (first-use) order. Idea after aurora's backend-neutral
 // pipeline cache (MIT; lib/gfx/pipeline_cache.cpp); no code taken.
@@ -34,7 +34,7 @@
 namespace gfxvk {
 namespace {
 struct Recording {
-  const std::optional<std::string> pathStorage = path_environment_utf8("WWHD_VK_RECIPE_RECORD");
+  const std::optional<std::string> pathStorage = path_environment_utf8("PMCS_VK_RECIPE_RECORD");
   const char* path = pathStorage ? pathStorage->c_str() : nullptr;
   std::mutex mutex;
   std::vector<std::pair<uint32_t, std::vector<uint8_t>>> records;
@@ -84,7 +84,7 @@ struct MetalPipelineRecipe {
 };
 static_assert(sizeof(MetalPipelineRecipe) == 168);
 bool metal_recipes_enabled() {
-  static const bool on = [] { const char* e = std::getenv("WWHD_VK_METAL_RECIPES"); return e && !std::strcmp(e, "1"); }();
+  static const bool on = [] { const char* e = std::getenv("PMCS_VK_METAL_RECIPES"); return e && !std::strcmp(e, "1"); }();
   return on;
 }
 // The registers of a draw with the recipe's two shaders: the pixel shader's recorded state, with the vertex stage's
@@ -197,10 +197,10 @@ void save_headstart_recording() {
 }
 
 int warm_headstart_shaders() {
-  const auto override = path_environment_utf8("WWHD_HEADSTART");
+  const auto override = path_environment_utf8("PMCS_HEADSTART");
   const std::string path = override ? *override : config::game_dir + "/shadercache/headstart.bin";
   if (path == "0") {
-    std::fprintf(stderr, "[vulkan headstart] disabled by WWHD_HEADSTART=0\n");
+    std::fprintf(stderr, "[vulkan headstart] disabled by PMCS_HEADSTART=0\n");
     return 1;
   }
   try {
@@ -224,12 +224,12 @@ int warm_headstart_shaders() {
     }
     ProgramPool pool;
     std::array<uint32_t, 0x10000> regs{};
-    // WWHD_VK_METAL_RECIPES: the Metal pipeline recipes in file order, and where each Metal-keyed known shader is
+    // PMCS_VK_METAL_RECIPES: the Metal pipeline recipes in file order, and where each Metal-keyed known shader is
     const bool metalOn = metal_recipes_enabled();
     std::vector<MetalPipelineRecipe> metalRecipes;
     std::unordered_map<uint64_t, long> metalShaders;
-    std::unordered_map<long, size_t> metalShaderRecords;  // file offset -> shader record (WWHD_HEADSTART_MAP)
-    static FILE* map = [] { const auto p = path_environment_utf8("WWHD_HEADSTART_MAP"); return p && !p->empty() ? open_utf8_file(*p, "w") : nullptr; }();
+    std::unordered_map<long, size_t> metalShaderRecords;  // file offset -> shader record (PMCS_HEADSTART_MAP)
+    static FILE* map = [] { const auto p = path_environment_utf8("PMCS_HEADSTART_MAP"); return p && !p->empty() ? open_utf8_file(*p, "w") : nullptr; }();
     std::vector<std::shared_ptr<PipelineRecipe>> portable;
     size_t known = 0, speculative = 0, failed = 0, metalPipelines = 0, vulkanPipelines = 0, skippedPipelines = 0;
     uint64_t count = 0, rawBytes = 0;
@@ -268,8 +268,8 @@ int warm_headstart_shaders() {
       if (type == 4) { ++vulkanPipelines; continue; } // Owned startup worker validates/compiles these.
       const auto record = decode_headstart_shader_record(raw, type);
       const bool vertex = record.vertex;
-      // debug: WWHD_HEADSTART_MAP=file lists per shader record (in file order) the shader it translates to
-      // ("V <record> <vertex> <pipeline id or 0 when it failed> <variant key>"), and with WWHD_VK_METAL_RECIPES=1
+      // debug: PMCS_HEADSTART_MAP=file lists per shader record (in file order) the shader it translates to
+      // ("V <record> <vertex> <pipeline id or 0 when it failed> <variant key>"), and with PMCS_VK_METAL_RECIPES=1
       // per Metal recipe (in file order) the records its two shaders came from and the Vulkan pipeline it gives
       // ("D <recipe> <pixel record> <vertex record> <pipeline key hash>", -1 and 0 when it gives none),
       // for template distilling
@@ -319,8 +319,8 @@ int warm_headstart_shaders() {
       const vk::Shader* shader = nullptr;
       try { shader = vk::translate(regs.data(), vertex != 0, fetch, fetchKey, ~uint64_t{0}, ~uint64_t{0}, linkedVs); }
       catch (const std::exception& error) { note_translation_failure(error); }
-      // debug: WWHD_VK_RECIPE_KEY_DUMP also lists the shader identities the head start's records translate to ("S")
-      static FILE* keyDump = [] { const char* p = std::getenv("WWHD_VK_RECIPE_KEY_DUMP"); return p && *p ? std::fopen(p, "a") : nullptr; }();
+      // debug: PMCS_VK_RECIPE_KEY_DUMP also lists the shader identities the head start's records translate to ("S")
+      static FILE* keyDump = [] { const char* p = std::getenv("PMCS_VK_RECIPE_KEY_DUMP"); return p && *p ? std::fopen(p, "a") : nullptr; }();
       if (keyDump && shader && shader->ready())
         std::fprintf(keyDump, "S %u %016llx\n", vertex ? 1u : 0u, (unsigned long long)shader->pipelineId);
       mapLine(shader);

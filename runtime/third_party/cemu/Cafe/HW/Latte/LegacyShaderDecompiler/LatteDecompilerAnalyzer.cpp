@@ -331,7 +331,11 @@ void LatteDecompiler_analyzeTEXClause(LatteDecompilerShaderContext* shaderContex
 				useTexelCoords = true;
 			else if (texInstruction.opcode == GPU7_TEX_INST_LD)
 				useTexelCoords = true;
-			if (useTexelCoords)
+			#ifdef PMCS_CNFP01
+            if (texInstruction.textureFetch.offsetX || texInstruction.textureFetch.offsetY)
+                shaderContext->analyzer.texUnitUsesTexelCoordinates.set(texInstruction.textureFetch.textureIndex);
+#endif
+            if (useTexelCoords)
 			{
 				shaderContext->analyzer.texUnitUsesTexelCoordinates.set(texInstruction.textureFetch.textureIndex);
 			}
@@ -349,6 +353,11 @@ void LatteDecompiler_analyzeTEXClause(LatteDecompilerShaderContext* shaderContex
 				debugBreakpoint();
 			if( texInstruction.textureFetch.samplerIndex != 0 )
 				debugBreakpoint(); // sampler is ignored and should be 0
+#ifdef PMCS_CNFP01
+            // RESINFO and integer fetches must share the same guest texel grid.
+            if (texInstruction.opcode == GPU7_TEX_INST_GET_TEXTURE_RESINFO)
+                shaderContext->analyzer.texUnitUsesTexelCoordinates.set(texInstruction.textureFetch.textureIndex);
+#endif
 			shaderContext->output->textureUnitMask[texInstruction.textureFetch.textureIndex] = true;
 		}
 		else if( texInstruction.opcode == GPU7_TEX_INST_SET_CUBEMAP_INDEX )
@@ -610,15 +619,10 @@ namespace LatteDecompiler
 		// check if uniform vars block has at least one variable
 		_initHasUniformVarBlock(decompilerContext);
 
-		if (decompilerContext->shaderType == LatteConst::ShaderType::Pixel)
-		{
-			for (sint32 t = 0; t < LATTE_NUM_MAX_TEX_UNITS; t++)
-			{
-				if (decompilerContext->analyzer.texUnitUsesTexelCoordinates.test(t) == false)
-					continue;
-				decompilerContext->hasUniformVarBlock = true; // uf_tex%dScale
-			}
-		}
+        // The GLSL emitter declares uf_texNScale for every stage, including
+        // vertex RESINFO and offset samples with no other support uniforms.
+        if (decompilerContext->analyzer.texUnitUsesTexelCoordinates.any())
+            decompilerContext->hasUniformVarBlock = true;
 		if (decompilerContext->analyzer.texUnitUsesLodBias.any())
 			decompilerContext->hasUniformVarBlock = true; // WWHD: uf_tex%dLodBias
 		if (decompilerContext->analyzer.texUnitUsesSharpText.any())

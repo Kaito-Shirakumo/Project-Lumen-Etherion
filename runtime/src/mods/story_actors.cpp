@@ -174,7 +174,7 @@ uint8_t talk_latch(const Actor* a){return a&&g_scratch?(ld8(talk_latch_address(a
 bool owned_resident(uint32_t address){Actor* a=find(address);return a&&a->spec.actor=="resident";}
 // Host-only opt-in diagnostics. Repeated draw/search ingress cannot consume the lifecycle reserve.
 void native_trace(Actor* a,uint32_t npc,const char* event,unsigned category=4){
-    const char* enabled=std::getenv("WWHD_NATIVE_ACTOR_TRACE");if(!enabled||std::strcmp(enabled,"1")!=0||!a)return;
+    const char* enabled=std::getenv("PMCS_NATIVE_ACTOR_TRACE");if(!enabled||std::strcmp(enabled,"1")!=0||!a)return;
     static unsigned ingress_total=0,lifecycle_total=0;
     static std::map<std::pair<uint32_t,unsigned>,unsigned> counts;
     if(category<4){const unsigned n=++counts[{a->process,category}];if((n>4&&n%256)||ingress_total>=512)return;++ingress_total;}
@@ -904,10 +904,10 @@ void room_loaded(Cpu* c,int room) {
         LOG("[actors] %s:%s room %d process %08X room_layer=%08X",a.mod.c_str(),a.spec.id.c_str(),room,a.process,room_layer);
     }
 }
-// test aid: WWHD_EDITOR_POSE_TRACE=1 logs each placed actor's place and where its model is drawn (the
+// test aid: PMCS_EDITOR_POSE_TRACE=1 logs each placed actor's place and where its model is drawn (the
 // translation of its cull matrix, the model's base matrix for most kinds) every 20 logic steps, and each
 // editor pose (in place or held)
-bool pose_trace(){static const bool on=[]{const char*v=std::getenv("WWHD_EDITOR_POSE_TRACE");return v&&*v=='1';}();return on;}
+bool pose_trace(){static const bool on=[]{const char*v=std::getenv("PMCS_EDITOR_POSE_TRACE");return v&&*v=='1';}();return on;}
 void trace_drawn(Cpu* c,const Actor& a,const char* what){
     const uint32_t at=actor_address(c,a.mod,a.spec.id);if(!at)return;
     const uint32_t m=ld32(at+0x348);const bool ok=m>=mem::kMem2Start&&m<mem::kMem2End-0x30;
@@ -1659,7 +1659,7 @@ static bool resident_event_identity_impl(const std::string& mod,const std::strin
     // dereference an unbounded guest address on the entry-rejection path.
     auto rejected=[&](const char* category,const Actor* a,uint32_t layer,uint32_t scene){
         if(!diagnostics)return;
-        const char* enabled=std::getenv("WWHD_TEST_NATIVE_WAIT");
+        const char* enabled=std::getenv("PMCS_TEST_NATIVE_WAIT");
         if(!enabled||std::strcmp(enabled,"1"))return;
         try{
             static std::mutex diagnostic_mutex;static std::set<std::string> seen;static unsigned total=0;

@@ -13,17 +13,17 @@ namespace t60::particles {
 namespace {
 constexpr uint32_t kParticles = 1u << 9;  // decomp d/d_s_play_t60.h kT60W_Particles
 const bool g_switch = [] {
-    const char* e = getenv("WWHD_T60_PTCL");
+    const char* e = getenv("PMCS_T60_PTCL");
     return !e || atoi(e) != 0;
 }();
 }  // namespace
 }  // namespace t60::particles
 // the decompilation's world block reads the switch (decomp d/d_s_play_t60.h t60_world_converted): 0 = the particles
 // stay an unconverted world system (the 30 Hz particle rules)
-extern "C" __attribute__((visibility("default"))) int wwhd_t60_ptcl = getenv("WWHD_T60_PTCL") ? atoi(getenv("WWHD_T60_PTCL")) : 1;
+extern "C" __attribute__((visibility("default"))) int wwhd_t60_ptcl = getenv("PMCS_T60_PTCL") ? atoi(getenv("PMCS_T60_PTCL")) : 1;
 namespace t60::particles {
 namespace {
-const bool g_stats = getenv("WWHD_T60_PTCL_STATS") != nullptr;
+const bool g_stats = getenv("PMCS_T60_PTCL_STATS") != nullptr;
 uint32_t g_n[3];
 uint64_t g_t0 = 0;
 }  // namespace

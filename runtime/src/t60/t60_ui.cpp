@@ -13,7 +13,7 @@ extern "C" __attribute__((weak)) uint32_t wwhd_t60_ui_converted(void) { return 0
 namespace t60::ui {
 namespace {
 const bool g_switch = [] {
-    const char* e = getenv("WWHD_T60_UI");
+    const char* e = getenv("PMCS_T60_UI");
     return !e || atoi(e) != 0;
 }();
 }  // namespace
@@ -55,7 +55,7 @@ struct LytRec {
 };
 struct LytMtx {
     uint32_t layout, force;
-    uint8_t context[0xC8];  // nw::lyt::LayoutDrawContext (LayoutDrawContext.h WWHD_SIZE), copied at the calc's call
+    uint8_t context[0xC8];  // nw::lyt::LayoutDrawContext (LayoutDrawContext.h PMCS_SIZE), copied at the calc's call
 };
 struct LytFrame {
     std::vector<LytMtx> mtx;
@@ -169,7 +169,7 @@ extern "C" __attribute__((visibility("default"))) void wwhd_t60_lyt_forget(uint3
 // frame ends have the same pane set (addresses, types, visibility) per layout; a rotation that jumps more than 180 deg is
 // not interpolated; text, animator frames and every other field are left alone (discrete). The recorded animators are
 // then applied over it (their own bound fields win) and the matrices redone. layout_exact puts the live snapshot back
-// byte for byte after the animators' exact apply: A's panes before any logic. WWHD_T60_UI=0: off (on()).
+// byte for byte after the animators' exact apply: A's panes before any logic. PMCS_T60_UI=0: off (on()).
 namespace {
 constexpr uint32_t kPaneState = 0x1C, kPaneStateLen = 0x5C;  // LayoutPane: content +0x10 .. matrix end (PaneState.h)
 constexpr uint32_t kPaneChildren = 0x14;                     // content()->children.root (the sentinel HeapLink)
@@ -322,14 +322,14 @@ void layout_exact(Cpu* c) {
     *c = saved;
     if (g_pane_shown) { g_pane_shown = false; restore_panes(); }  // (byte for byte: the logic's panes, A's)
 }
-// test aid WWHD_T60_LYT_TRACE=path: per 30 Hz frame (its 30 Hz counter mCounter0) the recorded layout animators' frames
+// test aid PMCS_T60_LYT_TRACE=path: per 30 Hz frame (its 30 Hz counter mCounter0) the recorded layout animators' frames
 // (a hash of every record's frame before / after) and a hash of the panes and materials they bind, as the frame ends
 // (N 1: after the calc; N > 1: on the tick30 step after A's panes are back): "F ctr records frames_hash panes_hash";
 // per earlier step "S ctr k n records shown moving" (moving: shown strictly between the previous and this frame's
 // applied frame). Compare an N 1 run with an N run: the F lines must be equal.
 namespace {
 FILE* trace_file() {
-    static FILE* f = getenv("WWHD_T60_LYT_TRACE") ? fopen(getenv("WWHD_T60_LYT_TRACE"), "w") : nullptr;
+    static FILE* f = getenv("PMCS_T60_LYT_TRACE") ? fopen(getenv("PMCS_T60_LYT_TRACE"), "w") : nullptr;
     return f;
 }
 uint32_t mix(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
@@ -365,10 +365,10 @@ void trace_panes(const PaneFrame& q) {
     const uint32_t h = pane_hash(q, &count);
     fprintf(f, "Q %u %u %08X  (layouts %zu)\n", ld32(GD(0x101FF558)), count, h, q.layouts.size());
     // "W ctr layout pane name tx ty rz sx sy w h alpha": the frame end's values of the watched panes (the hand-set panes
-    // of the HUD placement checks: compass needle / clock hand, magic bar, sea chart Link marker; more names in WWHD_T60_LYT_TRACE_NAMES,
+    // of the HUD placement checks: compass needle / clock hand, magic bar, sea chart Link marker; more names in PMCS_T60_LYT_TRACE_NAMES,
     // comma separated), so a run shows whether they are in the snapshot and whether they change between frame ends
     static const std::string names = std::string(",P_Compass_00,P_Clock_00,P_MagicBase_00,P_MagicBase_01,L_LinkPos_00,N_Rotate_00,") +
-        (getenv("WWHD_T60_LYT_TRACE_NAMES") ? getenv("WWHD_T60_LYT_TRACE_NAMES") : "") + ",";
+        (getenv("PMCS_T60_LYT_TRACE_NAMES") ? getenv("PMCS_T60_LYT_TRACE_NAMES") : "") + ",";
     for (const LayoutSnap& l : q.layouts)
         for (const PaneSnap& s : l.panes) {
             char name[26] = {};

@@ -23,12 +23,12 @@
 // (scaling, FXAA, the settings overlay), held until half a real frame after the real one
 // (backend.cpp present_generated, the held-present path of even frame delivery).
 //
-// Switches (read once): WWHD_FRAMEGEN=1 on (framegen.h; the Settings window's "60 fps (generated)");
-// WWHD_FRAMEGEN_TINT=1 tints the in-between frames red; WWHD_FRAMEGEN_FOLLOW=0 moves what the camera
-// follows with the camera too; WWHD_FRAMEGEN_OBJECTS=0 no objects' own movement; WWHD_FRAMEGEN_SELECT=0
-// the blocks' movement as found; WWHD_FRAMEGEN_GRID=0 the per-pixel warp instead of the mesh;
-// WWHD_HUD_COVERAGE=0 the HUD mask instead of its coverage; WWHD_FRAMEGEN_HUD=x HUD difference
-// threshold (default 3/255); WWHD_FRAMEGEN_DEBUG=1 shows the HUD mask (per pixel) / the movement's kind
+// Switches (read once): PMCS_FRAMEGEN=1 on (framegen.h; the Settings window's "60 fps (generated)");
+// PMCS_FRAMEGEN_TINT=1 tints the in-between frames red; PMCS_FRAMEGEN_FOLLOW=0 moves what the camera
+// follows with the camera too; PMCS_FRAMEGEN_OBJECTS=0 no objects' own movement; PMCS_FRAMEGEN_SELECT=0
+// the blocks' movement as found; PMCS_FRAMEGEN_GRID=0 the per-pixel warp instead of the mesh;
+// PMCS_HUD_COVERAGE=0 the HUD mask instead of its coverage; PMCS_FRAMEGEN_HUD=x HUD difference
+// threshold (default 3/255); PMCS_FRAMEGEN_DEBUG=1 shows the HUD mask (per pixel) / the movement's kind
 // (mesh: red sure, green spread, blue undecided), =2 the scene's depth (log scale).
 #include "reproj.h"
 #include "reproj_camera.h"
@@ -141,7 +141,7 @@ vec4 window(vec2 q) {
 }
 void main() {
  vec2 tv = (uv - p.rect.xy) / p.rect.zw;
- if (p.a.w > 1.5) {  // debug (WWHD_FRAMEGEN_DEBUG=2): the scene's view depth, log scale from near to far
+ if (p.a.w > 1.5) {  // debug (PMCS_FRAMEGEN_DEBUG=2): the scene's view depth, log scale from near to far
   float z = viewDepth(tv);
   result = vec4(vec3(clamp(log(max(z, p.z.x) / p.z.x) / log(p.z.y / p.z.x), 0.0, 1.0)), 1.0);
   return;
@@ -175,10 +175,10 @@ void main() {
   }
  }
  result = window(q);
- if (p.t.w > 0.5) result.rgb *= vec3(1.0, 0.6, 0.6);  // (debug: WWHD_FRAMEGEN_TINT=1) generated frames tinted
+ if (p.t.w > 0.5) result.rgb *= vec3(1.0, 0.6, 0.6);  // (debug: PMCS_FRAMEGEN_TINT=1) generated frames tinted
 }
 )glsl";
-// ---- the in-between picture by a warped mesh (default; WWHD_FRAMEGEN_GRID=0: kWarp / kWarpCov) ----
+// ---- the in-between picture by a warped mesh (default; PMCS_FRAMEGEN_GRID=0: kWarp / kWarpCov) ----
 // kWarp looks, for each pixel of the in-between picture, for the scene's pixel that lands there (a
 // few fixed-point steps). Where something near stands in front of something far that search has two
 // answers, and with a fast camera it jumped between them: thin parts (the King of Red Lions' fins,
@@ -195,7 +195,7 @@ layout(set=0,binding=4) uniform sampler2D flowImg;
 layout(push_constant) uniform P { vec4 r0; vec4 r1; vec4 r2; vec4 t; vec4 z; vec4 rect; vec4 a; } p;
 layout(location=0) out vec2 src;
 layout(location=1) out vec3 farSrc;  // src weighted by depth^4: a gap's triangle takes the far side
-layout(location=2) out vec4 dbg;     // WWHD_FRAMEGEN_DEBUG: the movement's kind
+layout(location=2) out vec4 dbg;     // PMCS_FRAMEGEN_DEBUG: the movement's kind
 // the 2x2 depth texels around q, as textureGather would return them, read one by one: a gather on
 // the game's depth-stencil image froze an Adreno 650 (Galaxy S20 FE) until it restarted and gave
 // stray lines on others (LASRecomp-Android-Plus 08bbaef); plain fetches work on every driver
@@ -1056,10 +1056,10 @@ void log_totals() {
         why.empty() ? "-" : why.c_str(), S.interval / 1e6);
 }
 
-// HUD coverage (hud_coverage.h; WWHD_HUD_COVERAGE=0: off): needs independent blending (the coverage
+// HUD coverage (hud_coverage.h; PMCS_HUD_COVERAGE=0: off): needs independent blending (the coverage
 // attachment blends otherwise than the picture)
 bool hud_coverage_on() {
-    static const bool on = env_on("WWHD_HUD_COVERAGE", true);
+    static const bool on = env_on("PMCS_HUD_COVERAGE", true);
     return on && R.enabledFeatures.independentBlend;
 }
 // at the first layout on the TV picture: from here on the HUD draws into `tv` also write their coverage
@@ -1138,7 +1138,7 @@ void note_camera(const uint32_t* words, uint32_t n) {
     float v[framegen::kCameraWords - 1];
     memcpy(v, words, sizeof v);
     const float *eye = v, *center = v + 3, *up = v + 6;
-    static const bool camLog = getenv("WWHD_CAM_LOG") != nullptr;
+    static const bool camLog = getenv("PMCS_CAM_LOG") != nullptr;
     if (camLog)
         LOG("[framegen] cam frame %llu eye %.1f %.1f %.1f center %.1f %.1f %.1f fovy %.2f tan %.4f near %.2f far %.0f flags %u",
             (unsigned long long)R.frame, eye[0], eye[1], eye[2], center[0], center[1], center[2], v[9], v[12], v[10], v[11],
@@ -1257,7 +1257,7 @@ void scene_copy(Surface* color, uint32_t width, uint32_t height, uint32_t depthB
         S.sceneCam.valid = false;
     }
     S.sceneCam.frame = R.frame;
-    if (getenv("WWHD_CAM_LOG"))
+    if (getenv("PMCS_CAM_LOG"))
         LOG("[framegen] scene frame %llu: camera %llu (came in frame %llu), eye %.1f %.1f %.1f", (unsigned long long)R.frame,
             (unsigned long long)S.sceneCam.seq, (unsigned long long)S.cur.frame, S.sceneCam.eye[0], S.sceneCam.eye[1], S.sceneCam.eye[2]);
     hud_coverage_begin(color);  // the HUD draws from here on also write how much they cover
@@ -1322,10 +1322,10 @@ Surface* generate(Surface* scan, Skip skip) {
     log_totals();
     const Cam& cur = S.sceneCam;
     const Cam& prev = S.sceneCamPrev;
-    // WWHD_FRAMEGEN_OBJECTS=0: objects move with the camera only; WWHD_FRAMEGEN_SELECT=0: the blocks'
-    // movement as it is; WWHD_FRAMEGEN_GRID=0: the per-pixel warp
-    static const bool objects = env_on("WWHD_FRAMEGEN_OBJECTS", true), selectOn = env_on("WWHD_FRAMEGEN_SELECT", true),
-                      gridOn = env_on("WWHD_FRAMEGEN_GRID", true);
+    // PMCS_FRAMEGEN_OBJECTS=0: objects move with the camera only; PMCS_FRAMEGEN_SELECT=0: the blocks'
+    // movement as it is; PMCS_FRAMEGEN_GRID=0: the per-pixel warp
+    static const bool objects = env_on("PMCS_FRAMEGEN_OBJECTS", true), selectOn = env_on("PMCS_FRAMEGEN_SELECT", true),
+                      gridOn = env_on("PMCS_FRAMEGEN_GRID", true);
     if (skip == kNone) {
         if (!cur.valid || cur.frame != R.frame) skip = kNoCamera;
         else if (cur.flags & (framegen::kInterp | framegen::kFastForward)) skip = kOtherMode;
@@ -1374,11 +1374,11 @@ Surface* generate(Surface* scan, Skip skip) {
     // the TV picture's size relative to its own height: its projection's aspect (the game widens it)
     const float znear = cur.znear, zfar = cur.zfar;
     const float tanY = cur.tanY, tanX = tanY * float(S.scene->extent.width) / float(S.scene->extent.height);
-    static const float hudThreshold = getenv("WWHD_FRAMEGEN_HUD") ? (float)atof(getenv("WWHD_FRAMEGEN_HUD")) : 3.0f / 255.0f;
-    static const bool tint = env_on("WWHD_FRAMEGEN_TINT", false);
-    // WWHD_FRAMEGEN_FOLLOW=0: everything moves with the camera's movement (what it follows too)
-    static const bool followOn = env_on("WWHD_FRAMEGEN_FOLLOW", true);
-    static const float debugView = getenv("WWHD_FRAMEGEN_DEBUG") ? (float)atof(getenv("WWHD_FRAMEGEN_DEBUG")) : 0.0f;
+    static const float hudThreshold = getenv("PMCS_FRAMEGEN_HUD") ? (float)atof(getenv("PMCS_FRAMEGEN_HUD")) : 3.0f / 255.0f;
+    static const bool tint = env_on("PMCS_FRAMEGEN_TINT", false);
+    // PMCS_FRAMEGEN_FOLLOW=0: everything moves with the camera's movement (what it follows too)
+    static const bool followOn = env_on("PMCS_FRAMEGEN_FOLLOW", true);
+    static const float debugView = getenv("PMCS_FRAMEGEN_DEBUG") ? (float)atof(getenv("PMCS_FRAMEGEN_DEBUG")) : 0.0f;
     Push pc{{half[0], half[1], half[2], move[0]}, {half[3], half[4], half[5], move[1]}, {half[6], half[7], half[8], move[2]},
             {tanX, tanY, hudThreshold, tint ? 1.0f : 0.0f}, {znear, zfar, 1, 0}, {0, 0, 1, 1},
             {cur.target, followOn ? 1.0f : 0.0f, 0, debugView}};
@@ -1447,7 +1447,7 @@ Surface* generate(Surface* scan, Skip skip) {
     Surface* motionIn = flow ? motion : S.scene.get();
     Surface* cov = hud_coverage_target(S.covTarget);
     bool made = false, byMesh = false;
-    // the warped mesh (WWHD_FRAMEGEN_GRID=0: the per-pixel warp below), with the HUD's coverage of this
+    // the warped mesh (PMCS_FRAMEGEN_GRID=0: the per-pixel warp below), with the HUD's coverage of this
     // frame where every HUD draw wrote it, else its mask
     if (gridOn && !S.gridFailed) {
         const VkFormat d16 = format_info(kD16, true).pixel;

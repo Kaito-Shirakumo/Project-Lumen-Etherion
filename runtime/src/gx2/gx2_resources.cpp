@@ -11,7 +11,7 @@
 #include "../aspect.h"
 #include "native_coverage.h"
 #ifdef WWHD_DECOMP_FAST
-#include "../cheapib/cheapib.h"  // the in-between verify's declared block sizes (WWHD_CHEAPIB_VERIFY)
+#include "../cheapib/cheapib.h"  // the in-between verify's declared block sizes (PMCS_CHEAPIB_VERIFY)
 #include "../drawoff/drawoff.h"
 #endif
 

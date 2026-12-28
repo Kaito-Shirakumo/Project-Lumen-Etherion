@@ -31,4 +31,4 @@ extern "C" float wwhd_ship(Cpu* c, unsigned sp, unsigned site, unsigned ship, fl
                      [&](Cpu& r) { if (f >= 0) value = (float)r.f[f].ps0; });
     return value;
 }
-#endif  // WWHD_PORT_POINTS
+#endif  // PMCS_PORT_POINTS

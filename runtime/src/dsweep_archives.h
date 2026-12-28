@@ -9,7 +9,7 @@
 // again, that happens after the title's idle intro. The sweep then took it for one the game holds ("held by the
 // game: later"), and on its next turn swept its freed models: a read of 0x28 in ShapePacket::submitShape (the
 // shader program's state, cleared by its destructor), Vtil:vtil1.bdl in #703. Only the tree's nodes are held
-// archives. WWHD_DSWEEP_ARCHIVE_SLOTS=1 scans the storage as before.
+// archives. PMCS_DSWEEP_ARCHIVE_SLOTS=1 scans the storage as before.
 #pragma once
 #include <cstdint>
 #include <vector>

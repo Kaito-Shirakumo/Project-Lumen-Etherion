@@ -362,12 +362,12 @@ static bool setup_routes(){
  return routes.certified&&outer_observer_registered;
 }
 static void startup_private(bool stage_hooks,LogicStep step){
- if(env("WWHD_TEST_NATIVE_WAIT")!="1")return;
- if(!stage_hooks||!step||env("WWHD_TEST_NATIVE_SETINFO_PROBE")=="1"){
+ if(env("PMCS_TEST_NATIVE_WAIT")!="1")return;
+ if(!stage_hooks||!step||env("PMCS_TEST_NATIVE_SETINFO_PROBE")=="1"){
   LOG("[native_wait] bootstrap refused: Stage observer unavailable");return;
  }
- if(env("WWHD_TEST_NATIVE_DECLARED_SCENE")=="1"){
-  const auto mod=env("WWHD_TEST_NATIVE_WAIT_MOD"),scene=env("WWHD_TEST_NATIVE_WAIT_SCENE");
+ if(env("PMCS_TEST_NATIVE_DECLARED_SCENE")=="1"){
+  const auto mod=env("PMCS_TEST_NATIVE_WAIT_MOD"),scene=env("PMCS_TEST_NATIVE_WAIT_SCENE");
   for(const auto&slot:declared_slots)
    if(slot->request->mod()==mod&&slot->request->scene()==scene){selected_declared=slot.get();break;}
   if(!selected_declared||!selected_declared->allocated||!selected_declared->request->current()){
@@ -379,16 +379,16 @@ static void startup_private(bool stage_hooks,LogicStep step){
  }else{
  story_native_wait_readiness::Request request;
  request.private_opt_in=true;request.fixture_program="sdk-private-wait-v1";
- request.mod=env("WWHD_TEST_NATIVE_WAIT_MOD");request.scene=env("WWHD_TEST_NATIVE_WAIT_SCENE");
- request.residents={env("WWHD_TEST_NATIVE_WAIT_ACTOR_A"),env("WWHD_TEST_NATIVE_WAIT_ACTOR_B")};
+ request.mod=env("PMCS_TEST_NATIVE_WAIT_MOD");request.scene=env("PMCS_TEST_NATIVE_WAIT_SCENE");
+ request.residents={env("PMCS_TEST_NATIVE_WAIT_ACTOR_A"),env("PMCS_TEST_NATIVE_WAIT_ACTOR_B")};
  resident_mod=request.mod;resident_ids=request.residents;
- const auto frames=env("WWHD_TEST_NATIVE_WAIT_FRAMES");
+ const auto frames=env("PMCS_TEST_NATIVE_WAIT_FRAMES");
  if(!frames.empty()){
   char*end=nullptr;const auto value=std::strtoul(frames.c_str(),&end,10);
   if(!end||*end||!value||value>32767){LOG("[native_wait] bootstrap refused: invalid timer");return;}
   request.native_wait_timer=uint32_t(value);
  }
- if(env("WWHD_TEST_NATIVE_TURN")=="1"){
+ if(env("PMCS_TEST_NATIVE_TURN")=="1"){
   story_native_turn_camera_image::Program program;
   program.wait_timer=request.native_wait_timer;program.timekeeper_timer=300;
   program.actor_a_target={400,1040,-201500};program.actor_b_target={100,1040,-201500};
@@ -422,7 +422,7 @@ void startup(bool stage_hooks,LogicStep step){
  declared_catalog=story_native_scene_catalog::collect(why);
  if(!declared_catalog){
   LOG("[native_wait] declaration catalog unavailable: %s",why.c_str());
- }else if(stage_hooks&&step&&env("WWHD_TEST_NATIVE_SETINFO_PROBE")!="1"){
+ }else if(stage_hooks&&step&&env("PMCS_TEST_NATIVE_SETINFO_PROBE")!="1"){
   // Allocate while each request's genuine startup lineage is still current.
   // Every object survives even a later refusal: its guest arena and any future
   // callback must never outlive the host Session that owns it.
@@ -446,8 +446,8 @@ void startup(bool stage_hooks,LogicStep step){
   }
  }
  startup_private(stage_hooks,step);
- if(env("WWHD_TEST_NATIVE_WAIT")!="1"&&!declared_slots.empty()&&stage_hooks&&step&&
-    env("WWHD_TEST_NATIVE_SETINFO_PROBE")!="1")
+ if(env("PMCS_TEST_NATIVE_WAIT")!="1"&&!declared_slots.empty()&&stage_hooks&&step&&
+    env("PMCS_TEST_NATIVE_SETINFO_PROBE")!="1")
   enabled.store(setup_routes(),std::memory_order_release);
  std::vector<ss::native_gate::Controller*>children;
  for(const auto&slot:declared_slots)children.push_back(slot->gate.get());
@@ -476,7 +476,7 @@ void startup(bool stage_hooks,LogicStep step){
   enabled.store(false,std::memory_order_release);
   LOG("[native_wait] aggregate save controller refused: %s",why.c_str());
  }else if(enabled&&(story_native_scene_manifest::public_selection_enabled()||
-                  env("WWHD_TEST_NATIVE_SCENE_FRONTEND")=="1")){
+                  env("PMCS_TEST_NATIVE_SCENE_FRONTEND")=="1")){
   frontend_installed=NativeScenePlaybackIssuer::install();
   LOG("[native_wait] frontend backend installed=%u public_selection=%u",
       unsigned(frontend_installed),unsigned(story_native_scene_manifest::public_selection_enabled()));
@@ -575,7 +575,7 @@ static void service_selected(Cpu*c,bool force){
  // The queued-cancel probe must sample actual logic boundaries, rather than
  // rounding its requested elapsed time to the discovery diagnostic cadence.
  if(!force&&step%30&&!(current&&((selected_frontend&&selected_activation&&story_scenes::native_owner(*selected_activation))||
-    !env("WWHD_TEST_NATIVE_QUEUE_CANCEL_AFTER_TICKS").empty())))return;
+    !env("PMCS_TEST_NATIVE_QUEUE_CANCEL_AFTER_TICKS").empty())))return;
  if(auto*context=current){
   const auto before=context->state();const auto after=context->tick(c);
   if(before!=after)LOG("[native_wait] native state=%u retained=%u public_selection=%u",
@@ -600,7 +600,7 @@ static void service_selected(Cpu*c,bool force){
     return;
    }
    ++completed_pilot_runs;
-   const auto repeat=env("WWHD_TEST_NATIVE_REPEAT_RUNS");
+   const auto repeat=env("PMCS_TEST_NATIVE_REPEAT_RUNS");
    if(!repeat.empty()){
     char*end=nullptr;const auto limit=std::strtoul(repeat.c_str(),&end,10);
     if(end&&!*end&&limit>=2&&limit<=8&&completed_pilot_runs<limit){
@@ -623,7 +623,7 @@ static void service_selected(Cpu*c,bool force){
  }
  if(!session){
   unsigned long requested=1;
-  const auto repeat=env("WWHD_TEST_NATIVE_REPEAT_RUNS");
+  const auto repeat=env("PMCS_TEST_NATIVE_REPEAT_RUNS");
   if(!repeat.empty()){
    char*end=nullptr;const auto count=std::strtoul(repeat.c_str(),&end,10);
    if(end&&!*end&&count>=2&&count<=8)requested=count;
@@ -631,15 +631,15 @@ static void service_selected(Cpu*c,bool force){
   // The FIFO deliberately rejects duplicate pending/active scene IDs. Queue
   // each repeat only after the previous frontend owner has fully retired.
   if(frontend_installed&&frontend_probe_requests<requested&&!story_scenes::active()&&
-     env("WWHD_TEST_NATIVE_SCENE_FRONTEND")=="1"){
-   const auto after=env("WWHD_TEST_NATIVE_FRONTEND_AFTER_STEP");
+     env("PMCS_TEST_NATIVE_SCENE_FRONTEND")=="1"){
+   const auto after=env("PMCS_TEST_NATIVE_FRONTEND_AFTER_STEP");
    if(!after.empty()){
     char*end=nullptr;const auto first=std::strtoull(after.c_str(),&end,10);
     if(!end||*end||first>10000000||step<first)return;
    }
-   const auto mod=env("WWHD_TEST_NATIVE_WAIT_MOD");
-   auto scene=env("WWHD_TEST_NATIVE_WAIT_SCENE");
-   const auto second=env("WWHD_TEST_NATIVE_SECOND_SCENE");
+   const auto mod=env("PMCS_TEST_NATIVE_WAIT_MOD");
+   auto scene=env("PMCS_TEST_NATIVE_WAIT_SCENE");
+   const auto second=env("PMCS_TEST_NATIVE_SECOND_SCENE");
    if(frontend_probe_requests&&!second.empty())scene=second;
    for(const auto&slot:declared_slots)if(slot->allocated&&slot->request->mod()==mod&&slot->request->scene()==scene&&slot->owner->inspect(c)){
     const bool queued=story_scenes::request(mod,scene);
@@ -687,7 +687,7 @@ static void service_selected(Cpu*c,bool force){
       expected->identity.manager,expected->identity.generation,unsigned(bool(stage)));
   LOG("[native_wait] Stage census idle=%u reason=%u events=%u blocking=%u state=%u publication=disabled",
       unsigned(census.idle),unsigned(census.reason),census.events,census.blocking_index,census.blocking_state);
-  if(selected_declared||env("WWHD_TEST_NATIVE_WAIT_STAGE")=="1"){
+  if(selected_declared||env("PMCS_TEST_NATIVE_WAIT_STAGE")=="1"){
    const auto routes=guestmods::native_wait_route_coverage();
    const bool turn=expected->program&&expected->program->kind()==story_native_event_program::Kind::TurnCamera;
    story_native_people_pose_record::Poses prepared_poses;unsigned prepared_count=0;
@@ -741,10 +741,10 @@ static void service_selected(Cpu*c,bool force){
      LOG("[native_wait] initial depth stored=%u raw camera baseline=%u publication=disabled",
          unsigned(initial_depth),unsigned(camera_captured));
      if(!initial_depth||!pose_stored||!camera_captured){active_depth.store(nullptr,std::memory_order_release);enabled.store(false,std::memory_order_release);}
-     else if((selected_declared||env("WWHD_TEST_NATIVE_WAIT_RUN")=="1")&&!preparation_backends.empty()){
+     else if((selected_declared||env("PMCS_TEST_NATIVE_WAIT_RUN")=="1")&&!preparation_backends.empty()){
       std::shared_ptr<story_native_wait_runtime_model_graph::Context>prepared_model;
 
-      if (env("WWHD_TEST_NATIVE_MODEL_GRAPH_DIAGNOSTIC") == "1" &&
+      if (env("PMCS_TEST_NATIVE_MODEL_GRAPH_DIAGNOSTIC") == "1" &&
           session && session->fence_held() && !preparation_backends.empty()) {
        namespace MG = story_native_people_model_graph;
        const auto want = *expected;
@@ -808,7 +808,7 @@ static void service_selected(Cpu*c,bool force){
        }
       }
 
-      if(selected_declared||env("WWHD_TEST_NATIVE_MODEL_GRAPH_PREPARE")=="1"){
+      if(selected_declared||env("PMCS_TEST_NATIVE_MODEL_GRAPH_PREPARE")=="1"){
        std::string why;
        const auto model_stage=story_native_stage_owner_observer::snapshot();
        if(model_stage)prepared_model=story_native_wait_runtime_model_graph::Context::prepare(
@@ -841,7 +841,7 @@ static void service_selected(Cpu*c,bool force){
        const auto state=live->tick(c,true);
        LOG("[native_wait] native start state=%u retained=%u public_selection=%u",
            unsigned(state),unsigned(live->retained()),unsigned(story_native_scene_manifest::public_selection_enabled()));
-       if(saved_model_probe&&state==RC::State::Started&&env("WWHD_TEST_NATIVE_MODEL_SAVED_CAPTURE")=="1"){
+       if(saved_model_probe&&state==RC::State::Started&&env("PMCS_TEST_NATIVE_MODEL_SAVED_CAPTURE")=="1"){
         std::string why;auto binding=saved_model_probe->bind(why);
         auto receipt=binding?saved_model_probe->capture_saved(*binding):std::nullopt;
         const bool matched=receipt&&saved_model_probe->matches_live(*binding,*receipt);

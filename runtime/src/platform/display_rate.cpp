@@ -60,7 +60,7 @@ void call_void_int(const char* name, int value) {
 std::atomic<unsigned> surfaceRevision{0};
 void request(SDL_Window* tv, int actualHz) {
     static const bool disabled = [] {
-        const char* value = std::getenv("WWHD_NO_60HZ");
+        const char* value = std::getenv("PMCS_NO_60HZ");
         return value && std::atoi(value) != 0;
     }();
     static android_display_rate::RequestState state;

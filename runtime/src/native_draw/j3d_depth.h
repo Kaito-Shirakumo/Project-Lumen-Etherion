@@ -1,18 +1,18 @@
-// Native depth shaders for J3D's depth-only pass (decomp build fast mode, WWHD_NATIVE_DRAW=ON only).
+// Native depth shaders for J3D's depth-only pass (decomp build fast mode, PMCS_NATIVE_DRAW=ON only).
 // J3D draws each shape into a depth-only pass (pass 0 of j3d::ShapePacket::submitShape: colour writes off, depth
 // test LESS + write; the shadow-cascade slices). Its programs only place the vertices and, for some materials, test
 // one texture's alpha; this file holds the debug tools for replacing them with a few native depth programs:
-//   WWHD_J3D_DEPTH_DUMP=<dir>[:<from>:<to>[:<raw>]]  (debug, off by default): every J3D draw named by OP_J3D_SHAPE
-//     (WWHD_NATIVE_DRAW_J3D=1) between TV frames FROM and TO (as WWHD_DUMP_FRAMES counts them): its programs' final GLSL (once per program) and
+//   PMCS_J3D_DEPTH_DUMP=<dir>[:<from>:<to>[:<raw>]]  (debug, off by default): every J3D draw named by OP_J3D_SHAPE
+//     (PMCS_NATIVE_DRAW_J3D=1) between TV frames FROM and TO (as PMCS_DUMP_FRAMES counts them): its programs' final GLSL (once per program) and
 //     their state (render state, fetch layout, texture units, uniform blocks), aggregated per program pair; the
-//     first RAW frames draw by draw. Needs the shader text kept (WWHD_VK_SHADER_SOURCE_VERIFY=1).
-//   WWHD_J3D_DEPTH_PROOF=<every>[:<dir>]  (debug, off by default): every EVERYth depth-only J3D draw (pass 0, colour
+//     first RAW frames draw by draw. Needs the shader text kept (PMCS_VK_SHADER_SOURCE_VERIFY=1).
+//   PMCS_J3D_DEPTH_PROOF=<every>[:<dir>]  (debug, off by default): every EVERYth depth-only J3D draw (pass 0, colour
 //     writes off, depth LESS + write) is drawn twice more after its own draw, into two private depth targets of its
 //     size and format, cleared to 1.0: once with its own translated programs and binds, once with the native depth
 //     family program it classifies into. The two depth images are read back and compared word for word (opaque
-//     families: exact; alpha-tested ones: exact with the texture read at LOD 0 in both, WWHD_J3D_DEPTH_PROOF_LOD0=1,
+//     families: exact; alpha-tested ones: exact with the texture read at LOD 0 in both, PMCS_J3D_DEPTH_PROOF_LOD0=1,
 //     then under the tolerance rule with their own LOD). Draws continued by the fast path keep no binds of their own:
-//     the alpha-tested families' proof runs with WWHD_VK_FASTPATH=0.
+//     the alpha-tested families' proof runs with PMCS_VK_FASTPATH=0.
 //     Mismatch counts per family are logged every 300 frames (and the first mismatching pairs written to DIR).
 #pragma once
 #ifdef WWHD_NATIVE_DRAW
@@ -68,8 +68,8 @@ struct ProofDraw {
     uint32_t psImageCount = 0;
     const char* refused = nullptr;       // the capture's reason the binds cannot be replayed
 };
-// a described depth draw (WWHD_NATIVE_J3D_DESC_DEPTH=1, the description path's draw): whether it is sampled (every
-// Nth of WWHD_J3D_DEPTH_PROOF), and its proof: D = its translated binds (as the description path would draw it), SECOND
+// a described depth draw (PMCS_NATIVE_J3D_DESC_DEPTH=1, the description path's draw): whether it is sampled (every
+// Nth of PMCS_J3D_DEPTH_PROOF), and its proof: D = its translated binds (as the description path would draw it), SECOND
 // records the native binding the path drew with; FAMILY names the stats line
 bool proof_desc_wanted();
 void proof_desc(const ProofDraw& d, const std::string& family, const std::function<bool(VkCommandBuffer)>& second);

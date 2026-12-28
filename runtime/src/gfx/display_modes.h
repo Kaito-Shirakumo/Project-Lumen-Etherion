@@ -5,7 +5,7 @@
 // go in the TV window (display_plan, display.h), the automatic overlay and the mapping of clicks on
 // the GamePad picture inside the TV window to GamePad touches.
 //
-// Modes (WWHD_DRC_MODE at start, not saved):
+// Modes (PMCS_DRC_MODE at start, not saved):
 //   window   the GamePad picture in its own window (hosts with a GamePad window)
 //   pip      picture-in-picture: the GamePad picture inside the TV window
 //   auto     GamePad menus while open; follows the game's Off-TV Play routing
@@ -103,16 +103,16 @@ int find_name(const char* const* names, int n, const char* s, int def);  // inde
 double display_now();  // seconds, monotonic (the automatic overlay's clock)
 bool drc_mode_offered(int m);  // window: the host has a window or an available second display
 // start-up overrides for tests, after the saved options were read (not saved):
-// WWHD_DRC_MODE, WWHD_DRC_PIP=br:0.25[:0.85], WWHD_SCALE_FILTER
+// PMCS_DRC_MODE, PMCS_DRC_PIP=br:0.25[:0.85], PMCS_SCALE_FILTER
 void display_env_overrides();
 // Full screen is remembered: the TV window starts as it was left (the hosts save tvFullScreen when it
 // enters or leaves full screen, display.plist / settings.ini). Whether to switch it to full screen at
-// start: WWHD_FULLSCREEN=0|1 overrides the saved state for this start (a session started with it does
-// not save its full-screen state: display_fullscreen_env); test runs (WWHD_NO_HOST_INPUT) switch only
-// with WWHD_FULLSCREEN=1 and hidden windows never do. Logs the decision.
+// start: PMCS_FULLSCREEN=0|1 overrides the saved state for this start (a session started with it does
+// not save its full-screen state: display_fullscreen_env); test runs (PMCS_NO_HOST_INPUT) switch only
+// with PMCS_FULLSCREEN=1 and hidden windows never do. Logs the decision.
 bool display_start_fullscreen(bool saved, bool hidden_windows);
-bool display_fullscreen_env();  // WWHD_FULLSCREEN is set
-// debug: WWHD_TEST_DRC_MODE=3400:gamepad,3600:pip switches the mode at those frames (as the settings
+bool display_fullscreen_env();  // PMCS_FULLSCREEN is set
+// debug: PMCS_TEST_DRC_MODE=3400:gamepad,3600:pip switches the mode at those frames (as the settings
 // overlay does); the mode to switch to at this frame, -1 for none (host main thread)
 int display_test_mode(uint64_t frame);
 
@@ -125,7 +125,7 @@ bool drc_screen_shown(bool drc_window_visible);  // show/hide control state; aut
 void display_show_drc(bool on);    // show / hide the GamePad screen; auto: set / clear the pin
 void display_set_mode(int m);      // a new mode (shown again unless off; auto starts unpinned)
 // The optional Plus-button pause view uses the same read-only game state, with no GPU sampling.
-// On by default on Android; WWHD_DRC_PAUSE=0|1. A manually chosen view stays.
+// On by default on Android; PMCS_DRC_PAUSE=0|1. A manually chosen view stays.
 void display_plus_pressed();
 int display_saved_mode();
 bool display_gamepad_state_needed();
@@ -182,7 +182,7 @@ bool game_picture_hit(float nx, float ny, float* px, float* py, float* aspect, b
 // picture as game_picture_hit gives it (the hosts hand the wheel to tv_pointer::add_wheel then)
 bool wheel_on_mod_claim(float nx, float ny, float* px, float* py, float* aspect);
 
-// Touch screens (Android; WWHD_VIEW_BUTTON=1 elsewhere for tests): a button in the TV window's top
+// Touch screens (Android; PMCS_VIEW_BUTTON=1 elsewhere for tests): a button in the TV window's top
 // left corner. A tap cycles the views offered there (picture-in-picture, GamePad only, TV only);
 // what a long press does is the host's (Android: 60 fps on / off).
 extern std::atomic<int> g_touch_buttons;

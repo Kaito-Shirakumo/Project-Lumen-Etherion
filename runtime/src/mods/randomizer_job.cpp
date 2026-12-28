@@ -81,7 +81,7 @@ std::string unavailable() {
 #else
         const fs::path rando = release / "tools" / "bin" / "wwhd-rando";
 #endif
-        if (!std::getenv("WWHD_RANDO_EXE") && !fs::is_regular_file(rando, ec))
+        if (!std::getenv("PMCS_RANDO_EXE") && !fs::is_regular_file(rando, ec))
             return "This release has no randomizer.";
     } catch (const std::exception& e) {
         return std::string("Setup is not available from the game here (") + e.what() + ").";

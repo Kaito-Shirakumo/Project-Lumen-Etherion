@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Decomp build, fast mode (cmake WWHD_DECOMP_FAST_NATIVE_MATH; OFF: not compiled): native versions of the game's hot
+// Decomp build, fast mode (cmake PMCS_DECOMP_FAST_NATIVE_MATH; OFF: not compiled): native versions of the game's hot
 // GHS libm functions (hostrt_native_math.h). Each one follows its recompiled original (the game's code as the port
 // runs it in every build) operation by operation: the same double / single rounding points (to_single where the
 // original rounds with frsp or a single-precision instruction), the same fused and unfused multiply-adds (the

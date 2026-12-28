@@ -35,7 +35,7 @@ void display(Cpu* c, const char* surface) {
     const uint32_t native = c->r[7];
     c->r[7] = tick.display_ms(int32_t(native), timer, ld32(timer + kRemaining),
                             interp::logic_steps(), interp::pass_t(), running, interp::enabled());
-    static FILE* trace = getenv("WWHD_COUNTDOWN_DISPLAY_TRACE") ? fopen(getenv("WWHD_COUNTDOWN_DISPLAY_TRACE"), "w") : nullptr;
+    static FILE* trace = getenv("PMCS_COUNTDOWN_DISPLAY_TRACE") ? fopen(getenv("PMCS_COUNTDOWN_DISPLAY_TRACE"), "w") : nullptr;
     if (trace) {
         fprintf(trace, "%llu %.6f %u %u %s\n", (unsigned long long)interp::logic_steps(),
                 interp::pass_t(), native, c->r[7], surface);

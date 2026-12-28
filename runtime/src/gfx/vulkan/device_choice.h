@@ -63,5 +63,5 @@ inline std::string saved_device, device_fallback, active_device;
 inline std::mutex device_setting_mutex;
 inline std::string device_setting() { std::lock_guard<std::mutex> lock(device_setting_mutex); return saved_device; }
 inline void set_device_setting(const std::string& identity) { std::lock_guard<std::mutex> lock(device_setting_mutex); saved_device = identity; }
-inline bool device_from_env() { const char* e = std::getenv("WWHD_VK_DEVICE"); return e && *e; }
+inline bool device_from_env() { const char* e = std::getenv("PMCS_VK_DEVICE"); return e && *e; }
 }

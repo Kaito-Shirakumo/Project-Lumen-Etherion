@@ -58,8 +58,8 @@ bool g_active = false;  // one of ours was on a button this session (tick() keep
 
 bool trace() {
     static const bool on = [] {
-        const char* a = getenv("WWHD_ITEM_TRACE");
-        const char* b = getenv("WWHD_NOTEBOOK_TRACE");
+        const char* a = getenv("PMCS_ITEM_TRACE");
+        const char* b = getenv("PMCS_NOTEBOOK_TRACE");
         return (a && *a == '1') || (b && *b == '1');
     }();
     return on;
@@ -182,43 +182,43 @@ void tick() {
 }
 
 namespace {
-// research aid: WWHD_ITEMS_TEST_PLACE=mod:item:place[:step] gives the item (if needed) and puts it in one
+// research aid: PMCS_ITEMS_TEST_PLACE=mod:item:place[:step] gives the item (if needed) and puts it in one
 // of the game's Delivery Bag places (0..7) once the logic step reaches `step` in play
 void test_place() {
     static bool done = false;
-    const char* e = getenv("WWHD_ITEMS_TEST_PLACE");
+    const char* e = getenv("PMCS_ITEMS_TEST_PLACE");
     if (done || !e || !*e || !have_save() || !ld32(kLinkActor)) return;
     char mod[64] = {}, id[64] = {};
     unsigned place = 0;
     unsigned long long step = 0;
     if (sscanf(e, "%63[^:]:%63[^:]:%u:%llu", mod, id, &place, &step) < 3 || mods::step() < step) return;
     done = true;
-    if (story_items::count(mod, id) <= 0) story_items::give(mod, id, 1, "WWHD_ITEMS_TEST_PLACE");
+    if (story_items::count(mod, id) <= 0) story_items::give(mod, id, 1, "PMCS_ITEMS_TEST_PLACE");
     const std::optional<story_items::Item> it = story_items::find(mod, id);
     const bool ok = it && story_items::act(it->key, story_items::Action::MoveToGamePlace, int(place));
-    LOG("[items] WWHD_ITEMS_TEST_PLACE at logic step %llu: \"%s\" in place %u: %s", (unsigned long long)mods::step(), id, place,
+    LOG("[items] PMCS_ITEMS_TEST_PLACE at logic step %llu: \"%s\" in place %u: %s", (unsigned long long)mods::step(), id, place,
         ok ? "ok" : story_items::reason().c_str());
 }
 }  // namespace
 
 void test_assign() {
     test_place();
-    // research aid: WWHD_ITEMS_TEST_BUTTON=mod:item:button[:step] gives the item (if needed) and puts it
+    // research aid: PMCS_ITEMS_TEST_BUTTON=mod:item:button[:step] gives the item (if needed) and puts it
     // on the button once the game's logic step reaches `step` in play; mod "notebook" puts the notebook there
     static bool done = false;
-    const char* e = getenv("WWHD_ITEMS_TEST_BUTTON");
+    const char* e = getenv("PMCS_ITEMS_TEST_BUTTON");
     if (done || !e || !*e || !have_save() || !ld32(kLinkActor)) return;
     char mod[64] = {}, id[64] = {};
     unsigned button = 0;
     unsigned long long step = 0;
     if (sscanf(e, "%63[^:]:%63[^:]:%u:%llu", mod, id, &button, &step) < 3 || mods::step() < step) return;
     done = true;
-    LOG("[items] WWHD_ITEMS_TEST_BUTTON at logic step %llu", (unsigned long long)mods::step());
+    LOG("[items] PMCS_ITEMS_TEST_BUTTON at logic step %llu", (unsigned long long)mods::step());
     if (!strcmp(mod, "notebook")) {
         assign_notebook(button);
         return;
     }
-    if (story_items::count(mod, id) <= 0) story_items::give(mod, id, 1, "WWHD_ITEMS_TEST_BUTTON");
+    if (story_items::count(mod, id) <= 0) story_items::give(mod, id, 1, "PMCS_ITEMS_TEST_BUTTON");
     if (const std::optional<story_items::Item> it = story_items::find(mod, id)) assign_item(it->key, button);
 }
 
@@ -240,9 +240,9 @@ void install(const std::function<std::string(uint32_t)>& replaced_by, const std:
         }
     }
     for (const auto& [addr, fn] : list) replace(addr, fn);
-    // research aid (WWHD_ITEMS_METER_PROBE=1): log the legacy meter's X/Y/Z icon loads, to see whether
+    // research aid (PMCS_ITEMS_METER_PROBE=1): log the legacy meter's X/Y/Z icon loads, to see whether
     // the HD game still runs that path for a button with one of ours
-    if (const char* e = getenv("WWHD_ITEMS_METER_PROBE"); e && *e == '1' && replaced_by(kMeterItemTexture).empty())
+    if (const char* e = getenv("PMCS_ITEMS_METER_PROBE"); e && *e == '1' && replaced_by(kMeterItemTexture).empty())
         replace(kMeterItemTexture, hooks::meter_probe);
     g_installed = true;
     LOG("[items] mod items and the notebook can go on X, Y and R");
@@ -294,7 +294,7 @@ void store_selection(Cpu* c) {
     g_original(c, kStoreSelection);
 }
 
-// dMeter_loadItemTextureHD(meter, btn) (WWHD_ITEMS_METER_PROBE only): logged, then the game's
+// dMeter_loadItemTextureHD(meter, btn) (PMCS_ITEMS_METER_PROBE only): logged, then the game's
 void meter_probe(Cpu* c) {
     const uint32_t button = c->r[4];
     LOG("[items] meter probe (step %llu): dMeter_loadItemTextureHD(button %u), the game reads item %02X, save key %02X", (unsigned long long)mods::step(), button,

@@ -1,5 +1,5 @@
 // Native depth programs for described J3D draws, and shadow-slice instancing (j3d_desc_depth.h). Decomp build fast mode,
-// WWHD_NATIVE_DRAW=ON only. The family core (hashes, proven lists, programs, pipelines) is j3d_depth_family.cpp.
+// PMCS_NATIVE_DRAW=ON only. The family core (hashes, proven lists, programs, pipelines) is j3d_depth_family.cpp.
 #include "../../third_party/cemu/cemu_shim.h"  // (as the gx2 sources get it: -include)
 #include "native_draw/j3d_desc_depth.h"
 #include "render_prof.h"  // (stats_logs: the periodic statistics lines)
@@ -456,14 +456,14 @@ bool same_geometry(const Geometry& a, const Geometry& b) {
 // ---------------------------------------------------------------- switches
 bool on() {
     static const bool v = [] {
-        const bool o = env_on("WWHD_NATIVE_J3D_DESC_DEPTH", true);  // default on (=0: off)
-        if (o) LOG("[j3d-desc-depth] native depth programs for described depth-only J3D draws on (WWHD_NATIVE_J3D_DESC_DEPTH=1%s)",
-                   fam::biasfree_on() ? ", bias-free family hashes" : "; WWHD_NATIVE_J3D_DEPTH_BIASFREE=1 recommended");
+        const bool o = env_on("PMCS_NATIVE_J3D_DESC_DEPTH", true);  // default on (=0: off)
+        if (o) LOG("[j3d-desc-depth] native depth programs for described depth-only J3D draws on (PMCS_NATIVE_J3D_DESC_DEPTH=1%s)",
+                   fam::biasfree_on() ? ", bias-free family hashes" : "; PMCS_NATIVE_J3D_DEPTH_BIASFREE=1 recommended");
         return o;
     }();
     return v;
 }
-bool want_layer_output() { return env_on("WWHD_NATIVE_J3D_DESC_DEPTH_INST"); }
+bool want_layer_output() { return env_on("PMCS_NATIVE_J3D_DESC_DEPTH_INST"); }
 void set_layer_output(bool enabled) {
     g_layerOutput = enabled;
     if (want_layer_output()) LOG("[j3d-desc-depth] shadow-slice instancing: gl_Layer from the vertex stage %s", enabled ? "on" : "NOT available");

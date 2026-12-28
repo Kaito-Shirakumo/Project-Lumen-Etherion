@@ -1,4 +1,4 @@
-// Shader-rewrite range batches (decomp build, fast mode, WWHD_NATIVE_DRAW): included by gfx/vulkan/draw.cpp after
+// Shader-rewrite range batches (decomp build, fast mode, PMCS_NATIVE_DRAW): included by gfx/vulkan/draw.cpp after
 // its packet state (LoweredKind, PendingBatch), not compiled anywhere else.
 //
 // A kind whose instances each draw their own index range (a magma ball's strips) and whose blocks and vertex buffers

@@ -17,7 +17,7 @@
 // played on the tick30 step, held on the others) is drawn between its frame ends likewise while its matrices hold on the
 // frame's earlier steps. Its btk / brk (material) frames stay on the 30 Hz grid as at N 1.
 //
-// NC: WWHD_T60_GLIDE_FRAMEEND_NEGCTRL=1 (drawn as before).
+// NC: PMCS_T60_GLIDE_FRAMEEND_NEGCTRL=1 (drawn as before).
 #pragma once
 #include <cmath>
 #include <cstdint>
@@ -35,7 +35,7 @@ namespace interp { void blend_world_matrix(const float* a, const float* b, float
 
 namespace t60::draw::glide {
 inline const bool g_nc = [] {
-    const char* e = getenv("WWHD_T60_GLIDE_FRAMEEND_NEGCTRL");
+    const char* e = getenv("PMCS_T60_GLIDE_FRAMEEND_NEGCTRL");
     return e && atoi(e) != 0;
 }();
 // daPy_lk_c words (decomp d_a_player_main.h) and model pointers (PlayerModelState at 0xD90, d_a_player_main_01.h)

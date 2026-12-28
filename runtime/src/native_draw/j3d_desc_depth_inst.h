@@ -1,8 +1,8 @@
-// native_draw/j3d_desc_depth_inst.h: the flush points of shadow-slice instancing (WWHD_NATIVE_J3D_DESC_DEPTH_INST=1,
+// native_draw/j3d_desc_depth_inst.h: the flush points of shadow-slice instancing (PMCS_NATIVE_J3D_DESC_DEPTH_INST=1,
 // native_draw/j3d_desc_depth.h), for files that do not include Vulkan: the render thread's command dispatch
 // (gx2_core.cpp), the translated draw (gfx/vulkan/draw.cpp), depth clears (surfaces.cpp) and submissions (backend.cpp).
 // Collected depth draws are drawn (inst_flush) before any command that may touch or read the cascade they render into;
-// see NATIVE-J3D-DESC.md section 9.2. Decomp build, fast mode, WWHD_NATIVE_DRAW=ON only.
+// see NATIVE-J3D-DESC.md section 9.2. Decomp build, fast mode, PMCS_NATIVE_DRAW=ON only.
 #pragma once
 #ifdef WWHD_NATIVE_DRAW
 #include <cstdint>

@@ -12,7 +12,7 @@
 // whose root keeps a rigid offset from one CL joint at both frame ends (the joint whose frame-end offsets differ least,
 // under kRigid units, within kNear) is drawn at that joint as his CL is drawn at this pass (RATIOPIC / MORFPIC: the
 // frame ends' blend; else as model() picks it) times the in-between of its frame-end offsets from it. Not rigid, a frame
-// end missing, or a move over kJump: drawn as before. NC: WWHD_T60_LINK_ATTACHPIC_NEGCTRL=1.
+// end missing, or a move over kJump: drawn as before. NC: PMCS_T60_LINK_ATTACHPIC_NEGCTRL=1.
 #pragma once
 #include <cmath>
 #include <cstdint>
@@ -29,7 +29,7 @@ namespace interp { void blend_world_matrix(const float* a, const float* b, float
 
 namespace t60::draw::attachpic {
 inline const bool g_nc = [] {
-    const char* e = getenv("WWHD_T60_LINK_ATTACHPIC_NEGCTRL");
+    const char* e = getenv("PMCS_T60_LINK_ATTACHPIC_NEGCTRL");
     return e && atoi(e) != 0;
 }();
 constexpr float kNear = 40.0f, kRigid = 0.5f, kJump = 60.0f;

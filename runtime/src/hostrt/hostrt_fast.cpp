@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Decomp build, fast mode only (cmake WWHD_DECOMP_FAST; docs/decomp-build.md): native entries of host runtime roots.
+// Decomp build, fast mode only (cmake PMCS_DECOMP_FAST; docs/decomp-build.md): native entries of host runtime roots.
 //
 // In fast mode a decompiled caller reaches a decompiled callee's native entry through the runtime's address table
 // (gabi.h GABI_FAST: gabi::call by address, call_ptr, and lcall to a callee that is not a game-unit function all probe
@@ -17,8 +17,8 @@
 // Link's cliff animation changed, ds/hooktest.sh). Roots that make guest calls, use the stack pointer or may hand
 // back to their original keep the guest path.
 //
-// Not added (the guest path as before, hook_X decides): WWHD_HOSTRT=0 (the originals), WWHD_HOSTRT_CHECK=1 (both,
-// compared), WWHD_HOSTRT_FAST=0 (bisecting: no native entries for the roots), a root a guest mod hooks.
+// Not added (the guest path as before, hook_X decides): PMCS_HOSTRT=0 (the originals), PMCS_HOSTRT_CHECK=1 (both,
+// compared), PMCS_HOSTRT_FAST=0 (bisecting: no native entries for the roots), a root a guest mod hooks.
 #ifdef WWHD_DECOMP_FAST
 #include <cstdio>
 #include <cstdlib>
@@ -147,7 +147,7 @@ void f_028F4034(Cpu* __restrict c);
 }
 
 #ifdef WWHD_DECOMP_FAST_LIBM
-// cmake WWHD_DECOMP_FAST_LIBM (fast mode only; OFF: none of this is compiled): the GHS libm functions decompiled code
+// cmake PMCS_DECOMP_FAST_LIBM (fast mode only; OFF: none of this is compiled): the GHS libm functions decompiled code
 // calls most (cliff, Mac fast stats: sqrtf 8.9M, sinf 5.1M, sqrt 4.4M, cosf 4.0M, fmodf 2.5M generic guest calls per
 // run, ~23% of all) go from gmem_call straight to their recompiled originals f_X (hostrt_fast_direct), skipping
 // decomp::call_to, call_lr and the dispatch table. The guest call's own set-up stays (ArgPack, do_call_g: the stack
@@ -156,17 +156,17 @@ void f_028F4034(Cpu* __restrict c);
 // and stack as before: exact by construction. (Not host runtime roots: their results differ from every host libm,
 // tools/host_runtime/difftest/results/math_survey.txt.) Where a native port is proven bit-exact on every input
 // (hostrt_libm.cpp, tools/host_runtime/difftest/libmport.cpp), the port runs instead of the original.
-// WWHD_DECOMP_FAST_LIBM (env): 0 the guest path as before, 1 the originals only, unset / 2 the ports where there are.
+// PMCS_DECOMP_FAST_LIBM (env): 0 the guest path as before, 1 the originals only, unset / 2 the ports where there are.
 namespace hostrt { void sqrtf_028F4384(Cpu* c); }  // hostrt_libm.cpp
 static int fast_libm_level() {
-    static const int level = [] { const char* e = getenv("WWHD_DECOMP_FAST_LIBM"); return e && *e ? atoi(e) : 2; }();
+    static const int level = [] { const char* e = getenv("PMCS_DECOMP_FAST_LIBM"); return e && *e ? atoi(e) : 2; }();
     return level;
 }
 static bool fast_libm_on() { return fast_libm_level() != 0; }
 #endif
 
 #if defined(WWHD_DECOMP_FAST_LIBM) && defined(WWHD_DECOMP_FAST_NATIVE_MATH)
-// cmake WWHD_DECOMP_FAST_NATIVE_MATH (fast mode, needs WWHD_DECOMP_FAST_LIBM; OFF: none of this is compiled): the GHS
+// cmake PMCS_DECOMP_FAST_NATIVE_MATH (fast mode, needs PMCS_DECOMP_FAST_LIBM; OFF: none of this is compiled): the GHS
 // libm functions as native C++ that returns exactly what their recompiled originals return (hostrt_native_math.cpp;
 // proof: tools/host_runtime/difftest/nativemath.cpp, every single-format argument and 10^9 random ones). Decompiled
 // callers reach them as native entries (hostrt_fast_entries: no guest state at all, the argument and result as
@@ -175,13 +175,13 @@ static bool fast_libm_on() { return fast_libm_level() != 0; }
 // leaves, the caller's LR save word and the single-format rounding of a saved FPR's ps1 by GHS's save / restore
 // routines (no caller reads them: tools/host_runtime/callsite_regs.py; a decompiled function's own native body skips
 // the same save / restore). The __gh_set_errno calls are made as the original makes them (the port's import is a
-// no-op, nothing reads errno). WWHD_DECOMP_FAST_NATIVE_MATH (env): 0 the recompiled originals as before; check: the
+// no-op, nothing reads errno). PMCS_DECOMP_FAST_NATIVE_MATH (env): 0 the recompiled originals as before; check: the
 // originals run and each result is compared with the native one (mismatches logged, a summary every 2^24 calls).
 namespace {
 enum { NM_OFF = 0, NM_ON = 1, NM_CHECK = 2 };
 int native_math_mode() {
     static const int m = [] {
-        const char* e = getenv("WWHD_DECOMP_FAST_NATIVE_MATH");
+        const char* e = getenv("PMCS_DECOMP_FAST_NATIVE_MATH");
         if (!fast_libm_on() || (e && !strcmp(e, "0"))) return (int)NM_OFF;
         return e && !strcmp(e, "check") ? (int)NM_CHECK : (int)NM_ON;
     }();
@@ -238,7 +238,7 @@ void cpu_fmod(Cpu* c) {
     c->f[1].ps0 = r;
 }
 
-// check mode: the original (as WWHD_DECOMP_FAST_LIBM would run it), then the native result compared
+// check mode: the original (as PMCS_DECOMP_FAST_LIBM would run it), then the native result compared
 struct NmStat { const char* name; std::atomic<uint64_t> calls{0}, bad{0}; };
 NmStat g_nm_stat[5] = {{"sqrtf"}, {"sqrt"}, {"sin"}, {"cos"}, {"fmod"}};
 [[gnu::noinline, gnu::cold]] void nm_bad(int k, double x, double y, double orig, double nat) {
@@ -286,7 +286,7 @@ PpcFunc native_math_direct(uint32_t addr) {
 // call_lr's answer and the dispatch table. These roots read LR only to store it into the caller's LR save word,
 // which fast mode does not keep exact anyway (no prologue stores). Null: the guest path as before.
 extern "C" PpcFunc hostrt_fast_direct(uint32_t addr) {
-    static const bool off = [] { const char* f = getenv("WWHD_HOSTRT_FAST"); return f && (!strcmp(f, "0") || !strcmp(f, "entries")); }();
+    static const bool off = [] { const char* f = getenv("PMCS_HOSTRT_FAST"); return f && (!strcmp(f, "0") || !strcmp(f, "entries")); }();
     if (off) return nullptr;
 #if defined(WWHD_DECOMP_FAST_LIBM) && defined(WWHD_DECOMP_FAST_NATIVE_MATH)
     if (const PpcFunc nm = native_math_direct(addr)) return nm;
@@ -307,7 +307,7 @@ extern "C" PpcFunc hostrt_fast_direct(uint32_t addr) {
     case 0x028F2EE8u: return f_028F2EE8;
     case 0x028F3090u: return f_028F3090;
 #ifdef WWHD_DECOMP_FAST_LIBM
-    // GHS libm (WWHD_DECOMP_FAST_LIBM): their f_X directly, as the roots above
+    // GHS libm (PMCS_DECOMP_FAST_LIBM): their f_X directly, as the roots above
     case 0x028F4384u: return fast_libm_on() ? (fast_libm_level() >= 2 ? hostrt::sqrtf_028F4384 : f_028F4384) : nullptr;
     case 0x028F43F8u: return fast_libm_on() ? f_028F43F8 : nullptr;
     case 0x028F37F0u: return fast_libm_on() ? f_028F37F0 : nullptr;
@@ -335,12 +335,12 @@ extern "C" PpcFunc hostrt_fast_direct(uint32_t addr) {
 // the roots' native entries for decomp.cpp's address table; ADD(addr, sig, fn) for each one that is on
 extern "C" unsigned hostrt_fast_entries(void (*add)(uint32_t addr, uint32_t sig, void* fn)) {
     using namespace hostrt;
-    const char* e = getenv("WWHD_HOSTRT");
-    const char* k = getenv("WWHD_HOSTRT_CHECK");
-    const char* f = getenv("WWHD_HOSTRT_FAST");
+    const char* e = getenv("PMCS_HOSTRT");
+    const char* k = getenv("PMCS_HOSTRT_CHECK");
+    const char* f = getenv("PMCS_HOSTRT_FAST");
     if ((e && !strcmp(e, "0")) || (k && strcmp(k, "0")) || (f && (!strcmp(f, "0") || !strcmp(f, "direct")))) return 0;
-    // bisecting: WWHD_HOSTRT_FAST_ONLY=ADDR,... (only these roots get native entries)
-    const char* only = getenv("WWHD_HOSTRT_FAST_ONLY");
+    // bisecting: PMCS_HOSTRT_FAST_ONLY=ADDR,... (only these roots get native entries)
+    const char* only = getenv("PMCS_HOSTRT_FAST_ONLY");
     static const FastRoot roots[] = {
         {0x028F4114u, f_028F4114, sig(0, 1, 3), (void*)&ne_f_f<floorf_028F4114>},
         {0x028F41B0u, f_028F41B0, sig(0, 1, 3), (void*)&ne_f_f<ceilf_028F41B0>},
@@ -356,7 +356,7 @@ extern "C" unsigned hostrt_fast_entries(void (*add)(uint32_t addr, uint32_t sig,
         {0x0286DA9Cu, f_0286DA9C, sig(2, 0, 1), (void*)&ne_rr_r<list_erase_0286DA9C>},
         {0x028F026Cu, f_028F026C, sig(1, 0, 0), (void*)&ne_r_v<register_global_object_028F026C>},
 #if defined(WWHD_DECOMP_FAST_LIBM) && defined(WWHD_DECOMP_FAST_NATIVE_MATH)
-        // the GHS libm functions as native C++ (native_math_direct above); only with WWHD_DECOMP_FAST_NATIVE_MATH on
+        // the GHS libm functions as native C++ (native_math_direct above); only with PMCS_DECOMP_FAST_NATIVE_MATH on
         {0x028F4384u, f_028F4384, sig(0, 1, 3), (void*)&ne_sqrtf},
         {0x028F37F0u, f_028F37F0, sig(0, 1, 3), (void*)&ne_sqrt},
         {0x028F43F8u, f_028F43F8, sig(0, 1, 3), (void*)&ne_sin},

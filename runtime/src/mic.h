@@ -10,8 +10,8 @@
 // Backends (one per host): platform/mic_apple.mm (AppKit host: AVFoundation permission, AudioQueue input),
 // platform/mic_sdl.cpp (SDL host, Android included: SDL_RequestAndroidPermission, SDL recording stream);
 // without either the microphone is kUnavailable.
-// Test aids: WWHD_TEST_MIC=from-to:hz,... (TV frames) feeds tones of those pitches instead of a device (no permission
-// asked); WWHD_TEST_MIC_DENY=1 answers the ask with "declined".
+// Test aids: PMCS_TEST_MIC=from-to:hz,... (TV frames) feeds tones of those pitches instead of a device (no permission
+// asked); PMCS_TEST_MIC_DENY=1 answers the ask with "declined".
 #pragma once
 #include <cstddef>
 #include <cstdint>

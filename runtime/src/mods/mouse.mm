@@ -2,7 +2,7 @@
 // the pointer: it is hidden and detached from the cursor position, and its movement goes to the
 // camera (camera.cpp). Esc, a middle click, switching the mod off or leaving the window releases it.
 // The mouse wheel (Mouse wheel: First person or Zoom, issue #696) works whenever the TV window is the key window.
-// WWHD_NO_HOST_INPUT ignores the real mouse (test runs; WWHD_TEST_MOUSE injects movement); with WWHD_TEST_POST_MOUSE
+// PMCS_NO_HOST_INPUT ignores the real mouse (test runs; PMCS_TEST_MOUSE injects movement); with PMCS_TEST_POST_MOUSE
 // the clicks a test posts (gfx/overlay_appkit.mm) take this path, and a capture leaves the real pointer alone.
 // Issue #733 (menu_pointer.h): a game menu the mouse can use releases the capture and shows the pointer, play gets
 // the capture back; so does closing the settings overlay. update_mouse() runs it from the input timer.
@@ -79,7 +79,7 @@ static bool g_gyro_capture = false;
 namespace { bool gyro_capture_active() { return g_gyro_capture; } }
 void update_gyro_mouse() {
     const bool want = g_tv && motion::mouse_drives_gyro() && !overlay::captures() && g_tv.isKeyWindow && NSApp.isActive &&
-                      !getenv("WWHD_NO_HOST_INPUT");
+                      !getenv("PMCS_NO_HOST_INPUT");
     if (want && !g_gyro_capture) {
         g_gyro_capture = true;
         if (!g_captured.load()) {
@@ -111,7 +111,7 @@ void note_controller_input(bool active) { g_device.controller(active); }
 // issue #733: the game's menus and the pointer (menu_pointer.h), main thread, from the input timer (gfx/input.mm)
 static void update_menu_mouse() {
     if (!g_tv) return;
-    if (getenv("WWHD_NO_HOST_INPUT") && !g_test_only) return;
+    if (getenv("PMCS_NO_HOST_INPUT") && !g_test_only) return;
     gfx::display_watch_menus(true);  // the GamePad's menu state is read at every swap then
     menu_pointer::In in;
     in.mouse_camera = mouse_camera();
@@ -169,8 +169,8 @@ void mouse_init(void* tv_window) {
     [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidResignKeyNotification object:g_tv queue:nil usingBlock:^(NSNotification*) {
         g_focus_click.focus_lost();
     }];
-    if (getenv("WWHD_NO_HOST_INPUT")) {
-        if (!getenv("WWHD_TEST_POST_MOUSE")) return;
+    if (getenv("PMCS_NO_HOST_INPUT")) {
+        if (!getenv("PMCS_TEST_POST_MOUSE")) return;
         g_test_only = true;
     }
     g_tv.acceptsMouseMovedEvents = YES;

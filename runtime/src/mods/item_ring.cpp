@@ -4,11 +4,11 @@
 // ring drawn through the host HUD (guest_hud.h: the TV picture and the GamePad screen alike, on every
 // platform), the options (Controls > Item ring) and the Android finger routing (TouchControls.java).
 //
-// Options (settings: itemRing, itemRingPace, itemButtonNames; tests: WWHD_ITEM_RING=0|1|2,
-// WWHD_ITEM_RING_PACE=0|1|2, WWHD_ITEM_NAMES=0|1|2): Off / touch only (default) / touch and controllers;
+// Options (settings: itemRing, itemRingPace, itemButtonNames; tests: PMCS_ITEM_RING=0|1|2,
+// PMCS_ITEM_RING_PACE=0|1|2, PMCS_ITEM_NAMES=0|1|2): Off / touch only (default) / touch and controllers;
 // while open the game runs normally / in slow motion (default) / pauses; the buttons' names X Y R / A1 A2
 // A3 / Auto. Changes apply at once.
-// WWHD_ITEM_RING_LOG=1 logs the ring's openings, picks and what they did ("[ring] ...").
+// PMCS_ITEM_RING_LOG=1 logs the ring's openings, picks and what they did ("[ring] ...").
 //
 // Idea from the GreenNaugahyde Android fork (GreenNaugahyde/ZeldaWWHDRecompAndroid, MPL-2.0),
 // ItemRing.java and touch_state.cpp; reimplemented.
@@ -45,7 +45,7 @@ constexpr const char* kOwner = "item-ring";
 
 bool log_on() {
     static const bool on = [] {
-        const char* e = getenv("WWHD_ITEM_RING_LOG");
+        const char* e = getenv("PMCS_ITEM_RING_LOG");
         return e && *e && *e != '0';
     }();
     return on;
@@ -74,9 +74,9 @@ struct Option {
         if (!getenv(env)) hostui::set(key, std::to_string(v));
     }
 };
-Option g_mode{"WWHD_ITEM_RING", "itemRing", kTouchOnly, kAll};
-Option g_pace{"WWHD_ITEM_RING_PACE", "itemRingPace", kPaceSlow, kPacePaused};
-Option g_names{"WWHD_ITEM_NAMES", "itemButtonNames", kNamesAuto, kNamesAuto};
+Option g_mode{"PMCS_ITEM_RING", "itemRing", kTouchOnly, kAll};
+Option g_pace{"PMCS_ITEM_RING_PACE", "itemRingPace", kPaceSlow, kPacePaused};
+Option g_names{"PMCS_ITEM_NAMES", "itemButtonNames", kNamesAuto, kNamesAuto};
 
 // ---- the game ----
 const uint32_t kGameInfo = GD(0x1046F0B0);

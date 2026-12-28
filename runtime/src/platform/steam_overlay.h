@@ -19,7 +19,7 @@
 //
 // The watcher reads these properties a few times a second over its own X connection (libxcb, loaded at
 // run time: no build dependency, no Xlib error handlers touched). It only runs on Linux under gamescope
-// (gaming_mode.h); elsewhere open() is always false. WWHD_STEAM_OVERLAY=0 turns it off.
+// (gaming_mode.h); elsewhere open() is always false. PMCS_STEAM_OVERLAY=0 turns it off.
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -47,10 +47,10 @@ constexpr bool steam_has_input(const Focus& f) {
 using PropertyReader = std::function<std::optional<std::vector<uint32_t>>(const char* name)>;
 Focus read_focus(const PropertyReader& property);
 
-// The X displays to look at, in order, without repeats: WWHD_GAMESCOPE_DISPLAY, then DISPLAY (Steam gives
+// The X displays to look at, in order, without repeats: PMCS_GAMESCOPE_DISPLAY, then DISPLAY (Steam gives
 // the game its second Xwayland server there), then :0 .. :2 (gamescope's first server, Steam's).
 std::vector<std::string> candidate_displays(const char* override_display, const char* display);
-// The watcher should run: Linux under gamescope, WWHD_STEAM_OVERLAY (`env`, may be null) not 0/off/false
+// The watcher should run: Linux under gamescope, PMCS_STEAM_OVERLAY (`env`, may be null) not 0/off/false
 bool wanted(bool gamescope, const char* env);
 
 // Starts the watcher thread when wanted (once; later calls do nothing). Any thread.

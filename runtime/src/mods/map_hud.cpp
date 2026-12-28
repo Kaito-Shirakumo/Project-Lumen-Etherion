@@ -15,7 +15,7 @@
 #include "story_native_canonical_code_id.h"
 using story_native_code_identity::CANONICAL_CODE_ID;
 namespace guestmods::maphud {
-namespace { bool trace_enabled(){ static const bool on=std::getenv("WWHD_MAP_HUD_TRACE")!=nullptr; return on; } }
+namespace { bool trace_enabled(){ static const bool on=std::getenv("PMCS_MAP_HUD_TRACE")!=nullptr; return on; } }
 
 namespace {
 std::recursive_mutex mutex;

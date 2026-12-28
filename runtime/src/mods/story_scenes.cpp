@@ -262,10 +262,10 @@ void curtain_black(){st32(kGraphics+8,f32_as_u32(1.f));st32(kGraphics+0xC,f32_as
 // play step runs. The stage change dims the picture with the display's own fader (HD: l_display's fader, black unless
 // dScnPlyAPI_setWipeColor gives it another colour), out to full and in again over the new stage, under which the
 // curtain's colour went grey, black, grey (a cloud pass: white, grey, black, grey, the new stage). The fader takes the
-// curtain's colour, and the game's fade stays on, full while closed, in that colour. WWHD_FADE_TRACE=1 logs both.
+// curtain's colour, and the game's fade stays on, full while closed, in that colour. PMCS_FADE_TRACE=1 logs both.
 const uint32_t kDisplay=GD(0x101F86B4);  // l_display (mDoGph_DisplayHD*): its fader at +0x440, the fader's colour at +8
 void curtain_frame(){
-    static const bool trace=std::getenv("WWHD_FADE_TRACE")!=nullptr;
+    static const bool trace=std::getenv("PMCS_FADE_TRACE")!=nullptr;
     if(trace){static uint32_t n=0;if(g_curtain.phase||n%60==0){LOG("[fade] frame %u curtain %u ticks %u rate %.3f speed %.3f color %08X fade %u fader %08X",n,g_curtain.phase,g_curtain.ticks,u32_as_f32(ld32(kGraphics+8)),u32_as_f32(ld32(kGraphics+0xC)),ld32(kGraphics+0x14),ld8(kGraphics+0x1F),ld32(kDisplay)?ld32(ld32(ld32(kDisplay)+0x440)+8):0u);}++n;}
     if(!g_curtain.phase||!g_curtain.color)return;
     // the display's own fader (the stage change's dim to black and back; dScnPlyAPI_setWipeColor sets its colour): ours

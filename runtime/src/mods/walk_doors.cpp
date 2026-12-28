@@ -39,7 +39,7 @@
 // Opening on A instead (walk_doors_by_a): the door's own wait runs, so the game shows its "Open" prompt; Link's A on
 // it orders the door event (fopAcM_orderDoorEvent 025D7710, hooked): for such a door the order is not passed on, and
 // the door opens at its next execute as above.
-// Test switches: WWHD_MOD_QUICK_DOORS=1 with WWHD_MOD_DOOR_MODE=walk, WWHD_MOD_WALK_DOORS_A=1, WWHD_WALK_DOORS_OPEN / _CLOSE (distances), WWHD_WALK_DOORS_LOG=1.
+// Test switches: PMCS_MOD_QUICK_DOORS=1 with PMCS_MOD_DOOR_MODE=walk, PMCS_MOD_WALK_DOORS_A=1, PMCS_WALK_DOORS_OPEN / _CLOSE (distances), PMCS_WALK_DOORS_LOG=1.
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -75,13 +75,13 @@ float env_f(const char* n, float d) {
     const char* e = getenv(n);
     return e ? (float)atof(e) : d;
 }
-// the mode's switches live in mods.cpp (Quick doors: WWHD_MOD_QUICK_DOORS=1 WWHD_MOD_DOOR_MODE=walk;
-// WWHD_MOD_WALK_DOORS_A=1 opens them with A)
-const bool kLog = env_on("WWHD_WALK_DOORS_LOG");
+// the mode's switches live in mods.cpp (Quick doors: PMCS_MOD_QUICK_DOORS=1 PMCS_MOD_DOOR_MODE=walk;
+// PMCS_MOD_WALK_DOORS_A=1 opens them with A)
+const bool kLog = env_on("PMCS_WALK_DOORS_LOG");
 
 // the zone in front of and behind a door (units along the door's facing; sideways; height above its foot)
-const float kOpenAlong = env_f("WWHD_WALK_DOORS_OPEN", 280.0f);
-const float kCloseAlong = env_f("WWHD_WALK_DOORS_CLOSE", 330.0f);
+const float kOpenAlong = env_f("PMCS_WALK_DOORS_OPEN", 280.0f);
+const float kCloseAlong = env_f("PMCS_WALK_DOORS_CLOSE", 330.0f);
 constexpr float kOpenSide = 110.0f, kCloseSide = 170.0f;
 constexpr float kLowY = -80.0f, kHighY = 260.0f;
 
@@ -322,7 +322,7 @@ const uint32_t kKnobOpenInit = GC(0x021A3AA0), kKnobOpenProc = GC(0x021A3BF8), k
 const uint32_t kKnobSetStart = GC(0x021A39CC), kGameInfo = GC(0x025200D4);
 constexpr uint32_t kKnobAction = 0x5A4, kKnobRegist = 0x5A7, kKnobFrame = 0x508, kKnobAnmRes = 0x58C;
 constexpr uint32_t kEvtResetFlags = 0x52B8;
-const float kKnobSwing = env_f("WWHD_WALK_DOORS_SWING", 2.2f);
+const float kKnobSwing = env_f("PMCS_WALK_DOORS_SWING", 2.2f);
 constexpr float kArriveAlong = 85.0f;  // where the door walk ends, on the side away from where Link starts
 constexpr uint32_t kArriveSteps = 60;  // a door created this many logic steps ago or less: an arrival
 constexpr uint32_t kLinkDemoType = 0x420, kLinkDemoMode = 0x430;

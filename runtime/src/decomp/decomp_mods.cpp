@@ -8,9 +8,9 @@
 // code mods' hooks to gen.py --guest-hooks, native_rules.py makes them callee=guest (their callers take the guest call)
 // and hooks.cpp lists them (kGuestHooked). Here, once the guest mods are registered:
 //  - a hooked decompiled function outside that list (a code mod switched on after the build): every game function runs
-//    recompiled for this start (WWHD_DECOMP=none: correct, at the normal game's speed), the hooked set goes to
+//    recompiled for this start (PMCS_DECOMP=none: correct, at the normal game's speed), the hooked set goes to
 //    decomp-mod-hooks.txt in the install folder for setup's next decomp build, and the log says so;
-//  - WWHD_DECOMP_MOD_HOOKS_PROBE=FILE (setup): writes the hooked game functions to FILE and exits;
+//  - PMCS_DECOMP_MOD_HOOKS_PROBE=FILE (setup): writes the hooked game functions to FILE and exits;
 //  - a hook installed after decomp::init on a function that is entered natively stops the game (decomp_mod_hooked):
 //    the fast build cannot reroute calls bound by address, and the mod would silently not run.
 #include "decomp/decomp.h"
@@ -33,9 +33,9 @@ bool g_initialized = false;
 bool listed(uint32_t addr) {
     return std::binary_search(kGuestHooked, kGuestHooked + kNumGuestHooked, addr);
 }
-// the install folder (mods::code::startup sets WWHD_INSTALL_DIR in every build)
+// the install folder (mods::code::startup sets PMCS_INSTALL_DIR in every build)
 std::filesystem::path install_dir() {
-    const char* d = getenv("WWHD_INSTALL_DIR");
+    const char* d = getenv("PMCS_INSTALL_DIR");
     return d && *d ? std::filesystem::path(d) : std::filesystem::path();
 }
 bool write_list(const std::filesystem::path& path, const std::vector<uint32_t>& addrs) {
@@ -64,7 +64,7 @@ std::vector<uint32_t> hooked_functions() {
 
 bool decide() {
     const std::vector<uint32_t> hooked = hooked_functions();
-    if (const char* probe = getenv("WWHD_DECOMP_MOD_HOOKS_PROBE"); probe && *probe) {
+    if (const char* probe = getenv("PMCS_DECOMP_MOD_HOOKS_PROBE"); probe && *probe) {
         const bool ok = write_list(probe, hooked);
         LOG("[decomp] code mods: %zu hooked game functions written to %s%s", hooked.size(), probe, ok ? "" : " (failed)");
         fflush(stdout);

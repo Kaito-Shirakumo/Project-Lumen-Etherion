@@ -59,10 +59,10 @@ static NSWindow* g_tv;
 static double g_fps = 0;  // frames presented per second, measured over the last half second
 static NSString* const kTitle = @"The Legend of Zelda: The Wind Waker HD (recompiled)";
 
-// Graphics options are kept across launches (macOS user defaults, domain "wwhd"); an option's WWHD_*
+// Graphics options are kept across launches (macOS user defaults, domain "wwhd"); an option's PMCS_*
 // environment variable overrides the saved value for that run and is not saved. Scripted test runs
-// (WWHD_NO_HOST_INPUT) neither read nor write them.
-static const bool g_prefs = getenv("WWHD_NO_HOST_INPUT") == nullptr;
+// (PMCS_NO_HOST_INPUT) neither read nor write them.
+static const bool g_prefs = getenv("PMCS_NO_HOST_INPUT") == nullptr;
 static bool g_prefs_loaded = false;  // nothing is saved before the saved values were applied
 static bool env_set(std::initializer_list<const char*> env) {
     for (const char* e : env)
@@ -75,10 +75,10 @@ static NSString* portable_prefs_path() {
 }
 static NSMutableDictionary* g_portable_prefs;
 // The user defaults of setup's macOS app also for a build the app started from code-builds (a randomized game, another
-// code-mod choice: mods/code_mods.cpp sets WWHD_APP_BUNDLE); outside its bundle the standard ones would be others.
+// code-mod choice: mods/code_mods.cpp sets PMCS_APP_BUNDLE); outside its bundle the standard ones would be others.
 static NSUserDefaults* app_defaults() {
     static NSUserDefaults* defaults = [] {
-        const char* app = getenv("WWHD_APP_BUNDLE");
+        const char* app = getenv("PMCS_APP_BUNDLE");
         NSString* own = NSBundle.mainBundle.bundleIdentifier;
         NSString* id = app && *app ? [NSBundle bundleWithPath:@(app)].bundleIdentifier : nil;
         NSUserDefaults* d = id && ![id isEqualToString:own] ? [[NSUserDefaults alloc] initWithSuiteName:id] : nil;
@@ -109,7 +109,7 @@ void load_device_setting() {
         if ([value isKindOfClass:[NSString class]]) set_device_setting([value UTF8String]);
 }
 void save_device_setting() {
-    if (!g_prefs || env_set({"WWHD_VK_DEVICE"})) return;
+    if (!g_prefs || env_set({"PMCS_VK_DEVICE"})) return;
     set_pref(@"vkDevice", [NSString stringWithUTF8String:device_setting().c_str()]);
     if (NSString* p = portable_prefs_path()) [g_portable_prefs writeToFile:p atomically:YES];
 }
@@ -119,69 +119,69 @@ static void load_prefs() {
     g_prefs_loaded = true;
     if (!g_prefs) return;
     auto saved = [&](NSString* key, std::initializer_list<const char*> env) { return !env_set(env) && pref(key) != nil; };
-    if (saved(@"resScale", {"WWHD_RES_SCALE"})) set_res([pref(@"resScale") floatValue]);
-    if (saved(@"aoMode", {"WWHD_AO_MODE", "WWHD_NO_AO_QUIRK"})) render::set_ao_mode([pref(@"aoMode") intValue]);
-    if (saved(@"aoHires", {"WWHD_AO_HIRES"})) render::set_ao_hires([pref(@"aoHires") boolValue]);
-    if (saved(@"aniso", {"WWHD_ANISO"})) render::set_aniso([pref(@"aniso") boolValue]);
-    if (saved(@"bloomStrength", {"WWHD_BLOOM_STRENGTH"})) render::set_bloom_strength([pref(@"bloomStrength") floatValue]);
-    if (saved(@"horizonHaze", {"WWHD_HORIZON_HAZE", "WWHD_SKY_HAZE"})) render::set_horizon_haze([pref(@"horizonHaze") floatValue]);
-    if (saved(@"cloudShadows", {"WWHD_CLOUD_SHADOWS"})) render::set_cloud_shadows([pref(@"cloudShadows") boolValue]);
-    if (saved(@"fullLight", {"WWHD_FULL_LIGHT"})) render::set_full_light([pref(@"fullLight") boolValue]);
-    if (saved(@"sharpText", {"WWHD_SHARP_TEXT"})) render::set_sharp_text([pref(@"sharpText") boolValue]);
-    if (saved(@"shadowEdges", {"WWHD_SHADOW_EDGES"})) render::set_shadow_edges([pref(@"shadowEdges") boolValue]);
-    if (saved(@"shadowRims", {"WWHD_SHADOW_RIMS", "WWHD_SHADOW_EDGES"})) render::set_shadow_rims([pref(@"shadowRims") boolValue]);
-    if (saved(@"cloudStyle", {"WWHD_CLOUD_STYLE"})) render::set_cloud_style([pref(@"cloudStyle") intValue]);
-    if (saved(@"fxaa", {"WWHD_FXAA"})) render::set_fxaa([pref(@"fxaa") boolValue]);
-    if (saved(@"sharpen", {"WWHD_SHARPEN"})) render::set_sharpen([pref(@"sharpen") floatValue]);
-    if (saved(@"vibrance", {"WWHD_VIBRANCE"})) render::set_vibrance([pref(@"vibrance") floatValue]);
+    if (saved(@"resScale", {"PMCS_RES_SCALE"})) set_res([pref(@"resScale") floatValue]);
+    if (saved(@"aoMode", {"PMCS_AO_MODE", "PMCS_NO_AO_QUIRK"})) render::set_ao_mode([pref(@"aoMode") intValue]);
+    if (saved(@"aoHires", {"PMCS_AO_HIRES"})) render::set_ao_hires([pref(@"aoHires") boolValue]);
+    if (saved(@"aniso", {"PMCS_ANISO"})) render::set_aniso([pref(@"aniso") boolValue]);
+    if (saved(@"bloomStrength", {"PMCS_BLOOM_STRENGTH"})) render::set_bloom_strength([pref(@"bloomStrength") floatValue]);
+    if (saved(@"horizonHaze", {"PMCS_HORIZON_HAZE", "PMCS_SKY_HAZE"})) render::set_horizon_haze([pref(@"horizonHaze") floatValue]);
+    if (saved(@"cloudShadows", {"PMCS_CLOUD_SHADOWS"})) render::set_cloud_shadows([pref(@"cloudShadows") boolValue]);
+    if (saved(@"fullLight", {"PMCS_FULL_LIGHT"})) render::set_full_light([pref(@"fullLight") boolValue]);
+    if (saved(@"sharpText", {"PMCS_SHARP_TEXT"})) render::set_sharp_text([pref(@"sharpText") boolValue]);
+    if (saved(@"shadowEdges", {"PMCS_SHADOW_EDGES"})) render::set_shadow_edges([pref(@"shadowEdges") boolValue]);
+    if (saved(@"shadowRims", {"PMCS_SHADOW_RIMS", "PMCS_SHADOW_EDGES"})) render::set_shadow_rims([pref(@"shadowRims") boolValue]);
+    if (saved(@"cloudStyle", {"PMCS_CLOUD_STYLE"})) render::set_cloud_style([pref(@"cloudStyle") intValue]);
+    if (saved(@"fxaa", {"PMCS_FXAA"})) render::set_fxaa([pref(@"fxaa") boolValue]);
+    if (saved(@"sharpen", {"PMCS_SHARPEN"})) render::set_sharpen([pref(@"sharpen") floatValue]);
+    if (saved(@"vibrance", {"PMCS_VIBRANCE"})) render::set_vibrance([pref(@"vibrance") floatValue]);
     // frame rate: fps60 is the mode (0 30 fps, 1 frame interpolation; a saved 2, the retired True 60,
     // loads as 60 fps interpolation; the key predates
     // 120/240 fps), interpFps the interpolation's rate (40, 60, 90, 120, 240); "keep game speed" for 60 and for 90/120/240 fps
-    if (saved(@"interpFps", {"WWHD_INTERP_FPS"})) interp::set_fps([pref(@"interpFps") intValue]);
-    if (saved(@"fps60", {"WWHD_INTERP", "WWHD_TRUE60", "WWHD_INTERP_FPS"})) interp::set_mode([pref(@"fps60") intValue]);
-    if (saved(@"fpsGenerated", {"WWHD_FRAMEGEN"})) framegen::set_chosen([pref(@"fpsGenerated") boolValue]);  // 60 fps (generated)
-    if (saved(@"fps60Paced", {"WWHD_INTERP_PACED"})) interp::load_paced_interpolation_at(60, [pref(@"fps60Paced") boolValue]);
-    if (saved(@"fpsHighPaced", {"WWHD_INTERP_PACED"})) interp::load_paced_interpolation_at(120, [pref(@"fpsHighPaced") boolValue]);
-    if (saved(@"displayVrr", {"WWHD_DISPLAY_VRR"})) interp::set_vrr_chosen([pref(@"displayVrr") boolValue]);  // 90 fps (overlay)
+    if (saved(@"interpFps", {"PMCS_INTERP_FPS"})) interp::set_fps([pref(@"interpFps") intValue]);
+    if (saved(@"fps60", {"PMCS_INTERP", "PMCS_TRUE60", "PMCS_INTERP_FPS"})) interp::set_mode([pref(@"fps60") intValue]);
+    if (saved(@"fpsGenerated", {"PMCS_FRAMEGEN"})) framegen::set_chosen([pref(@"fpsGenerated") boolValue]);  // 60 fps (generated)
+    if (saved(@"fps60Paced", {"PMCS_INTERP_PACED"})) interp::load_paced_interpolation_at(60, [pref(@"fps60Paced") boolValue]);
+    if (saved(@"fpsHighPaced", {"PMCS_INTERP_PACED"})) interp::load_paced_interpolation_at(120, [pref(@"fpsHighPaced") boolValue]);
+    if (saved(@"displayVrr", {"PMCS_DISPLAY_VRR"})) interp::set_vrr_chosen([pref(@"displayVrr") boolValue]);  // 90 fps (overlay)
 #if WWHD_DECOMP
-    // true logic (decomp build): the steps per 30 Hz frame, 1 / 2 / 3 / 4 (WWHD_T60_STEPS wins and is not saved)
-    if (saved(@"t60Steps", {"WWHD_T60_STEPS"})) t60::load_saved_n([pref(@"t60Steps") intValue]);
+    // true logic (decomp build): the steps per 30 Hz frame, 1 / 2 / 3 / 4 (PMCS_T60_STEPS wins and is not saved)
+    if (saved(@"t60Steps", {"PMCS_T60_STEPS"})) t60::load_saved_n([pref(@"t60Steps") intValue]);
 #endif
 #ifdef WWHD_HAS_VULKAN
-    if (saved(@"vkPresentMode", {"WWHD_VK_PRESENT_MODE"})) gfxvk::set_present_mode([pref(@"vkPresentMode") intValue]);
+    if (saved(@"vkPresentMode", {"PMCS_VK_PRESENT_MODE"})) gfxvk::set_present_mode([pref(@"vkPresentMode") intValue]);
 #endif
 }
 static void save_prefs() {
     if (!g_prefs || !g_prefs_loaded) return;
-    if (!env_set({"WWHD_RES_SCALE"})) set_pref(@"resScale", @(current_res_scale()));
-    if (!env_set({"WWHD_AO_MODE", "WWHD_NO_AO_QUIRK"})) set_pref(@"aoMode", @(render::ao_mode()));
-    if (!env_set({"WWHD_AO_HIRES"})) set_pref(@"aoHires", @(render::ao_hires()));
-    if (!env_set({"WWHD_ANISO"})) set_pref(@"aniso", @(render::aniso()));
-    if (!env_set({"WWHD_BLOOM_STRENGTH"})) set_pref(@"bloomStrength", @(render::bloom_strength()));
-    if (!env_set({"WWHD_HORIZON_HAZE", "WWHD_SKY_HAZE"})) set_pref(@"horizonHaze", @(render::horizon_haze()));
-    if (!env_set({"WWHD_CLOUD_SHADOWS"})) set_pref(@"cloudShadows", @(render::cloud_shadows()));
-    if (!env_set({"WWHD_FULL_LIGHT"})) set_pref(@"fullLight", @(render::full_light()));
-    if (!env_set({"WWHD_SHARP_TEXT"})) set_pref(@"sharpText", @(render::sharp_text()));
-    if (!env_set({"WWHD_SHADOW_EDGES"})) set_pref(@"shadowEdges", @(render::shadow_edges()));
-    if (!env_set({"WWHD_SHADOW_RIMS", "WWHD_SHADOW_EDGES"})) set_pref(@"shadowRims", @(render::shadow_rims()));
-    if (!env_set({"WWHD_CLOUD_STYLE"})) set_pref(@"cloudStyle", @(render::cloud_style()));
-    if (!env_set({"WWHD_FXAA"})) set_pref(@"fxaa", @(render::fxaa()));
-    if (!env_set({"WWHD_SHARPEN"})) set_pref(@"sharpen", @(render::sharpen()));
-    if (!env_set({"WWHD_VIBRANCE"})) set_pref(@"vibrance", @(render::vibrance()));
-    if (!env_set({"WWHD_INTERP", "WWHD_TRUE60", "WWHD_INTERP_FPS"})) set_pref(@"fps60", @(interp::mode()));
-    if (!env_set({"WWHD_INTERP_FPS"})) set_pref(@"interpFps", @(interp::fps()));
-    if (!env_set({"WWHD_FRAMEGEN"})) set_pref(@"fpsGenerated", @(framegen::chosen()));
-    if (!env_set({"WWHD_INTERP_PACED"})) {
+    if (!env_set({"PMCS_RES_SCALE"})) set_pref(@"resScale", @(current_res_scale()));
+    if (!env_set({"PMCS_AO_MODE", "PMCS_NO_AO_QUIRK"})) set_pref(@"aoMode", @(render::ao_mode()));
+    if (!env_set({"PMCS_AO_HIRES"})) set_pref(@"aoHires", @(render::ao_hires()));
+    if (!env_set({"PMCS_ANISO"})) set_pref(@"aniso", @(render::aniso()));
+    if (!env_set({"PMCS_BLOOM_STRENGTH"})) set_pref(@"bloomStrength", @(render::bloom_strength()));
+    if (!env_set({"PMCS_HORIZON_HAZE", "PMCS_SKY_HAZE"})) set_pref(@"horizonHaze", @(render::horizon_haze()));
+    if (!env_set({"PMCS_CLOUD_SHADOWS"})) set_pref(@"cloudShadows", @(render::cloud_shadows()));
+    if (!env_set({"PMCS_FULL_LIGHT"})) set_pref(@"fullLight", @(render::full_light()));
+    if (!env_set({"PMCS_SHARP_TEXT"})) set_pref(@"sharpText", @(render::sharp_text()));
+    if (!env_set({"PMCS_SHADOW_EDGES"})) set_pref(@"shadowEdges", @(render::shadow_edges()));
+    if (!env_set({"PMCS_SHADOW_RIMS", "PMCS_SHADOW_EDGES"})) set_pref(@"shadowRims", @(render::shadow_rims()));
+    if (!env_set({"PMCS_CLOUD_STYLE"})) set_pref(@"cloudStyle", @(render::cloud_style()));
+    if (!env_set({"PMCS_FXAA"})) set_pref(@"fxaa", @(render::fxaa()));
+    if (!env_set({"PMCS_SHARPEN"})) set_pref(@"sharpen", @(render::sharpen()));
+    if (!env_set({"PMCS_VIBRANCE"})) set_pref(@"vibrance", @(render::vibrance()));
+    if (!env_set({"PMCS_INTERP", "PMCS_TRUE60", "PMCS_INTERP_FPS"})) set_pref(@"fps60", @(interp::mode()));
+    if (!env_set({"PMCS_INTERP_FPS"})) set_pref(@"interpFps", @(interp::fps()));
+    if (!env_set({"PMCS_FRAMEGEN"})) set_pref(@"fpsGenerated", @(framegen::chosen()));
+    if (!env_set({"PMCS_INTERP_PACED"})) {
         set_pref(@"fps60Paced", @(interp::paced_interpolation_at(60)));
         set_pref(@"fpsHighPaced", @(interp::paced_interpolation_at(120)));
     }
-    if (!env_set({"WWHD_DISPLAY_VRR"})) set_pref(@"displayVrr", @(interp::vrr_chosen()));
+    if (!env_set({"PMCS_DISPLAY_VRR"})) set_pref(@"displayVrr", @(interp::vrr_chosen()));
 #if WWHD_DECOMP
-    if (!env_set({"WWHD_T60_STEPS"})) set_pref(@"t60Steps", @(t60::requested_n()));
+    if (!env_set({"PMCS_T60_STEPS"})) set_pref(@"t60Steps", @(t60::requested_n()));
 #endif
 #ifdef WWHD_HAS_VULKAN
-    if (!env_set({"WWHD_VK_DEVICE"})) set_pref(@"vkDevice", [NSString stringWithUTF8String:gfxvk::device_setting().c_str()]);
-    if (!env_set({"WWHD_VK_PRESENT_MODE"})) set_pref(@"vkPresentMode", @(gfxvk::present_mode()));
+    if (!env_set({"PMCS_VK_DEVICE"})) set_pref(@"vkDevice", [NSString stringWithUTF8String:gfxvk::device_setting().c_str()]);
+    if (!env_set({"PMCS_VK_PRESENT_MODE"})) set_pref(@"vkPresentMode", @(gfxvk::present_mode()));
 #endif
     if (NSString* p = portable_prefs_path()) [g_portable_prefs writeToFile:p atomically:YES];
 }
@@ -207,7 +207,7 @@ static void update_title() {
     if (gx2::uncapped()) t = [t stringByAppendingString:@" \u00b7 UNCAPPED (debug)"];
     std::string msg = ss::last_message();  // save state confirmations
     if (!msg.empty()) t = [NSString stringWithFormat:@"%@ \u2014 %@ \u2014 %s", kTitle, rnd, msg.c_str()];
-    if (getenv("WWHD_LOG_TITLE") && ![t isEqualToString:g_tv.title]) {  // tests: the window title as it changes
+    if (getenv("PMCS_LOG_TITLE") && ![t isEqualToString:g_tv.title]) {  // tests: the window title as it changes
         NSString* noFps = [t stringByReplacingOccurrencesOfString:[NSString stringWithFormat:@"%.0f fps", g_fps] withString:@"N fps"];
         static NSString* last;
         if (![noFps isEqualToString:last]) LOG("[display] title: %s", noFps.UTF8String);
@@ -222,7 +222,7 @@ static void choose_renderer(render::Api a) {
     render::set_preferred(a);
     update_title();
     if (a == render::active()) return;  // back to the renderer in use: nothing to restart
-    if (getenv("WWHD_NO_HOST_INPUT")) return;  // test runs: no dialogs
+    if (getenv("PMCS_NO_HOST_INPUT")) return;  // test runs: no dialogs
     NSAlert* alert = [NSAlert new];
     alert.messageText = [NSString stringWithFormat:@"The game will use %s after a restart.", render::api_name(a)];
     alert.informativeText = @"Restart now? Progress since your last save (in-game save or save state) is lost.";

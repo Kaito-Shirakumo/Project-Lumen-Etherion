@@ -17,9 +17,9 @@ bool flag(const char* name) {
     return v && *v && strcmp(v, "0") != 0;
 }
 
-// WWHD_TEST_ASK_ANSWERS=a,b,...: the answer for the n-th question (-1: none left, the player answers)
+// PMCS_TEST_ASK_ANSWERS=a,b,...: the answer for the n-th question (-1: none left, the player answers)
 int test_answer(int n) {
-    const char* list = getenv("WWHD_TEST_ASK_ANSWERS");
+    const char* list = getenv("PMCS_TEST_ASK_ANSWERS");
     if (!list || !*list) return -1;
     for (const char* p = list;; n--) {
         char* end = nullptr;
@@ -34,11 +34,11 @@ int test_answer(int n) {
 int ask_on_main(const std::string& title, const std::string& text, const std::vector<std::string>& buttons) {
     static int asked = 0;
     const int answer = test_answer(asked++);
-    if (flag("WWHD_HIDDEN_WINDOWS") && answer < 0) return -1;  // scripted runs: the safe answer
+    if (flag("PMCS_HIDDEN_WINDOWS") && answer < 0) return -1;  // scripted runs: the safe answer
     @autoreleasepool {
         [NSApplication sharedApplication];
         // before the TV window: an app started from a terminal has no activation policy yet
-        const bool test = getenv("WWHD_NO_HOST_INPUT") != nullptr;
+        const bool test = getenv("PMCS_NO_HOST_INPUT") != nullptr;
         if (NSApp.activationPolicy == NSApplicationActivationPolicyProhibited)
             [NSApp setActivationPolicy:test ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular];
         if (!test) [NSApp activateIgnoringOtherApps:YES];
@@ -56,7 +56,7 @@ int ask_on_main(const std::string& title, const std::string& text, const std::ve
 
         if (answer >= 0 && answer < int(alert.buttons.count)) {
             // test runs: the alert is shown for real, then its button is clicked
-            const char* d = getenv("WWHD_TEST_ASK_DELAY_MS");
+            const char* d = getenv("PMCS_TEST_ASK_DELAY_MS");
             const double delay = (d && *d ? atof(d) : 2000.0) / 1000.0;
             NSButton* button = alert.buttons[NSUInteger(answer)];
             NSTimer* click = [NSTimer timerWithTimeInterval:delay repeats:NO block:^(NSTimer*) { [button performClick:nil]; }];

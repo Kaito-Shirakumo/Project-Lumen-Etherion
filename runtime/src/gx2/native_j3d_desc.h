@@ -1,5 +1,5 @@
 // Native J3D material descriptions (the port's native renderer, stage D0). Decomp build, fast mode, cmake
-// WWHD_NATIVE_DRAW=ON only; nothing here exists in any other build. Code: native_draw/j3d_desc.cpp (game-side entry
+// PMCS_NATIVE_DRAW=ON only; nothing here exists in any other build. Code: native_draw/j3d_desc.cpp (game-side entry
 // points, tables, render-side verify) and gfx/vulkan/draw.cpp (one call: what a described draw resolved).
 // Game side: decomp JSystem/J3DGraph/J3DNativeDesc.cpp (one hook in j3d::ShapePacket::submitShape, after the
 // program choice), port_native_draw.h wwhd_j3ddesc_*.
@@ -10,7 +10,7 @@
 //         record, shader + its display list, draw state, binding state parts, the vertex streams and the material
 //         sampler slots, see J3DNativeDesc.h), and the bytes of the shader's display list (checked per draw against the
 //         define's copy: a list rewritten at the same address defines again, #682; native_draw/j3d_desc_lists.h,
-//         WWHD_NATIVE_J3D_DESC_LISTCHECK=0: off). The register image is made at define by running the site's own bind
+//         PMCS_NATIVE_J3D_DESC_LISTCHECK=0: off). The register image is made at define by running the site's own bind
 //         callees (same code, same inputs) into a capture that is never emitted, in three segments in site order:
 //         program (shader mode, stage programs or the program's display-list call), material (textures/samplers of
 //         the material units, vertex streams/fetch shader) and state (render state of passes 1/2; pass 0's fixed
@@ -35,13 +35,13 @@
 // are taken as a per-pass snapshot (user decision 1, 2026-11-14): if one changes mid-pass, that draw falls back to the
 // translated path.
 //
-// Switch WWHD_NATIVE_J3D_DESC (with packets on; fast build default 2; 0 = off: nothing described, nothing emitted):
+// Switch PMCS_NATIVE_J3D_DESC (with packets on; fast build default 2; 0 = off: nothing described, nothing emitted):
 //   1  describe and verify (D0): the site keeps every GX2 call and its draw; OP_J3D_DESC_DRAW goes before the site's
 //      binds and the render thread checks it at the site's draw (the next OP_DRAW_INDEXED).
 //   2  (D1, the default) described draws: the site makes no GX2 call; the render thread binds and draws from the
 //      records.
-// WWHD_NATIVE_J3D_DESC_VERIFY=N (mode 1; default 1): every Nth described draw is checked (0: none, counters only).
-// WWHD_NATIVE_J3D_DESC_TIMING=1: game-thread cost of the description (key compare, whole hook) in the counter line.
+// PMCS_NATIVE_J3D_DESC_VERIFY=N (mode 1; default 1): every Nth described draw is checked (0: none, counters only).
+// PMCS_NATIVE_J3D_DESC_TIMING=1: game-thread cost of the description (key compare, whole hook) in the counter line.
 // Counters: one "[j3d-desc]" line per 300 frames (inventory, defines, verify results, ambient, timing).
 #pragma once
 #ifdef WWHD_NATIVE_DRAW
@@ -52,7 +52,7 @@ namespace gfxvk::vk { struct Shader; }
 struct LatteFetchShader;
 namespace native_draw::j3ddesc {
 
-int mode();  // WWHD_NATIVE_J3D_DESC (0 unless packets are on)
+int mode();  // PMCS_NATIVE_J3D_DESC (0 unless packets are on)
 
 // the description key's fixed words (decomp J3DNativeDesc.h kKeyFixedWords; layout there), then its variable part
 constexpr uint32_t kKeyFixed = 41;
@@ -148,7 +148,7 @@ void read_regs(const gfxvk::vk::Shader* vs, const gfxvk::vk::Shader* ps, const L
                std::vector<uint32_t>& out);
 void game_swap();  // game thread, GX2SwapScanBuffers: the game frame (content checks, env re-capture)
 void command(uint32_t op);  // render thread: any other command between a described draw and the site's draw
-// WWHD_NATIVE_J3D_DESC_UNITS=COUNT[:N] (debug, both modes): for the J3D draws with mesh index count COUNT, which
+// PMCS_NATIVE_J3D_DESC_UNITS=COUNT[:N] (debug, both modes): for the J3D draws with mesh index count COUNT, which
 // command last wrote pixel texture units 0-7 (gx2_core.cpp OP_SET_REGS / every other command call in)
 extern bool g_trace;
 void trace_write(uint32_t first, uint32_t count);

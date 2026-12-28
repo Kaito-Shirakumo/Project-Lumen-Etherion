@@ -1,4 +1,4 @@
-// pardecide S1 (WWHD_NATIVE_PAR_DECIDE >= 1, decomp build fast mode): a described J3D draw's record step as one POD
+// pardecide S1 (PMCS_NATIVE_PAR_DECIDE >= 1, decomp build fast mode): a described J3D draw's record step as one POD
 // extension command (native_draw/pardecide_ops.h) instead of 3-10 per-call POD commands. Included by j3d_desc_vk.h
 // inside namespace gfxvk::j3ddescvk, after Bound and the vertex helpers.
 //

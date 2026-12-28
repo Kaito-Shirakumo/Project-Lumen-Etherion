@@ -25,8 +25,8 @@ inline Policy parse(const char* frames,const char* hidden,const char* no_input) 
     return value?Policy{value,false}:Policy{0,true};
 }
 inline const Policy& policy() {
-    static const auto result=parse(std::getenv("WWHD_TEST_OFFSCREEN_FRAMES"),std::getenv("WWHD_HIDDEN_WINDOWS"),std::getenv("WWHD_NO_HOST_INPUT"));
-    if(result.invalid)exception_report::raise("WWHD_TEST_OFFSCREEN_FRAMES requires 1..10000, hidden windows and no host input");
+    static const auto result=parse(std::getenv("PMCS_TEST_OFFSCREEN_FRAMES"),std::getenv("PMCS_HIDDEN_WINDOWS"),std::getenv("PMCS_NO_HOST_INPUT"));
+    if(result.invalid)exception_report::raise("PMCS_TEST_OFFSCREEN_FRAMES requires 1..10000, hidden windows and no host input");
     return result;
 }
 struct Counter {

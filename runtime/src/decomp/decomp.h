@@ -1,12 +1,12 @@
-// Decomp build (CMake WWHD_DECOMP=ON, docs/decomp-build.md): the game functions of the decompilation
+// Decomp build (CMake PMCS_DECOMP=ON, docs/decomp-build.md): the game functions of the decompilation
 // run as compiled C++ in place of the recompiled code. Every decompiled function has a slot (generated
 // hooks.cpp, tools/decomp_build/gen.py); its hook_X entry runs the decompiled code or, when the slot is
 // off, the recompiled original f_X_orig.
 //
 // By default every slot is on, except functions a guest mod hooks (the mod's check sits in the
 // recompiled original) and the ones the recompiler kept (g_recomp_decomp_kept). Debug switches, all off
-// by default (decomp.cpp): WWHD_DECOMP, WWHD_DECOMP_FUNCS, WWHD_DECOMP_EXCLUDE, WWHD_DECOMP_STATS,
-// WWHD_DECOMP_GUARD, WWHD_DECOMP_FRAMES.
+// by default (decomp.cpp): PMCS_DECOMP, PMCS_DECOMP_FUNCS, PMCS_DECOMP_EXCLUDE, PMCS_DECOMP_STATS,
+// PMCS_DECOMP_GUARD, PMCS_DECOMP_FRAMES.
 #pragma once
 #include <cstdint>
 #include <cstring>
@@ -54,7 +54,7 @@ extern const uint32_t kUnwiredSites[];
 extern const unsigned kNumUnwiredSites;
 namespace mods {  // decomp_mods.cpp
 // at decomp::init, after the guest mods registered: true when a hooked function is missing from kGuestHooked (fast
-// mode; every game function then runs recompiled this start); WWHD_DECOMP_MOD_HOOKS_PROBE=FILE writes the hooks, exits
+// mode; every game function then runs recompiled this start); PMCS_DECOMP_MOD_HOOKS_PROBE=FILE writes the hooks, exits
 bool decide();
 // decomp_mod_hooked after init: a fast build stops when a natively entered function is hooked late
 void late_hook(uint32_t addr, bool native);
@@ -72,13 +72,13 @@ void init();
 // address of the original's call instruction (decomp.cpp call_lr). Every entry into a decompiled body sets it on the
 // Cpu that body then runs on (decomp::call, call_debug, gmem_call's direct slot, decomp_lcall, gabi.h NativeScope) and
 // restores the caller's value from a local on exit; it is read only inside such a body, through that same Cpu.
-// native calls (gabi.h WWHD_GLUE_FUNC, game build): per slot, 1 while the slot may be entered natively (on,
-// routed to its f_X, not frame-exact, not hooked by a guest mod, no debug switch, WWHD_DECOMP_NATIVE not 0);
+// native calls (gabi.h PMCS_GLUE_FUNC, game build): per slot, 1 while the slot may be entered natively (on,
+// routed to its f_X, not frame-exact, not hooked by a guest mod, no debug switch, PMCS_DECOMP_NATIVE not 0);
 // null: no native calls. Cleared, never set again, while the game runs (decomp::mod_hooked).
 extern "C" __attribute__((visibility("default"))) uint8_t* g_decomp_native_ok;
 // real native calls (gabi.h NativeReg / lcall): per slot a register-exact function's native entry and its signature
 // (0: not entered that way; cleared by decomp_mod_hooked); null: none. g_decomp_exact bit 0: register-exact native
-// entries pass no guest registers, bit 1: they poison them (WWHD_DECOMP_POISON=1).
+// entries pass no guest registers, bit 1: they poison them (PMCS_DECOMP_POISON=1).
 struct GabiNativeEntry {
     void* fn;
     uint32_t sig;
@@ -131,7 +131,7 @@ extern "C" __attribute__((visibility("default"))) const PpcFunc* g_decomp_hostrt
 extern "C" void decomp_mod_hooked(uint32_t ordinal);
 namespace decomp {
 
-// debug only (0 unless WWHD_DECOMP_STATS / WWHD_DECOMP_GUARD are set)
+// debug only (0 unless PMCS_DECOMP_STATS / PMCS_DECOMP_GUARD are set)
 extern int g_debug;
 void call_debug(Cpu* c, Slot& s);
 
@@ -153,7 +153,7 @@ inline void call(Cpu* c, int i) {
 // (ppc_dispatch -> f_X -> ppc_host_call -> hook_X -> call), with the same guest state: registers, r1, LR and
 // memory are what the decompiled callee sees either way, and an exception still reaches the outer
 // ppc_host_call boundary. Kept on the dispatch table: frame-exact functions (kFrameExact: every call into
-// one and every guest call made by one, unless WWHD_DECOMP_DIRECT=all, a measurement switch), slots that are off, debug runs (call_debug), an
+// one and every guest call made by one, unless PMCS_DECOMP_DIRECT=all, a measurement switch), slots that are off, debug runs (call_debug), an
 // unsealed dispatch table, an entry the table no longer routes to f_X, and a function a guest mod or the
 // port hooks after start-up (its g_mod_hook_flags byte).
 struct DirectEntry {
@@ -200,7 +200,7 @@ inline uint32_t call_lr(uint32_t caller, uint32_t target, int kind, uint32_t lr)
 }
 
 // call_lr and direct_slot by call site (call_lr.h CallSite; decomp.cpp sites_init): per slot, the targets of the
-// original's calls with both answers, made once at init after direct_init; null: none (WWHD_DECOMP_SITES=0, or
+// original's calls with both answers, made once at init after direct_init; null: none (PMCS_DECOMP_SITES=0, or
 // before init), every guest call asks call_lr and direct_slot
 extern CallerSites* g_callers;
 // a guest call from slot index `caller` to `target` (kind 1: through CTR): the LR it gets (`lr` when call_lr leaves it

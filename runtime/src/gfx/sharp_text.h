@@ -28,8 +28,8 @@
 // Other textures in those shaders (none seen; the icon font's RGBA sheets fail glyph_sheet) and every
 // other shader are untouched.
 //
-// Settings > Graphics > Sharper text (render::sharp_text), on by default; WWHD_SHARP_TEXT=0/1 sets it at
-// start. WWHD_SHARP_TEXT_LOG=1 logs each text draw's texture once with the gain it gets.
+// Settings > Graphics > Sharper text (render::sharp_text), on by default; PMCS_SHARP_TEXT=0/1 sets it at
+// start. PMCS_SHARP_TEXT_LOG=1 logs each text draw's texture once with the gain it gets.
 #include <algorithm>
 #include <bit>
 #include <cstdint>

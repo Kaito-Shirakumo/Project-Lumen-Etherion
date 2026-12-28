@@ -10,14 +10,14 @@
 // Note: the game itself takes the sword away in Forsaken Fortress (first visit) and the bow in the
 // Tower of the Gods when those stages load (d_s_play.cpp), cheat or not.
 //
-// Test switch: WWHD_CHEAT=items,sword,stats,songs,triforce,dungeon,key,bags,figurines applies those once a save
-// file is loaded; WWHD_CHEAT_INFINITE=health,magic,ammo,rupees,bags,breath switches those on.
+// Test switch: PMCS_CHEAT=items,sword,stats,songs,triforce,dungeon,key,bags,figurines applies those once a save
+// file is loaded; PMCS_CHEAT_INFINITE=health,magic,ammo,rupees,bags,breath switches those on.
 //
 // Infinite rupees / bait and spoils / swimming and "Fill the bags": idea and offsets from
 // GreenNaugahyde/ZeldaWWHDRecompAndroid (MPL-2.0).
-// WWHD_CHEAT_SAVE_ADDR=hex overrides the address (another game version).
-// Explicit story-grant test aid: WWHD_STORY_ITEM=nayru,din,farore,sword requires
-// WWHD_STORY_ITEM_ACK=1; WWHD_STORY_ITEM_AT=logic_step delays it until a portable load settles.
+// PMCS_CHEAT_SAVE_ADDR=hex overrides the address (another game version).
+// Explicit story-grant test aid: PMCS_STORY_ITEM=nayru,din,farore,sword requires
+// PMCS_STORY_ITEM_ACK=1; PMCS_STORY_ITEM_AT=logic_step delays it until a portable load settles.
 // It uses the same mandatory backup as the UI and never sets story event/placement flags.
 #include <atomic>
 #include <cstdlib>
@@ -64,7 +64,7 @@ constexpr uint32_t kStageKeys = 0x778 + 0x20, kStageDungeonItems = 0x778 + 0x21;
 constexpr uint32_t kEvent = 0x624;
 
 uint32_t save_addr() {
-    const char* override_addr = getenv("WWHD_CHEAT_SAVE_ADDR");
+    const char* override_addr = getenv("PMCS_CHEAT_SAVE_ADDR");
     return override_addr ? (uint32_t)strtoul(override_addr, nullptr, 16) : ld32(GD(0x101F84DC)) + 0x20;
 }
 
@@ -259,14 +259,14 @@ int parse_env(const char* var, std::initializer_list<std::pair<const char*, int>
     return w;
 }
 
-std::atomic<int> g_pending{parse_env("WWHD_CHEAT", {{"items", kCheatItems}, {"sword", kCheatSword}, {"stats", kCheatStats},
+std::atomic<int> g_pending{parse_env("PMCS_CHEAT", {{"items", kCheatItems}, {"sword", kCheatSword}, {"stats", kCheatStats},
                                                     {"songs", kCheatSongs}, {"triforce", kCheatTriforce},
                                                     {"dungeon", kCheatDungeon}, {"key", kCheatKey}, {"bags", kCheatBags},
                                                     {"figurines", kCheatFigurines}})};
 // Explicit test/CLI requests use the same backup gate and require a separate acknowledgement.
-std::atomic<int> g_story_pending{parse_env("WWHD_STORY_ITEM", {{"nayru", kStoryNayru}, {"din", kStoryDin},
+std::atomic<int> g_story_pending{parse_env("PMCS_STORY_ITEM", {{"nayru", kStoryNayru}, {"din", kStoryDin},
                                                           {"farore", kStoryFarore}, {"sword", kStorySword}})};
-std::atomic<bool> g_story_confirmed{[]{const char* e=getenv("WWHD_STORY_ITEM_ACK");return e && !strcmp(e,"1");}()};
+std::atomic<bool> g_story_confirmed{[]{const char* e=getenv("PMCS_STORY_ITEM_ACK");return e && !strcmp(e,"1");}()};
 bool g_story_backed_up = false; // game thread, this process only; never saved as an enabled cheat
 
 void story_items(uint32_t s, int items) {
@@ -315,7 +315,7 @@ void story_items(uint32_t s, int items) {
     ss::notice("Story item granted. Save in game to keep it. Backup: Mods > More > Save backups.");
 }
 
-std::atomic<int> g_infinite{parse_env("WWHD_CHEAT_INFINITE", {{"health", kInfHealth}, {"magic", kInfMagic}, {"ammo", kInfAmmo}, {"moonjump", kMoonJump}, {"nofall", kMoonNoFall},
+std::atomic<int> g_infinite{parse_env("PMCS_CHEAT_INFINITE", {{"health", kInfHealth}, {"magic", kInfMagic}, {"ammo", kInfAmmo}, {"moonjump", kMoonJump}, {"nofall", kMoonNoFall},
                                                                {"rupees", kInfRupees}, {"bags", kInfBags}, {"breath", kInfBreath}})};
 std::atomic<uint32_t> moon_buttons{0}, moon_camera{0};
 std::atomic<uint64_t> moon_camera_scene{0};
@@ -422,7 +422,7 @@ void moon_jump_step(Cpu* cpu, uint32_t link, bool before) {
         }
     } else if (flight.link != link) return;
     const bool held = (moon_buttons.load(std::memory_order_acquire) & input::kVirtMoonJump) != 0;
-    static const bool log = getenv("WWHD_MOON_LOG") != nullptr;  // each logic step: Link's procedure, the event mode
+    static const bool log = getenv("PMCS_MOON_LOG") != nullptr;  // each logic step: Link's procedure, the event mode
     if (log && before)
         LOG("[moon] step %llu: proc 0x%X event %u held %d flying %d pos %.1f %.1f %.1f speed.y %.1f",
             (unsigned long long)step(), ld32(link + moon_proc), ld8(kEventRun), held, flight.flying,
@@ -480,8 +480,8 @@ void cheats_service() {
               (kInfHealth | kInfMagic | kInfAmmo | kInfRupees | kInfBags | kInfBreath);
     if (!(inf & kInfBags)) bag_memory.s = 0;  // switched on again: start from the bags as they are
     int story = g_story_pending.exchange(0, std::memory_order_acq_rel);
-    if (story && getenv("WWHD_STORY_ITEM")) {
-        if (const char* at = getenv("WWHD_STORY_ITEM_AT"); at && step() < strtoull(at,nullptr,10)) {
+    if (story && getenv("PMCS_STORY_ITEM")) {
+        if (const char* at = getenv("PMCS_STORY_ITEM_AT"); at && step() < strtoull(at,nullptr,10)) {
             g_story_pending.fetch_or(story,std::memory_order_relaxed);
             story = 0;
         }
@@ -490,7 +490,7 @@ void cheats_service() {
     uint32_t s = save_addr();
     if (!save_loaded(s)) {
         if (story) {
-            if (getenv("WWHD_STORY_ITEM")) g_story_pending.fetch_or(story, std::memory_order_relaxed);
+            if (getenv("PMCS_STORY_ITEM")) g_story_pending.fetch_or(story, std::memory_order_relaxed);
             else ss::notice("Load a Quest Log before granting story items.");
         }
         return;

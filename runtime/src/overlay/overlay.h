@@ -14,22 +14,22 @@
 // thread once per TV present (frame()); option changes go back to the main thread (hostui::post).
 //
 // Test switches:
-//   WWHD_TEST_OVERLAY=open[:<tab>][@<frame>]   open the overlay (tab: saves, graphics, display, audio, mods,
+//   PMCS_TEST_OVERLAY=open[:<tab>][@<frame>]   open the overlay (tab: saves, graphics, display, audio, mods,
 //                                              controls, about, or an added tab's id) at TV frame <frame>
 //                                              (default 1)
-//   WWHD_TEST_MOD_DISABLE/WWHD_TEST_MOD_REMOVE=<id>  normal package actions in headless runs
-//   WWHD_TEST_CATALOGUE_INSTALL=<id>         refresh and install through the normal catalogue UI worker
+//   PMCS_TEST_MOD_DISABLE/PMCS_TEST_MOD_REMOVE=<id>  normal package actions in headless runs
+//   PMCS_TEST_CATALOGUE_INSTALL=<id>         refresh and install through the normal catalogue UI worker
 //                                              (headless tests only; open the Mods tab separately)
-//   WWHD_TEST_MOD_SETUP=<id>               drive required setup steps with normal APIs/trust
-//   WWHD_TEST_GAME_SOURCES=<absolute JSON>  game-ID -> local path; setup diagnostics require
+//   PMCS_TEST_MOD_SETUP=<id>               drive required setup steps with normal APIs/trust
+//   PMCS_TEST_GAME_SOURCES=<absolute JSON>  game-ID -> local path; setup diagnostics require
 //                                              NO_HOST_INPUT and explicit MOD_MANAGER_DIR too
-//   WWHD_TEST_OVERLAY=perf                     only the performance overlay
-//   WWHD_TEST_OVERLAY=perf-minimal             only the minimal performance overlay (one line)
-//   WWHD_TEST_PERF_REPORT=<file>                export the clipboard report in a headless test
-//   WWHD_TEST_PERF_REPORT_AT=<frame>            export at this presented frame (default 300)
-//   WWHD_TEST_PERF_REPORT=<file>@<frame>,...    several reports, each at its presented frame
-//   WWHD_TEST_PROFILING=1@<frame> (or 0@)       set Graphics > Detailed performance profiling at a TV frame
-//   WWHD_TEST_BG_SHADERS=fast@<frame> (or 0@)   set Graphics > Shader compile at a TV frame
+//   PMCS_TEST_OVERLAY=perf                     only the performance overlay
+//   PMCS_TEST_OVERLAY=perf-minimal             only the minimal performance overlay (one line)
+//   PMCS_TEST_PERF_REPORT=<file>                export the clipboard report in a headless test
+//   PMCS_TEST_PERF_REPORT_AT=<frame>            export at this presented frame (default 300)
+//   PMCS_TEST_PERF_REPORT=<file>@<frame>,...    several reports, each at its presented frame
+//   PMCS_TEST_PROFILING=1@<frame> (or 0@)       set Graphics > Detailed performance profiling at a TV frame
+//   PMCS_TEST_BG_SHADERS=fast@<frame> (or 0@)   set Graphics > Shader compile at a TV frame
 #pragma once
 #include <cstdint>
 #include <string>
@@ -99,8 +99,8 @@ bool wants_text();
 bool mouse_move(float nx, float ny, bool touch = false);
 bool pointer_shortcut(int code, bool down); // physical mouse buttons/wheel, before game mouse handling
 bool mouse_button(int button, bool down, bool touch = false);  // 0 left, 1 right, 2 middle
-// Test aid for scripted hidden runs (the world editor's WWHD_TEST_EDITOR_DRAG): the pointer at (nx, ny) in 0..1
-// of the picture and the left button, as if the host had sent them (also with WWHD_NO_HOST_INPUT).
+// Test aid for scripted hidden runs (the world editor's PMCS_TEST_EDITOR_DRAG): the pointer at (nx, ny) in 0..1
+// of the picture and the left button, as if the host had sent them (also with PMCS_NO_HOST_INPUT).
 void test_pointer(float nx, float ny, bool down);
 void set_stereo_pointer_visible(bool visible); // host: pointer is inside the TV window
 bool mouse_wheel(float dx, float dy);      // in lines, +y = away from the user
@@ -116,6 +116,6 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)());
 // frame (the Metal backend draws colours as they are; the Vulkan renderer converts in its shader).
 void linearize_colors(ImDrawData* d,bool fresh_copy=false);
 
-// debug: the controller inputs WWHD_TEST_PAD holds this TV frame (input_map::kPadCount values, max-merged into v)
+// debug: the controller inputs PMCS_TEST_PAD holds this TV frame (input_map::kPadCount values, max-merged into v)
 void test_pad_values(float* v);
 }  // namespace overlay
