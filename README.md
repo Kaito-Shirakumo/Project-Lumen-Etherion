@@ -7,7 +7,7 @@ https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp
 
 > **Credits & Disclaimer:** I did not build this port alone or write the underlying PowerPC-to-C recompiler, Vulkan renderer, or Wii U HLE runtime from scratch — this project is completely based on [**ZeldaWWHDRecomp** (Wind Waker HD Recompiled)](https://github.com "ZeldaWWHDRecomp GitHub") and its upstream contributors (including SDL3, ImGui, and the Wii U recompilation community), and was adapted for *Paper Mario: Color Splash* in my spare time out of boredom with the help of **ChatGPT Codex**. All credit for the core engine goes to the original *ZeldaWWHDRecomp* authors.
 
-## Highlights & Features (v1.0.0 — One-Screen Widescreen 16:9 240Hz Edition)
+## Highlights & Features (One-Screen Widescreen 16:9 240Hz Edition)
 * **True Single-Screen Widescreen 16:9 Experience:** Pre-configured to launch and run exclusively in a clean single-screen widescreen window (**GamePad Only** mode with black sidebars — no second TV window needed or switchable, and the title-screen TV/GamePad toggle icon is cleanly removed).
 * **Up to 240 Hz Vulkan Frame Interpolation:** Smooth high-refresh-rate frame interpolation (up to 240 Hz / display refresh rate) while keeping the underlying game logic locked to its authentic 30 FPS timing.
 * **Complete Controller-Only Gameplay (No Touch Required):**
